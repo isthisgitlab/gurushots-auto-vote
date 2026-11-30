@@ -11,9 +11,9 @@
 import type * as pathModule from 'node:path';
 import type * as readmeVersion from '../../scripts/readme-version';
 
-const realPath: typeof pathModule = jest.requireActual<typeof import('path')>('path');
+const realPath: typeof pathModule = jest.requireActual<typeof import('node:path')>('path');
 
-jest.mock('path', () => jest.requireActual<typeof import('path')>('path'));
+jest.mock('path', () => jest.requireActual<typeof import('node:path')>('path'));
 
 // Shared instance so the copy required inside jest.isolateModules is this one.
 const mockFiles = new Map<string, string>();

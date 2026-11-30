@@ -30,7 +30,7 @@ jest.mock('../../src/ts/shells/electron/ui/applicationMenu', () => ({
     updateMenuTranslations: jest.fn(),
 }));
 
-const fs = jest.requireActual<typeof import('fs')>('fs');
+const fs = jest.requireActual<typeof import('node:fs')>('fs');
 import pathModule = require('node:path');
 const path = jest.mocked(pathModule);
 import type * as manifestModule from '../../src/ts/core/ipc/manifest';

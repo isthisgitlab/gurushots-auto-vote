@@ -36,8 +36,8 @@ import { invalid } from '../helpers/invalid';
 // the setup mock's bare dirname with the real one — otherwise every store
 // path the tests see is root-relative, and a write's directory-creation step
 // runs on a broken path.
-const realPath = jest.requireActual<typeof import('path')>('path');
-const pathMock = jest.mocked(require('node:path') as typeof import('path'));
+const realPath = jest.requireActual<typeof import('node:path')>('path');
+const pathMock = jest.mocked(require('node:path') as typeof import('node:path'));
 pathMock.dirname.mockImplementation((p: string) => realPath.dirname(p));
 
 const g = globalThis as typeof globalThis & {

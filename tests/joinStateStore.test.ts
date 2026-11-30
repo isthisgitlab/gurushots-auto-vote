@@ -4,7 +4,7 @@
  * and fail OPEN on any other lock-infra error (never deadlock a join).
  */
 
-jest.mock('path', () => jest.requireActual<typeof import('path')>('path'));
+jest.mock('path', () => jest.requireActual<typeof import('node:path')>('path'));
 
 // A small in-memory file system, faithful where the lock depends on it: exclusive creation fails with EEXIST,
 // rename and link are atomic and fail the way the real ones do, a file carries its modification time, and an open

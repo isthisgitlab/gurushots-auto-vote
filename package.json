@@ -203,7 +203,7 @@
         "marked": "^18.3.0",
         "marked-gfm-heading-id": "^4.1.4",
         "npm-check-updates": "23.1.1",
-        "oxlint": "^1.95.0",
+        "oxlint": "^1.96.0",
         "postject": "1.0.0-alpha.6",
         "prettier": "4.0.0-alpha.13",
         "tailwindcss": "^4.3.5",

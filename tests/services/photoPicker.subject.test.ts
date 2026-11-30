@@ -6,8 +6,8 @@
  * hand back the committed JSON read through requireActual (as lexicon.test.ts).
  */
 
-const realFs = jest.requireActual<typeof import('fs')>('fs');
-const realPath = jest.requireActual<typeof import('path')>('path');
+const realFs = jest.requireActual<typeof import('node:fs')>('fs');
+const realPath = jest.requireActual<typeof import('node:path')>('path');
 const mockLexicon = JSON.parse(
     realFs.readFileSync(realPath.join(__dirname, '..', '..', 'src', 'assets', 'semantic-vectors.json'), 'utf8'),
 ) as RawLexicon;

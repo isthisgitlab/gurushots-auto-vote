@@ -11,7 +11,7 @@ import type * as node_child_processModule from 'node:child_process';
 const { spawnSync } = require('node:child_process') as typeof node_child_processModule;
 // tests/setup.ts mocks path with stubs that return undefined, which
 // breaks path.resolve. Reach through to the real module.
-const path = jest.requireActual<typeof import('path')>('path');
+const path = jest.requireActual<typeof import('node:path')>('path');
 
 const CLI_PATH = path.resolve(__dirname, '../../src/ts/shells/cli/cli.ts');
 

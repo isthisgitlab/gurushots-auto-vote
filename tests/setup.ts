@@ -34,7 +34,7 @@ jest.mock('fs', () => ({
 jest.mock('path', () => {
     const mocked = {
         __esModule: true,
-        ...jest.requireActual<typeof import('path')>('path'),
+        ...jest.requireActual<typeof import('node:path')>('path'),
         join: jest.fn((...args) => args.join('/')),
         dirname: jest.fn(),
         resolve: jest.fn(),

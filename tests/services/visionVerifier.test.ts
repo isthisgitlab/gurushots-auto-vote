@@ -33,7 +33,7 @@ const mockExtract = jest.fn(() =>
     Promise.resolve({ root: '/vision/root', modulePath: '/vision/root/vision-entry.js' }),
 );
 
-jest.mock('path', () => jest.requireActual<typeof import('path')>('path'));
+jest.mock('path', () => jest.requireActual<typeof import('node:path')>('path'));
 // The packaged answer is the node family's paths member now (its guarded
 // electron read), so the electron module answers through the same flags.
 jest.mock('electron', () => ({
