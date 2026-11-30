@@ -99,11 +99,6 @@
         ],
         "source": "https://github.com/lovell/sharp-libvips"
     },
-    "@isaacs/fs-minipass": {
-        "license": "ISC",
-        "texts": ["ISC"],
-        "copyright": ["Copyright (c) Isaac Z. Schlueter and Contributors"]
-    },
     "@noble/secp256k1": {
         "license": "MIT",
         "texts": ["MIT"],
@@ -215,11 +210,6 @@
         "license": "MIT",
         "texts": ["MIT"],
         "copyright": ["Copyright (c) 2024 Jordan Harband"]
-    },
-    "chownr": {
-        "license": "BlueOak-1.0.0",
-        "texts": ["BlueOak-1.0.0"],
-        "copyright": ["Copyright Isaac Z. Schlueter"]
     },
     "combined-stream": {
         "license": "MIT",
@@ -442,20 +432,6 @@
             "Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>"
         ]
     },
-    "minipass": {
-        "license": "BlueOak-1.0.0",
-        "texts": ["BlueOak-1.0.0"],
-        "copyright": ["Copyright Isaac Z. Schlueter"]
-    },
-    "minizlib": {
-        "license": "MIT",
-        "texts": ["MIT"],
-        "copyright": [
-            "Copyright (c) 2017-2023 Isaac Z. Schlueter and Contributors",
-            "Copyright (c) 2017-2023 Node.js contributors. All rights reserved.",
-            "Copyright (c) 2017-2023 Joyent, Inc. and other Node contributors. All rights reserved."
-        ]
-    },
     "ms": {
         "license": "MIT",
         "texts": ["MIT"],
@@ -570,11 +546,6 @@
         "license": "MIT",
         "texts": ["MIT"],
         "copyright": ["Copyright (c) 2017, Ryan Zimmerman <opensrc@ryanzim.com>"]
-    },
-    "yallist": {
-        "license": "BlueOak-1.0.0",
-        "texts": ["BlueOak-1.0.0"],
-        "copyright": ["Copyright Isaac Z. Schlueter"]
     },
     "zod": {
         "license": "MIT",

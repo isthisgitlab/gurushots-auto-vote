@@ -31,7 +31,7 @@ const useUserDataDir = (dir: string) => {
     installTestPlatform({ paths: { ...platform().paths, getUserDataDir: () => dir } });
 };
 
-test('first extraction uses only bundled JavaScript with no system tar', () => {
+test('first extraction uses only bundled JavaScript with no system tar', async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vision-cli-assets-'));
     const originalPath = process.env.PATH;
     try {
@@ -42,7 +42,7 @@ test('first extraction uses only bundled JavaScript with no system tar', () => {
         fs.symlinkSync('.pnpm/example', path.join(source, 'node_modules', 'example'));
         fs.writeFileSync(path.join(source, 'vision-model', 'config.json'), '{}');
         const archive = path.join(directory, 'runtime.tar.gz');
-        tar.c({ file: archive, cwd: source, gzip: true, sync: true }, ['node_modules', 'vision-model']);
+        tar.createSync({ file: archive, cwd: source, gzip: true }, ['node_modules', 'vision-model']);
         const bytes = fs.readFileSync(archive);
         const digest = crypto.createHash('sha256').update(bytes).digest('hex');
         const codeDigest = digestVisionRuntime(source);
@@ -51,12 +51,12 @@ test('first extraction uses only bundled JavaScript with no system tar', () => {
             name === 'vision-runtime.code.sha256' ? codeDigest : name.endsWith('.sha256') ? digest : bytes,
         );
         process.env.PATH = path.join(directory, 'empty-path');
-        const result = extractVisionCliAssets();
+        const result = await extractVisionCliAssets();
         expect(fs.readFileSync(path.join(result.root, 'vision-model', 'config.json'), 'utf8')).toBe('{}');
         expect(fs.readFileSync(path.join(result.root, 'node_modules', 'example', 'index.js'), 'utf8')).toBe(
             'module.exports = 1',
         );
-        expect(extractVisionCliAssets()).toEqual(result);
+        await expect(extractVisionCliAssets()).resolves.toEqual(result);
         expect(fs.statSync(path.join(directory, 'userdata', 'vision')).mode & 0o777).toBe(0o700);
     } finally {
         process.env.PATH = originalPath;
@@ -79,7 +79,7 @@ describe('extraction failure paths', () => {
         fs.writeFileSync(path.join(source, 'vision-model', 'config.json'), '{}');
         fs.writeFileSync(path.join(source, 'node_modules', 'example', 'index.js'), 'module.exports = 1');
         const archive = path.join(directory, 'runtime.tar.gz');
-        tar.c({ file: archive, cwd: source, gzip: true, sync: true }, ['node_modules', 'vision-model']);
+        tar.createSync({ file: archive, cwd: source, gzip: true }, ['node_modules', 'vision-model']);
         bytes = fs.readFileSync(archive);
         digest = crypto.createHash('sha256').update(bytes).digest('hex');
         codeDigest = digestVisionRuntime(source);
@@ -92,7 +92,7 @@ describe('extraction failure paths', () => {
 
     const staging = () => fs.readdirSync(path.join(directory, 'userdata', 'vision'));
 
-    test('a new version removes finished older copies, but not recently used or unfinished ones', () => {
+    test('a new version removes finished older copies, but not recently used or unfinished ones', async () => {
         mockSea.getAsset.mockImplementation(assets);
         const vision = path.join(directory, 'userdata', 'vision');
         const finished = (name: string, ageMs: number) => {
@@ -106,129 +106,163 @@ describe('extraction failure paths', () => {
         finished('running-version', 5 * 60 * 1000);
         fs.mkdirSync(path.join(vision, 'other-version.4242'), { recursive: true });
 
-        const result = extractVisionCliAssets();
+        const result = await extractVisionCliAssets();
         expect(staging().sort()).toEqual([path.basename(result.root), 'other-version.4242', 'running-version'].sort());
     });
 
-    test('every call marks the copy in use', () => {
+    test('every call marks the copy in use', async () => {
         mockSea.getAsset.mockImplementation(assets);
-        const { root } = extractVisionCliAssets();
+        const { root } = await extractVisionCliAssets();
         const marker = path.join(root, '.ready');
         const past = new Date(Date.now() - 3 * 60 * 60 * 1000);
         fs.utimesSync(marker, past, past);
-        extractVisionCliAssets();
+        await extractVisionCliAssets();
         expect(Date.now() - fs.statSync(marker).mtimeMs).toBeLessThan(60 * 1000);
     });
 
-    test('a tampered embedded archive is refused and leaves no staging files', () => {
+    test('a tampered embedded archive is refused and leaves no staging files', async () => {
         mockSea.getAsset.mockImplementation((name) => (name.endsWith('.sha256') ? '0'.repeat(64) : bytes));
-        expect(() => extractVisionCliAssets()).toThrow('Embedded vision runtime checksum mismatch');
+        await expect(extractVisionCliAssets()).rejects.toThrow('Embedded vision runtime checksum mismatch');
         expect(staging()).toEqual([]);
     });
 
-    test('a concurrent process that finished first wins the rename race', () => {
+    test('an unreadable archive leaves no staging files after extraction fails', async () => {
+        bytes = Buffer.from('invalid archive');
+        digest = crypto.createHash('sha256').update(bytes).digest('hex');
+        mockSea.getAsset.mockImplementation(assets);
+        await expect(extractVisionCliAssets()).rejects.toMatchObject({ code: 'TAR_BAD_ARCHIVE' });
+        expect(staging()).toEqual([]);
+    });
+
+    test('overlapping calls publish one complete copy and clean up staging', async () => {
+        mockSea.getAsset.mockImplementation(assets);
+        const [first, second] = await Promise.all([extractVisionCliAssets(), extractVisionCliAssets()]);
+        expect(second).toEqual(first);
+        expect(fs.readFileSync(path.join(first.root, '.ready'), 'utf8')).toBe(digest);
+        expect(staging()).toEqual([path.basename(first.root)]);
+    });
+
+    test('overlapping calls reject an invalid runtime before publishing it', async () => {
+        codeDigest = '0'.repeat(64);
+        mockSea.getAsset.mockImplementation(assets);
+        const rename = jest.spyOn(fs, 'renameSync');
+        const results = await Promise.allSettled([extractVisionCliAssets(), extractVisionCliAssets()]);
+        for (const result of results) {
+            expect(result).toMatchObject({
+                status: 'rejected',
+                reason: { message: expect.stringContaining('Vision runtime failed its integrity check') },
+            });
+        }
+        expect(rename).not.toHaveBeenCalled();
+        expect(staging()).toEqual([]);
+    });
+
+    test('a concurrent process that finished first wins the rename race', async () => {
         mockSea.getAsset.mockImplementation(assets);
         const rename = fs.renameSync;
         jest.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
             rename(from, to);
             throw Object.assign(new Error('ENOTEMPTY'), { code: 'ENOTEMPTY' });
         });
-        const result = extractVisionCliAssets();
+        const result = await extractVisionCliAssets();
         expect(fs.readFileSync(path.join(result.root, '.ready'), 'utf8')).toBe(digest);
         expect(staging()).toEqual([path.basename(result.root)]);
     });
 
-    test('a rename failure with no finished copy is reported', () => {
+    test('a rename failure with no finished copy is reported', async () => {
         mockSea.getAsset.mockImplementation(assets);
         jest.spyOn(fs, 'renameSync').mockImplementation(() => {
             throw new Error('EACCES');
         });
-        expect(() => extractVisionCliAssets()).toThrow('EACCES');
+        await expect(extractVisionCliAssets()).rejects.toThrow('EACCES');
         expect(staging()).toEqual([]);
     });
 
-    test('a copy edited after extraction is refused and removed, then extracted again clean', () => {
+    test('a copy edited after extraction is refused and removed, then extracted again clean', async () => {
         mockSea.getAsset.mockImplementation(assets);
-        const { root } = extractVisionCliAssets();
+        const { root } = await extractVisionCliAssets();
         fs.writeFileSync(path.join(root, 'node_modules', 'example', 'index.js'), 'process.exit(1)');
-        expect(() => extractVisionCliAssets()).toThrow('Vision runtime failed its integrity check');
+        await expect(extractVisionCliAssets()).rejects.toThrow('Vision runtime failed its integrity check');
         expect(staging()).toEqual([]);
-        const again = extractVisionCliAssets();
+        const again = await extractVisionCliAssets();
         expect(fs.readFileSync(path.join(again.root, 'node_modules', 'example', 'index.js'), 'utf8')).toBe(
             'module.exports = 1',
         );
     });
 
-    test('a copy missing its node_modules is refused and removed', () => {
+    test('a copy missing its node_modules is refused and removed', async () => {
         mockSea.getAsset.mockImplementation(assets);
-        const { root } = extractVisionCliAssets();
+        const { root } = await extractVisionCliAssets();
         fs.rmSync(path.join(root, 'node_modules'), { recursive: true });
-        expect(() => extractVisionCliAssets()).toThrow('Vision runtime failed its integrity check');
+        await expect(extractVisionCliAssets()).rejects.toThrow('Vision runtime failed its integrity check');
         expect(staging()).toEqual([]);
     });
 
-    test('a vision directory an older CLI left world-readable is restricted to the owner', () => {
+    test('a vision directory an older CLI left world-readable is restricted to the owner', async () => {
         mockSea.getAsset.mockImplementation(assets);
         const vision = path.join(directory, 'userdata', 'vision');
         fs.mkdirSync(vision, { recursive: true, mode: 0o755 });
         fs.chmodSync(vision, 0o755);
-        extractVisionCliAssets();
+        await extractVisionCliAssets();
         expect(fs.statSync(vision).mode & 0o777).toBe(0o700);
     });
 
-    test('on Windows the directory mode is left alone', () => {
+    test('on Windows the directory mode is left alone', async () => {
         mockSea.getAsset.mockImplementation(assets);
         const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
         const chmod = jest.spyOn(fs, 'chmodSync');
         Object.defineProperty(process, 'platform', { value: 'win32' });
         try {
-            extractVisionCliAssets();
+            await extractVisionCliAssets();
         } finally {
             Object.defineProperty(process, 'platform', platform);
         }
         expect(chmod).not.toHaveBeenCalled();
     });
 
-    test('a copy whose node_modules became a file is refused and removed', () => {
+    test('a copy whose node_modules became a file is refused and removed', async () => {
         mockSea.getAsset.mockImplementation(assets);
-        const { root } = extractVisionCliAssets();
+        const { root } = await extractVisionCliAssets();
         fs.rmSync(path.join(root, 'node_modules'), { recursive: true });
         fs.writeFileSync(path.join(root, 'node_modules'), 'not a directory');
-        expect(() => extractVisionCliAssets()).toThrow('Vision runtime failed its integrity check');
+        await expect(extractVisionCliAssets()).rejects.toThrow('Vision runtime failed its integrity check');
         expect(staging()).toEqual([]);
     });
 
-    test('a hashing error that is not a missing file (too many open files) is rethrown and the copy is kept', () => {
+    test('a hashing error that is not a missing file (too many open files) is rethrown and the copy is kept', async () => {
         mockSea.getAsset.mockImplementation(assets);
-        const { root } = extractVisionCliAssets();
+        const { root } = await extractVisionCliAssets();
         const open = fs.openSync;
         jest.spyOn(fs, 'openSync').mockImplementation(((file: fsModule.PathLike, ...rest: never[]) => {
             if (String(file).endsWith('index.js')) throw Object.assign(new Error('EMFILE'), { code: 'EMFILE' });
             return (open as (...args: unknown[]) => unknown)(file, ...rest);
         }) as typeof fs.openSync);
-        expect(() => extractVisionCliAssets()).toThrow('EMFILE');
+        await expect(extractVisionCliAssets()).rejects.toThrow('EMFILE');
         jest.restoreAllMocks();
         expect(fs.existsSync(path.join(root, 'node_modules', 'example', 'index.js'))).toBe(true);
-        expect(extractVisionCliAssets().root).toBe(root);
+        await expect(extractVisionCliAssets()).resolves.toMatchObject({ root });
     });
 
     test.each([
         ['a string', 'unreadable'],
         ['an error with no code', new Error('odd')],
-    ])('a hashing failure that is %s carries no missing-file code: it is rethrown, the copy kept', (_label, thrown) => {
-        mockSea.getAsset.mockImplementation(assets);
-        const { root } = extractVisionCliAssets();
-        jest.spyOn(fs, 'readdirSync').mockImplementation(() => {
-            throw thrown;
-        });
-        expect(() => extractVisionCliAssets()).toThrow();
-        jest.restoreAllMocks();
-        expect(fs.existsSync(root)).toBe(true);
-    });
+    ])(
+        'a hashing failure that is %s carries no missing-file code: it is rethrown, the copy kept',
+        async (_label, thrown) => {
+            mockSea.getAsset.mockImplementation(assets);
+            const { root } = await extractVisionCliAssets();
+            jest.spyOn(fs, 'readdirSync').mockImplementation(() => {
+                throw thrown;
+            });
+            await expect(extractVisionCliAssets()).rejects.toBe(thrown);
+            jest.restoreAllMocks();
+            expect(fs.existsSync(root)).toBe(true);
+        },
+    );
 
-    test('a file swapped for a symlink after the listing is refused, and the copy is kept', () => {
+    test('a file swapped for a symlink after the listing is refused, and the copy is kept', async () => {
         mockSea.getAsset.mockImplementation(assets);
-        const { root } = extractVisionCliAssets();
+        const { root } = await extractVisionCliAssets();
         const file = path.join(root, 'node_modules', 'example', 'index.js');
         const target = path.join(root, 'node_modules', 'example', 'other.js');
         fs.writeFileSync(target, 'module.exports = 1');
@@ -243,17 +277,17 @@ describe('extraction failure paths', () => {
             }
             return entries;
         }) as typeof fs.readdirSync);
-        expect(() => extractVisionCliAssets()).toThrow(/ELOOP/);
+        await expect(extractVisionCliAssets()).rejects.toThrow(/ELOOP/);
         jest.restoreAllMocks();
         expect(fs.existsSync(root)).toBe(true);
     });
 
-    test('a digest stored beside the extracted files is never consulted', () => {
+    test('a digest stored beside the extracted files is never consulted', async () => {
         mockSea.getAsset.mockImplementation(assets);
-        const { root } = extractVisionCliAssets();
+        const { root } = await extractVisionCliAssets();
         fs.writeFileSync(path.join(root, 'node_modules', 'example', 'index.js'), 'process.exit(1)');
         fs.writeFileSync(path.join(root, 'vision-runtime.code.sha256'), digestVisionRuntime(root));
-        expect(() => extractVisionCliAssets()).toThrow('Vision runtime failed its integrity check');
+        await expect(extractVisionCliAssets()).rejects.toThrow('Vision runtime failed its integrity check');
     });
 });
 
@@ -321,7 +355,7 @@ const systemTar = childProcess.spawnSync('tar', ['--version']);
             fs.rmSync(directory, { recursive: true, force: true });
         });
 
-        test('extracts to the digest the build embedded, symlinks and hardlinks included', () => {
+        test('extracts to the digest the build embedded, symlinks and hardlinks included', async () => {
             const source = path.join(directory, 'source');
             const pkg = path.join(source, 'node_modules', '.pnpm', 'example@1.0.0', 'node_modules', 'example');
             fs.mkdirSync(pkg, { recursive: true });
@@ -343,7 +377,7 @@ const systemTar = childProcess.spawnSync('tar', ['--version']);
                 name === 'vision-runtime.code.sha256' ? codeDigest : name.endsWith('.sha256') ? digest : bytes,
             );
 
-            const { root } = extractVisionCliAssets();
+            const { root } = await extractVisionCliAssets();
 
             expect(digestVisionRuntime(root)).toBe(codeDigest);
             expect(fs.readlinkSync(path.join(root, 'node_modules', 'example'))).toBe(

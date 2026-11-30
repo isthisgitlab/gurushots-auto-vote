@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
-import * as tar from 'tar';
+import { extract } from 'tar';
 import * as sea from 'node:sea';
 import { platform } from '../../core/platform/port';
 
@@ -79,7 +79,7 @@ const verifyVisionRuntime = (root: string) => {
 };
 
 /** Extract the build-embedded model and native Node runtime once per version. */
-const extractVisionCliAssets = () => {
+const extractVisionCliAssets = async () => {
     const expected = sea.getAsset('vision-runtime.sha256', 'utf8').trim();
     const parent = path.join(platform().paths.getUserDataDir('gurushots-auto-vote'), 'vision');
     const root = path.join(parent, expected.slice(0, 20));
@@ -88,24 +88,23 @@ const extractVisionCliAssets = () => {
         fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
         // mkdir leaves a directory an older CLI made with the default mode as it is.
         if (process.platform !== 'win32') fs.chmodSync(parent, 0o700);
-        const temporary = `${root}.${process.pid}`;
-        const archive = `${temporary}.tar.gz`;
+        const bytes = Buffer.from(sea.getAsset('vision-runtime.tar.gz'));
+        if (sha256(bytes) !== expected) {
+            throw new Error('Embedded vision runtime checksum mismatch');
+        }
+        const temporary = fs.mkdtempSync(`${root}.`);
         try {
-            fs.mkdirSync(temporary, { recursive: true });
-            const bytes = Buffer.from(sea.getAsset('vision-runtime.tar.gz'));
-            if (sha256(bytes) !== expected) {
-                throw new Error('Embedded vision runtime checksum mismatch');
-            }
-            fs.writeFileSync(archive, bytes, { mode: 0o600 });
-            tar.x({ file: archive, cwd: temporary, sync: true, strict: true });
+            // The synchronous gzip reader decompresses the entire runtime into memory at once.
+            await extract({ input: bytes, cwd: temporary, strict: true });
+            verifyVisionRuntime(temporary);
             fs.writeFileSync(path.join(temporary, '.ready'), expected);
             try {
                 fs.renameSync(temporary, root);
             } catch (error) {
                 if (!fs.existsSync(ready)) throw error;
+                verifyVisionRuntime(root);
             }
         } finally {
-            fs.rmSync(archive, { force: true });
             fs.rmSync(temporary, { recursive: true, force: true });
         }
         // Each version extracts beside the last, so a finished older copy
@@ -124,8 +123,9 @@ const extractVisionCliAssets = () => {
                 fs.rmSync(path.join(parent, entry), { recursive: true, force: true });
             }
         }
+    } else {
+        verifyVisionRuntime(root);
     }
-    verifyVisionRuntime(root);
     // Mark this copy in use right before the model loads from it.
     const now = new Date();
     fs.utimesSync(ready, now, now);

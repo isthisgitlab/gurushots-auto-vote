@@ -29,7 +29,9 @@ const mockSeaTransformers = {
     pipeline: jest.fn(async () => mockClassifier),
 };
 const mockCreateRequire = jest.fn(() => () => mockSeaTransformers);
-const mockExtract = jest.fn(() => ({ root: '/vision/root', modulePath: '/vision/root/vision-entry.js' }));
+const mockExtract = jest.fn(() =>
+    Promise.resolve({ root: '/vision/root', modulePath: '/vision/root/vision-entry.js' }),
+);
 
 jest.mock('path', () => jest.requireActual<typeof import('path')>('path'));
 // The packaged answer is the node family's paths member now (its guarded
@@ -635,9 +637,7 @@ describe('rankVisually', () => {
         installNodePlatformWithExtractor();
         setElectron(false);
         mockSea.isSea.mockReturnValue(true);
-        mockExtract.mockImplementationOnce(() => {
-            throw new Error('Vision runtime failed its integrity check');
-        });
+        mockExtract.mockRejectedValueOnce(new Error('Vision runtime failed its integrity check'));
         logitsBy({ a: [-2, -2] });
         const logger = makeLogger();
 

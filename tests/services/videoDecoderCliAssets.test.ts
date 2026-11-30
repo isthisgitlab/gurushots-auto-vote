@@ -51,7 +51,7 @@ const createAssets = (
     fs.writeFileSync(path.join(source, probeExecutable), probe, { mode: 0o700 });
     fs.writeFileSync(path.join(source, 'MANIFEST.json'), manifest);
     const archive = path.join(directory, 'decoder.tar.gz');
-    tar.c({ file: archive, cwd: source, gzip: true, sync: true }, [executable, probeExecutable, 'MANIFEST.json']);
+    tar.createSync({ file: archive, cwd: source, gzip: true }, [executable, probeExecutable, 'MANIFEST.json']);
     const archiveBytes = fs.readFileSync(archive);
     return { archive: archiveBytes, archiveDigest: digest(archiveBytes), manifestDigest: digest(manifest) };
 };
@@ -90,6 +90,8 @@ describe('videoDecoderCliAssets', () => {
         try {
             const result = extractVideoDecoderCliAssets();
             expect(fs.readFileSync(result.decoderPath)).toEqual(Buffer.from('small bundled video decoder'));
+            fs.accessSync(result.decoderPath, fs.constants.X_OK);
+            fs.accessSync(result.probePath, fs.constants.X_OK);
             expect(extractVideoDecoderCliAssets()).toEqual(result);
             expect(fs.readFileSync(path.join(cacheRoot(), '.ready'), 'utf8')).toBe(assets.archiveDigest);
             expect(fs.statSync(path.join(directory, 'userdata', 'video-decoder')).mode & 0o777).toBe(0o700);

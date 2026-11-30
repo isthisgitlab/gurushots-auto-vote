@@ -17,10 +17,12 @@ import { clearInstalledPlatform } from '../helpers/platform';
 
 import type { Platform } from '../../src/ts/core/platform/port';
 
-const mockExtract = jest.fn(() => ({
-    root: '/extracted/vision-runtime',
-    modulePath: '/extracted/vision-runtime/vision-entry.js',
-}));
+const mockExtract = jest.fn(() =>
+    Promise.resolve({
+        root: '/extracted/vision-runtime',
+        modulePath: '/extracted/vision-runtime/vision-entry.js',
+    }),
+);
 const mockSea = { isSea: jest.fn(() => true), getAsset: jest.fn(() => 'sha') };
 const mockSeaTransformers = { env: {}, pipeline: jest.fn() };
 const mockCreateRequire = jest.fn(() => () => mockSeaTransformers);

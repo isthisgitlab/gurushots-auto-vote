@@ -26,7 +26,7 @@ The desktop app is built on Electron. Electron's license (MIT) and the license l
 Chromium components it contains ship with the app as LICENSE.electron.txt and
 LICENSES.chromium.html in its resources directory.
 
-3. npm packages (130)
+3. npm packages (125)
 ---------------------
 
 Shipped in the desktop app, the CLI binaries and the Android app, or compiled into their bundles.
@@ -70,145 +70,141 @@ Shipped in the desktop app, the CLI binaries and the Android app, or compiled in
   Copyright (c) 2016-2021 Josh Junon <josh@junon.me>.
   Copyright (c) 2011 Heather Arthur <fayearthur@gmail.com>
 
-@img/sharp-darwin-arm64 0.35.5
+@img/sharp-darwin-arm64 0.35.6
   License: Apache-2.0
   Copyright Lovell Fuller
 
-@img/sharp-darwin-x64 0.35.5
+@img/sharp-darwin-x64 0.35.6
   License: Apache-2.0
   Copyright Lovell Fuller
 
-@img/sharp-freebsd-wasm32 0.35.5
+@img/sharp-freebsd-wasm32 0.35.6
   License: Apache-2.0 AND LGPL-3.0-or-later AND MIT
   Copyright Lovell Fuller
   Statically contains libvips (LGPL-3.0-or-later), emnapi (MIT, Copyright (c) 2021-present Toyobayashi) and the libraries they are built from
   Source: https://github.com/lovell/sharp-libvips
 
-@img/sharp-libvips-darwin-arm64 1.3.4
+@img/sharp-libvips-darwin-arm64 1.3.5
   License: LGPL-3.0-or-later
   Copyright Lovell Fuller and contributors
   Contains libvips (Copyright libvips contributors) and the libraries it is built from, listed in the source repository
-  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.4
+  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.5
 
-@img/sharp-libvips-darwin-x64 1.3.4
+@img/sharp-libvips-darwin-x64 1.3.5
   License: LGPL-3.0-or-later
   Copyright Lovell Fuller and contributors
   Contains libvips (Copyright libvips contributors) and the libraries it is built from, listed in the source repository
-  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.4
+  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.5
 
-@img/sharp-libvips-linux-arm64 1.3.4
+@img/sharp-libvips-linux-arm64 1.3.5
   License: LGPL-3.0-or-later
   Copyright Lovell Fuller and contributors
   Contains libvips (Copyright libvips contributors) and the libraries it is built from, listed in the source repository
-  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.4
+  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.5
 
-@img/sharp-libvips-linux-arm 1.3.4
+@img/sharp-libvips-linux-arm 1.3.5
   License: LGPL-3.0-or-later
   Copyright Lovell Fuller and contributors
   Contains libvips (Copyright libvips contributors) and the libraries it is built from, listed in the source repository
-  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.4
+  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.5
 
-@img/sharp-libvips-linux-ppc64 1.3.4
+@img/sharp-libvips-linux-ppc64 1.3.5
   License: LGPL-3.0-or-later
   Copyright Lovell Fuller and contributors
   Contains libvips (Copyright libvips contributors) and the libraries it is built from, listed in the source repository
-  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.4
+  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.5
 
-@img/sharp-libvips-linux-riscv64 1.3.4
+@img/sharp-libvips-linux-riscv64 1.3.5
   License: LGPL-3.0-or-later
   Copyright Lovell Fuller and contributors
   Contains libvips (Copyright libvips contributors) and the libraries it is built from, listed in the source repository
-  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.4
+  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.5
 
-@img/sharp-libvips-linux-s390x 1.3.4
+@img/sharp-libvips-linux-s390x 1.3.5
   License: LGPL-3.0-or-later
   Copyright Lovell Fuller and contributors
   Contains libvips (Copyright libvips contributors) and the libraries it is built from, listed in the source repository
-  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.4
+  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.5
 
-@img/sharp-libvips-linux-x64 1.3.4
+@img/sharp-libvips-linux-x64 1.3.5
   License: LGPL-3.0-or-later
   Copyright Lovell Fuller and contributors
   Contains libvips (Copyright libvips contributors) and the libraries it is built from, listed in the source repository
-  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.4
+  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.5
 
-@img/sharp-libvips-linuxmusl-arm64 1.3.4
+@img/sharp-libvips-linuxmusl-arm64 1.3.5
   License: LGPL-3.0-or-later
   Copyright Lovell Fuller and contributors
   Contains libvips (Copyright libvips contributors) and the libraries it is built from, listed in the source repository
-  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.4
+  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.5
 
-@img/sharp-libvips-linuxmusl-x64 1.3.4
+@img/sharp-libvips-linuxmusl-x64 1.3.5
   License: LGPL-3.0-or-later
   Copyright Lovell Fuller and contributors
   Contains libvips (Copyright libvips contributors) and the libraries it is built from, listed in the source repository
-  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.4
+  Source: https://github.com/lovell/sharp-libvips/tree/v1.3.5
 
-@img/sharp-linux-arm64 0.35.5
+@img/sharp-linux-arm64 0.35.6
   License: Apache-2.0
   Copyright Lovell Fuller
 
-@img/sharp-linux-arm 0.35.5
+@img/sharp-linux-arm 0.35.6
   License: Apache-2.0
   Copyright Lovell Fuller
 
-@img/sharp-linux-ppc64 0.35.5
+@img/sharp-linux-ppc64 0.35.6
   License: Apache-2.0
   Copyright Lovell Fuller
 
-@img/sharp-linux-riscv64 0.35.5
+@img/sharp-linux-riscv64 0.35.6
   License: Apache-2.0
   Copyright Lovell Fuller
 
-@img/sharp-linux-s390x 0.35.5
+@img/sharp-linux-s390x 0.35.6
   License: Apache-2.0
   Copyright Lovell Fuller
 
-@img/sharp-linux-x64 0.35.5
+@img/sharp-linux-x64 0.35.6
   License: Apache-2.0
   Copyright Lovell Fuller
 
-@img/sharp-linuxmusl-arm64 0.35.5
+@img/sharp-linuxmusl-arm64 0.35.6
   License: Apache-2.0
   Copyright Lovell Fuller
 
-@img/sharp-linuxmusl-x64 0.35.5
+@img/sharp-linuxmusl-x64 0.35.6
   License: Apache-2.0
   Copyright Lovell Fuller
 
-@img/sharp-wasm32 0.35.5
+@img/sharp-wasm32 0.35.6
   License: Apache-2.0 AND LGPL-3.0-or-later AND MIT
   Copyright Lovell Fuller
   Statically contains libvips (LGPL-3.0-or-later), emnapi (MIT, Copyright (c) 2021-present Toyobayashi) and the libraries they are built from
   Source: https://github.com/lovell/sharp-libvips
 
-@img/sharp-webcontainers-wasm32 0.35.5
+@img/sharp-webcontainers-wasm32 0.35.6
   License: Apache-2.0 AND LGPL-3.0-or-later AND MIT
   Copyright Lovell Fuller
   Statically contains libvips (LGPL-3.0-or-later), emnapi (MIT, Copyright (c) 2021-present Toyobayashi) and the libraries they are built from
   Source: https://github.com/lovell/sharp-libvips
 
-@img/sharp-win32-arm64 0.35.5
+@img/sharp-win32-arm64 0.35.6
   License: Apache-2.0 AND LGPL-3.0-or-later
   Copyright Lovell Fuller
   Statically contains libvips (LGPL-3.0-or-later) and the libraries it is built from; their source is at the sharp-libvips repository
   Source: https://github.com/lovell/sharp-libvips
 
-@img/sharp-win32-ia32 0.35.5
+@img/sharp-win32-ia32 0.35.6
   License: Apache-2.0 AND LGPL-3.0-or-later
   Copyright Lovell Fuller
   Statically contains libvips (LGPL-3.0-or-later) and the libraries it is built from; their source is at the sharp-libvips repository
   Source: https://github.com/lovell/sharp-libvips
 
-@img/sharp-win32-x64 0.35.5
+@img/sharp-win32-x64 0.35.6
   License: Apache-2.0 AND LGPL-3.0-or-later
   Copyright Lovell Fuller
   Statically contains libvips (LGPL-3.0-or-later) and the libraries it is built from; their source is at the sharp-libvips repository
   Source: https://github.com/lovell/sharp-libvips
-
-@isaacs/fs-minipass 4.0.1
-  License: ISC
-  Copyright (c) Isaac Z. Schlueter and Contributors
 
 @noble/secp256k1 3.2.0
   License: MIT
@@ -297,10 +293,6 @@ builder-util-runtime 9.7.0
 call-bind-apply-helpers 1.0.2
   License: MIT
   Copyright (c) 2024 Jordan Harband
-
-chownr 3.0.0
-  License: BlueOak-1.0.0
-  Copyright Isaac Z. Schlueter
 
 combined-stream 1.0.8
   License: MIT
@@ -473,16 +465,6 @@ mime-types 2.1.35
   Copyright (c) 2014 Jonathan Ong <me@jongleberry.com>
   Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
 
-minipass 7.1.3
-  License: BlueOak-1.0.0
-  Copyright Isaac Z. Schlueter
-
-minizlib 3.1.0
-  License: MIT
-  Copyright (c) 2017-2023 Isaac Z. Schlueter and Contributors
-  Copyright (c) 2017-2023 Node.js contributors. All rights reserved.
-  Copyright (c) 2017-2023 Joyent, Inc. and other Node contributors. All rights reserved.
-
 ms 2.1.3
   License: MIT
   Copyright (c) 2020 Vercel, Inc.
@@ -544,7 +526,7 @@ serialize-error 8.1.0
   License: MIT
   Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 
-sharp 0.35.5
+sharp 0.35.6
   License: Apache-2.0
   Copyright Lovell Fuller
 
@@ -556,7 +538,7 @@ tailwindcss 4.3.5
   License: MIT
   Copyright (c) Tailwind Labs, Inc.
 
-tar 7.5.24
+tar 8.0.2
   License: BlueOak-1.0.0
   Copyright Isaac Z. Schlueter
 
@@ -584,10 +566,6 @@ universalify 2.0.1
   License: MIT
   Copyright (c) 2017, Ryan Zimmerman <opensrc@ryanzim.com>
 
-yallist 5.0.0
-  License: BlueOak-1.0.0
-  Copyright Isaac Z. Schlueter
-
 zod 4.6.7
   License: MIT
   Copyright (c) 2025 Colin McDonnell
@@ -609,22 +587,22 @@ the version the CLI reports (the "Current version" line of its check-updates com
 https://github.com/isthisgitlab/gurushots-auto-vote/releases.
 A CLI built from a source checkout corresponds to the source of that checkout.
 
-  @img/sharp-freebsd-wasm32 0.35.5
-  @img/sharp-libvips-darwin-arm64 1.3.4
-  @img/sharp-libvips-darwin-x64 1.3.4
-  @img/sharp-libvips-linux-arm64 1.3.4
-  @img/sharp-libvips-linux-arm 1.3.4
-  @img/sharp-libvips-linux-ppc64 1.3.4
-  @img/sharp-libvips-linux-riscv64 1.3.4
-  @img/sharp-libvips-linux-s390x 1.3.4
-  @img/sharp-libvips-linux-x64 1.3.4
-  @img/sharp-libvips-linuxmusl-arm64 1.3.4
-  @img/sharp-libvips-linuxmusl-x64 1.3.4
-  @img/sharp-wasm32 0.35.5
-  @img/sharp-webcontainers-wasm32 0.35.5
-  @img/sharp-win32-arm64 0.35.5
-  @img/sharp-win32-ia32 0.35.5
-  @img/sharp-win32-x64 0.35.5
+  @img/sharp-freebsd-wasm32 0.35.6
+  @img/sharp-libvips-darwin-arm64 1.3.5
+  @img/sharp-libvips-darwin-x64 1.3.5
+  @img/sharp-libvips-linux-arm64 1.3.5
+  @img/sharp-libvips-linux-arm 1.3.5
+  @img/sharp-libvips-linux-ppc64 1.3.5
+  @img/sharp-libvips-linux-riscv64 1.3.5
+  @img/sharp-libvips-linux-s390x 1.3.5
+  @img/sharp-libvips-linux-x64 1.3.5
+  @img/sharp-libvips-linuxmusl-arm64 1.3.5
+  @img/sharp-libvips-linuxmusl-x64 1.3.5
+  @img/sharp-wasm32 0.35.6
+  @img/sharp-webcontainers-wasm32 0.35.6
+  @img/sharp-win32-arm64 0.35.6
+  @img/sharp-win32-ia32 0.35.6
+  @img/sharp-win32-x64 0.35.6
 
 5. Runtimes, models and data
 ----------------------------

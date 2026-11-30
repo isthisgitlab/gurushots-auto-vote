@@ -153,7 +153,7 @@ const createNodeAssets = (parts: NodeAssetParts = {}): PlatformAssets => ({
             const extractor = parts.extractVisionCliAssets;
             const sea = seaIfAny();
             if (extractor && sea?.isSea()) {
-                const assets = extractor();
+                const assets = await extractor();
                 extractedVisionRoot = assets.root;
                 const { createRequire } = require('node:module') as typeof import('node:module');
                 return createRequire(assets.modulePath)(

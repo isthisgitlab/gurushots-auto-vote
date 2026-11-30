@@ -4,7 +4,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as sea from 'node:sea';
-import * as tar from 'tar';
+import { extractSync } from 'tar';
 import { isPlainObject } from '../../core/plainObject';
 import { platform } from '../../core/platform/port';
 
@@ -94,7 +94,7 @@ const extractVideoDecoderCliAssets = (): { decoderPath: string; probePath: strin
             const bytes = Buffer.from(sea.getAsset('video-decoder.tar.gz'));
             if (sha256(bytes) !== expected) throw new Error('Embedded video decoder archive checksum mismatch');
             fs.writeFileSync(archive, bytes, { mode: 0o600 });
-            tar.x({ file: archive, cwd: temporary, sync: true, strict: true });
+            extractSync({ file: archive, cwd: temporary, strict: true });
             const executables = manifestChecksum(temporary, expectedManifest);
             if (process.platform !== 'win32') {
                 fs.chmodSync(executables.decoderPath, 0o700);

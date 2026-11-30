@@ -28,7 +28,9 @@ const mockSeaTransformers = {
     pipeline: jest.fn(),
 };
 const mockCreateRequire = jest.fn(() => () => mockSeaTransformers);
-const mockExtract = jest.fn(() => ({ root: '/vision/root', modulePath: '/vision/root/vision-entry.js' }));
+const mockExtract = jest.fn(() =>
+    Promise.resolve({ root: '/vision/root', modulePath: '/vision/root/vision-entry.js' }),
+);
 const mockExtractNodeVideoFrames = jest.fn<
     Promise<string[]>,
     [string, number, readonly number[], () => string, AbortSignal?]
