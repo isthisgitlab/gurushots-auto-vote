@@ -47,6 +47,16 @@
         <receiver
             android:name=".AutoVoteAlarmReceiver"
             android:exported="false" />
+
+        <!-- Notification fallback when the native background voting plugin is unavailable. -->
+        <service
+            android:name="io.capawesome.capacitorjs.plugins.foregroundservice.AndroidForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows a notification while auto-vote runs without the native background voting plugin." />
+        </service>
     </application>
 
     <!-- Network -->

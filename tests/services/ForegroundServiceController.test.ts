@@ -9,11 +9,13 @@
 
 import type * as ForegroundServiceControllerModule from '../../src/ts/shells/capacitor/ForegroundServiceController';
 import type { CapacitorGlobals } from '../../src/ts/core/types/capacitor';
+import type { CreateNotificationChannelOptions } from '@capawesome-team/capacitor-android-foreground-service';
 import { invalid } from '../helpers/invalid';
 
 const mockFsPlugin = {
     checkPermissions: jest.fn(),
     requestPermissions: jest.fn(),
+    createNotificationChannel: jest.fn<Promise<void>, [CreateNotificationChannelOptions]>(),
     startForegroundService: jest.fn(),
     updateForegroundService: jest.fn(),
     stopForegroundService: jest.fn(),
@@ -33,6 +35,7 @@ describe('ForegroundServiceController', () => {
         // Happy defaults; individual tests override as needed.
         mockFsPlugin.checkPermissions.mockResolvedValue({ display: 'granted' });
         mockFsPlugin.requestPermissions.mockResolvedValue({ display: 'granted' });
+        mockFsPlugin.createNotificationChannel.mockResolvedValue(undefined);
         mockFsPlugin.startForegroundService.mockResolvedValue(undefined);
         mockFsPlugin.updateForegroundService.mockResolvedValue(undefined);
         mockFsPlugin.stopForegroundService.mockResolvedValue(undefined);
@@ -52,6 +55,7 @@ describe('ForegroundServiceController', () => {
 
         test('start resolves false and never touches the plugin', async () => {
             await expect(controller.start()).resolves.toBe(false);
+            expect(mockFsPlugin.createNotificationChannel).not.toHaveBeenCalled();
             expect(mockFsPlugin.startForegroundService).not.toHaveBeenCalled();
         });
 
@@ -88,12 +92,32 @@ describe('ForegroundServiceController', () => {
         await expect(controller.requestPermissions()).resolves.toEqual({ display: 'denied' });
     });
 
-    test('start requests permissions, starts the service, and returns true', async () => {
+    test('start creates its notification channel before starting the service', async () => {
+        mockFsPlugin.createNotificationChannel.mockImplementationOnce(async () => {
+            expect(mockFsPlugin.startForegroundService).not.toHaveBeenCalled();
+        });
         const ok = await controller.start({ title: 'T', body: 'B' });
         expect(ok).toBe(true);
+        expect(mockFsPlugin.createNotificationChannel).toHaveBeenCalledWith({
+            id: 'autovote-fallback',
+            name: 'GuruShots Auto Vote',
+        });
         expect(mockFsPlugin.startForegroundService).toHaveBeenCalledWith(
-            expect.objectContaining({ title: 'T', body: 'B', smallIcon: 'ic_launcher_foreground' }),
+            expect.objectContaining({
+                title: 'T',
+                body: 'B',
+                smallIcon: 'ic_launcher_foreground',
+                notificationChannelId: 'autovote-fallback',
+            }),
         );
+    });
+
+    test('start returns false when the notification channel cannot be created', async () => {
+        mockFsPlugin.createNotificationChannel.mockRejectedValue(new Error('channel failed'));
+        await expect(controller.start()).resolves.toBe(false);
+        expect(mockFsPlugin.startForegroundService).not.toHaveBeenCalled();
+        await controller.update({ body: 'next cycle 3m' });
+        expect(mockFsPlugin.updateForegroundService).not.toHaveBeenCalled();
     });
 
     test('start returns false when startForegroundService throws', async () => {
@@ -101,19 +125,47 @@ describe('ForegroundServiceController', () => {
         await expect(controller.start()).resolves.toBe(false);
     });
 
+    test.each([
+        ['createNotificationChannel', 0],
+        ['startForegroundService', 1],
+    ] as const)('stop invalidates a start waiting for %s', async (step, startCalls) => {
+        const entered = Promise.withResolvers<void>();
+        const finished = Promise.withResolvers<void>();
+        mockFsPlugin[step].mockImplementationOnce(() => {
+            entered.resolve();
+            return finished.promise;
+        });
+        const started = controller.start();
+        await entered.promise;
+        await controller.stop();
+        finished.resolve();
+        await expect(started).resolves.toBe(false);
+        expect(mockFsPlugin.startForegroundService).toHaveBeenCalledTimes(startCalls);
+        await controller.update({ body: 'after stop' });
+        expect(mockFsPlugin.updateForegroundService).not.toHaveBeenCalled();
+    });
+
     test('update is a no-op when body is missing', async () => {
+        await controller.start();
         await controller.update({ title: 'T' });
         expect(mockFsPlugin.updateForegroundService).not.toHaveBeenCalled();
     });
 
-    test('update forwards to the plugin when body is provided', async () => {
+    test('update forwards only while the fallback service is running', async () => {
+        await controller.update({ body: 'before start' });
+        expect(mockFsPlugin.updateForegroundService).not.toHaveBeenCalled();
+        await controller.start();
         await controller.update({ body: 'next cycle 3m' });
         expect(mockFsPlugin.updateForegroundService).toHaveBeenCalledWith(
-            expect.objectContaining({ body: 'next cycle 3m' }),
+            expect.objectContaining({ body: 'next cycle 3m', notificationChannelId: 'autovote-fallback' }),
         );
+        await controller.stop();
+        await controller.update({ body: 'after stop' });
+        expect(mockFsPlugin.updateForegroundService).toHaveBeenCalledTimes(1);
     });
 
     test('update swallows a plugin throw (service not running yet)', async () => {
+        await controller.start();
         mockFsPlugin.updateForegroundService.mockRejectedValue(new Error('not running'));
         await expect(controller.update({ body: 'x' })).resolves.toBeUndefined();
     });

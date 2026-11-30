@@ -31,15 +31,15 @@ LICENSES.chromium.html in its resources directory.
 
 Shipped in the desktop app, the CLI binaries and the Android app, or compiled into their bundles.
 
-@capacitor/android 8.6.3
+@capacitor/android 9.0.0
   License: MIT
   Copyright (c) 2017-present Drifty Co.
 
-@capacitor/core 8.6.3
+@capacitor/core 9.0.0
   License: MIT
   Copyright (c) 2017-present Drifty Co.
 
-@capacitor/preferences 8.0.1
+@capacitor/preferences 9.0.0
   License: MIT
   Copyright 2020-present Ionic
 
@@ -10080,19 +10080,6 @@ Guava ListenableFuture (dependency of the AndroidX libraries)
   License: Apache-2.0
   Copyright The Guava Authors
   https://github.com/google/guava
-
-Apache Cordova Android 14.0.1
-  License: Apache-2.0
-  Copyright The Apache Software Foundation
-  https://github.com/apache/cordova-android
-
-  NOTICE of org.apache.cordova:framework:
-
-    Apache Cordova
-    Copyright 2015-2020 The Apache Software Foundation
-
-    This product includes software developed at
-    The Apache Software Foundation (http://www.apache.org/).
 
 7. License texts
 ----------------

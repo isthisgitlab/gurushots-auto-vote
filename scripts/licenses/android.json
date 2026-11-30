@@ -60,14 +60,5 @@
         "copyright": "Copyright The Guava Authors",
         "url": "https://github.com/google/guava",
         "transitive": true
-    },
-    {
-        "name": "Apache Cordova Android",
-        "coordinates": ["org.apache.cordova:framework"],
-        "versionVariable": "cordovaAndroidVersion",
-        "license": "Apache-2.0",
-        "copyright": "Copyright The Apache Software Foundation",
-        "url": "https://github.com/apache/cordova-android",
-        "transitive": true
     }
 ]

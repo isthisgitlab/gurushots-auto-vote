@@ -379,7 +379,7 @@ describe('the Android component list', () => {
     // android/release-runtime-notices.txt (scripts/android-runtime-artifacts.sh) names the runtime artifacts whose jar or
     // aar carries a META-INF/NOTICE* file. A NOTICE has to travel with the app (Apache-2.0 section 4(d)), so each one is
     // vendored under scripts/licenses/texts, named by coordinate in scripts/licenses/notices.json, and rendered in
-    // section 6 before it is accepted here. (Cordova's NOTICE is vendored from upstream but its aar carries none.)
+    // section 6 before it is accepted here.
     const noticeArtifacts = read('android', 'release-runtime-notices.txt').split('\n').filter(Boolean);
     const vendoredNotices = loadNoticeFiles(path.join(LICENSES_DIR, 'notices.json'));
     const noticeText = (coordinate: string) =>
@@ -413,12 +413,6 @@ describe('the Android component list', () => {
                 .join('\n');
             expect(section).toContain(`  NOTICE of ${coordinate}:\n\n${indented}\n`);
         }
-    });
-
-    test("carries Apache Cordova's own NOTICE for the Cordova Android entry", () => {
-        expect(noticeText('org.apache.cordova:framework')).toContain(
-            'This product includes software developed at\nThe Apache Software Foundation (http://www.apache.org/).',
-        );
     });
 
     // android/release-runtime-versions.txt (scripts/android-runtime-artifacts.sh) is the release runtime classpath at the
@@ -478,7 +472,6 @@ describe('the Android component list', () => {
                     'from the release the build uses, replace the vendored text, and update the version in notices.json.',
             );
         }
-        expect(Object.keys(vendoredNotices).length).toBeGreaterThan(0);
     });
 
     test('compares a vendored NOTICE with the version variable and the shipped version of every covering component, and reports what no component covers', () => {
