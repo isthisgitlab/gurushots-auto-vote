@@ -202,6 +202,7 @@ const LOCAL_ONLY = [
     'withdraw-installation',
     'rearm-installation',
     'get-account-wake',
+    'get-cadence-inputs',
     'begin-scenario-request',
     'finish-scenario-request',
 ];

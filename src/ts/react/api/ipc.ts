@@ -177,6 +177,7 @@ const armIfAllowed = forward('armIfAllowed');
 const withdrawInstallation = forward('withdrawInstallation');
 const rearmInstallation = forward('rearmInstallation');
 const getAccountWake = forward('getAccountWake');
+export const getCadenceInputs = forward('getCadenceInputs');
 
 type Failed = { success: false; error: string } | null;
 

@@ -97,16 +97,6 @@ export const createCadenceChain = ({
     setTimer,
     loadSettings,
     fetchChallenges,
-    resolveLastMinuteCheckMinutes,
-    resolveThreshold,
-    resolveScheduledFill,
-    resolveAutoSubmitClock = null,
-    resolveAutoSubmitSchedule = null,
-    resolveFinalWindowTopUp,
-    resolveBoostPrefill,
-    resolveCurrencyAuto = null,
-    resolveScenarioWake = null,
-    resolveAccountWake = null,
     isArmed,
     runCycle,
     log,
@@ -114,22 +104,14 @@ export const createCadenceChain = ({
     gate = null,
     onObsolete,
     onCycleChallenges,
+    ...cadenceReaders
 }: CadenceChainDeps): {
     scheduleNext: (prefetched?: CycleResult, previousCycleStartMs?: number | null) => Promise<void>;
 } => {
     const decisionDeps = {
         loadSettings,
         fetchChallenges,
-        resolveLastMinuteCheckMinutes,
-        resolveThreshold,
-        resolveScheduledFill,
-        resolveAutoSubmitClock,
-        resolveAutoSubmitSchedule,
-        resolveFinalWindowTopUp,
-        resolveBoostPrefill,
-        resolveCurrencyAuto,
-        resolveScenarioWake,
-        resolveAccountWake,
+        ...cadenceReaders,
         isArmed,
         log,
     };

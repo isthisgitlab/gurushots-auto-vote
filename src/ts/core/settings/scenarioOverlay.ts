@@ -319,33 +319,33 @@ const readPublication = (
     };
 };
 
-/**
- * The phase layer of a challenge, or why it is unavailable, or none.
- *
- * @param settings - the loaded configuration
- * @param resolveScenarioName - the challenge's `scenario` setting, resolved without the overlay (only called when any
- *   scenario is stored)
- */
-const subjectLayer = (
+/** Read the assignment and its matching progress from the same configuration. */
+const readScenarioSubject = (settings: ConfigV2, challengeId: string, resolveScenarioName: () => string) => {
+    if (!hasStoredScenarios(settings)) return null;
+    const name = resolveScenarioName();
+    if (!name) return null;
+    const scenario = findStoredScenario(settings, name);
+    if (!scenario) return null;
+    const { corrupt, state } = ledgerFor(settings).get(challengeId);
+    const current =
+        state && normalizeProfileName(state.scenario) === normalizeProfileName(scenario.name) ? state : null;
+    return { scenario, corrupt, state: current };
+};
+
+/** Work out the overlay from the captured progress without reading the ledger again. */
+const subjectLayerFrom = (
     settings: ConfigV2,
-    challengeId: string,
-    resolveScenarioName: () => string,
+    subject: ReturnType<typeof readScenarioSubject>,
     now: number,
 ): SubjectLayer => {
-    if (!hasStoredScenarios(settings)) return { kind: 'none' };
-    const name = resolveScenarioName();
-    if (!name) return { kind: 'none' };
-    const scenario = findStoredScenario(settings, name);
-    if (!scenario) return { kind: 'none' };
-    const { corrupt, state } = ledgerFor(settings).get(challengeId);
+    if (!subject) return { kind: 'none' };
+    const { scenario, corrupt, state } = subject;
     if (corrupt) {
         return Object.values(scenario.phases).some(needsProgress)
             ? { kind: 'unreadable', reason: 'the saved progress of this challenge cannot be read' }
             : { kind: 'none' };
     }
-    if (!state || normalizeProfileName(state.scenario) !== normalizeProfileName(scenario.name)) {
-        return { kind: 'none' };
-    }
+    if (!state) return { kind: 'none' };
     const phase = scenario.phases[state.phase];
     if (!phase) return { kind: 'none' };
     const bound = isBoundPhase(phase, state);
@@ -366,6 +366,9 @@ const subjectLayer = (
         },
     };
 };
+
+const subjectLayer = (settings: ConfigV2, challengeId: string, resolveScenarioName: () => string, now: number) =>
+    subjectLayerFrom(settings, readScenarioSubject(settings, challengeId, resolveScenarioName), now);
 
 /**
  * What the overlay of a layer gives for a key, or null when it does not set it. The phase's literals and bindings are
@@ -894,7 +897,9 @@ export {
     readLayer,
     readOverlay,
     readPublication,
+    readScenarioSubject,
     scheduleKinds,
     subjectLayer,
+    subjectLayerFrom,
 };
 export type { InstallationLayer, PhotoPoolView, ResolvedOverlay, SubjectLayer };

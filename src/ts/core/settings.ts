@@ -99,6 +99,7 @@ export const setChallengeOverrides = challengeOverrides.setChallengeOverrides;
 export const removeChallengeOverride = challengeOverrides.removeChallengeOverride;
 export const consumeChosenPhotos = challengeOverrides.consumeChosenPhotos;
 export const getEffectiveSetting = challengeOverrides.getEffectiveSetting;
+export const captureCadenceInputs = challengeOverrides.captureCadenceInputs;
 // A challenge's scenario settings as typed values: the base view (below its phase overlay), the effective view (with the
 // overlay its runner published), whether they can be read at all, and the snapshot the runner prepares and publishes.
 // getEffectiveSetting throws ScenarioSettingUnavailableError for a setting a phase with bindings or a profile would

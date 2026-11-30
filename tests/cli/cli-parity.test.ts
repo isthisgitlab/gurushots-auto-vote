@@ -246,6 +246,7 @@ const CLI_PARITY: Record<InvokeChannel, ParityEntry> = {
     'get-account-wake': {
         reason: 'The window controller asks the main process for the account boundaries; the CLI scheduler works them out itself.',
     },
+    'get-cadence-inputs': { reason: 'The CLI scheduler reads its cadence settings in process.' },
 
     // Window control
     'reload-window': { reason: 'Window and OS shell.' },

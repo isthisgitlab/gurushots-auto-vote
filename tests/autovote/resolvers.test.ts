@@ -8,10 +8,53 @@
 
 import type * as resolversModule from '../../src/ts/core/autovote/resolvers';
 import type { Challenge } from '../../src/ts/core/types/gurushots';
+import type { WindowApi } from '../../src/ts/core/types/ipc';
 import { computeNextCycleDelayMs } from '../../src/ts/core/scheduling/thresholdWindow';
+import { MAX_CADENCE_INPUT_IDS } from '../../src/ts/core/scheduling/cadenceInputs';
 import { invalid } from '../helpers/invalid';
 
-const { createResolvers } = require('../../src/ts/core/autovote/resolvers') as typeof resolversModule;
+const { createResolvers, loadCadenceReaders } =
+    require('../../src/ts/core/autovote/resolvers') as typeof resolversModule;
+
+describe('batched cadence readers', () => {
+    const challenges = Array.from({ length: MAX_CADENCE_INPUT_IDS + 1 }, (_value, index) =>
+        invalid<Challenge>({ id: index + 1 }),
+    );
+    const makeHost = () => ({
+        getCadenceInputs: jest.fn<ReturnType<WindowApi['getCadenceInputs']>, Parameters<WindowApi['getCadenceInputs']>>(
+            async (ids) => ({
+                success: true,
+                lastMinuteCheckMinutes: 1,
+                rows: ids.map((id) => ({
+                    id: String(id),
+                    values: { autoSubmitSchedule: [], lastMinuteThreshold: Number(id) },
+                    status: null,
+                })),
+            }),
+        ),
+    });
+
+    it('chunks long lists without dropping challenges', async () => {
+        const host = makeHost();
+        const readers = await loadCadenceReaders(host, [...challenges, challenges[0]]);
+        expect(host.getCadenceInputs).toHaveBeenCalledTimes(2);
+        expect(host.getCadenceInputs.mock.calls[0][0]).toHaveLength(MAX_CADENCE_INPUT_IDS);
+        expect(host.getCadenceInputs.mock.calls[1][0]).toEqual([String(MAX_CADENCE_INPUT_IDS + 1)]);
+        await expect(readers.resolveThreshold(String(MAX_CADENCE_INPUT_IDS + 1))).resolves.toBe(
+            MAX_CADENCE_INPUT_IDS + 1,
+        );
+        await expect(readers.resolveThreshold('missing')).resolves.toBeUndefined();
+        await expect(readers.resolveScenarioWake?.('missing')).resolves.toBeNull();
+    });
+
+    it.each([1, 2])('rejects if chunk %s fails', async (chunk) => {
+        const host = makeHost();
+        if (chunk === 2)
+            host.getCadenceInputs.mockResolvedValueOnce({ success: true, lastMinuteCheckMinutes: 1, rows: [] });
+        host.getCadenceInputs.mockResolvedValueOnce({ success: false, error: 'cadence-inputs-unavailable' });
+        await expect(loadCadenceReaders(host, challenges)).rejects.toThrow('cadence-inputs-unavailable');
+    });
+});
 
 describe('autovote resolvers', () => {
     let host: Parameters<typeof createResolvers>[0];
@@ -151,7 +194,6 @@ describe('autovote resolvers', () => {
         const scenario = { name: 'Plan', start: 'main', phases: { main: {} } };
         jest.mocked(host.getScenarioStatus).mockResolvedValueOnce(
             invalid({
-                success: true,
                 scenario,
                 state: null,
                 corrupt: false,
@@ -160,20 +202,9 @@ describe('autovote resolvers', () => {
         );
         await expect(resolveScenarioWake('c1')).resolves.toEqual({ scenario, state: null, timezone: 'UTC' });
         expect(host.getScenarioStatus).toHaveBeenCalledWith('c1');
-        // Manual Only keeps the scheduler's boundaries: the flag does not change what it reads.
-        jest.mocked(host.getScenarioStatus).mockResolvedValueOnce(
-            invalid({ success: true, scenario, state: null, corrupt: false, timezone: 'UTC', manualOnly: true }),
-        );
-        await expect(resolveScenarioWake('c1')).resolves.toEqual({ scenario, state: null, timezone: 'UTC' });
-        jest.mocked(host.getScenarioStatus).mockResolvedValueOnce(
-            invalid({ success: true, scenario, state: null, corrupt: true }),
-        );
+        jest.mocked(host.getScenarioStatus).mockResolvedValueOnce(invalid({ scenario, state: null, corrupt: true }));
         await expect(resolveScenarioWake('c1')).resolves.toBeNull();
-        jest.mocked(host.getScenarioStatus).mockResolvedValueOnce(invalid({ success: true, scenario: null }));
-        await expect(resolveScenarioWake('c1')).resolves.toBeNull();
-        jest.mocked(host.getScenarioStatus).mockResolvedValueOnce(invalid({ success: false }));
-        await expect(resolveScenarioWake('c1')).resolves.toBeNull();
-        jest.mocked(host.getScenarioStatus).mockResolvedValueOnce(invalid(undefined));
+        jest.mocked(host.getScenarioStatus).mockResolvedValueOnce(null);
         await expect(resolveScenarioWake('c1')).resolves.toBeNull();
     });
 
@@ -181,7 +212,7 @@ describe('autovote resolvers', () => {
         const { resolveScenarioWake } = createResolvers(host);
         const scenario = { name: 'Plan', start: 'main', phases: { main: {} } };
         jest.mocked(host.getScenarioStatus).mockResolvedValueOnce(
-            invalid({ success: true, scenario, state: null, corrupt: false, timezone: '' }),
+            invalid({ scenario, state: null, corrupt: false, timezone: '' }),
         );
         await expect(resolveScenarioWake('c1')).resolves.toBeNull();
     });
@@ -196,8 +227,7 @@ describe('autovote resolvers', () => {
     describe('resolveAutoSubmitSchedule: the schedule a phase published', () => {
         const now = Math.floor(Date.now() / 1000);
         const submit = { alignment: 'end', rows: [{ state: 'known', count: 2, at: now + 500 }] };
-        const status = (published: object | undefined, phase = 'main') =>
-            invalid({ success: true, state: { phase, published } });
+        const status = (published: object | undefined, phase = 'main') => invalid({ state: { phase, published } });
         const read = async (answer: unknown) => {
             withSettings({ autoSubmit: true, manualPhotosOnly: false, autoSubmitSchedule: [] });
             jest.mocked(host.getScenarioStatus).mockResolvedValueOnce(invalid(answer));
@@ -220,8 +250,7 @@ describe('autovote resolvers', () => {
                 status({ phase: 'main', validUntil: null }),
                 status({ phase: 'main', validUntil: null, schedules: {} }),
                 status(undefined),
-                { success: false },
-                undefined,
+                null,
             ]) {
                 expect(await read(answer)).not.toHaveProperty('resolved');
             }

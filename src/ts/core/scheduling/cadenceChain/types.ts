@@ -49,17 +49,8 @@ export type CycleResult = Challenge[] | boolean | null | undefined;
  */
 type CadenceSettings = Pick<ConfigApp, 'timezone' | 'checkFrequencyMin' | 'checkFrequencyMax'>;
 
-/**
- * The host transport `createCadenceChain` is built from (documented on the factory).
- */
-export type CadenceChainDeps = {
-    isRunning: () => boolean;
-    getTimer: () => TimerHandle | null;
-    setTimer: (handle: TimerHandle | null) => void;
-    loadSettings: () => CadenceSettings | Promise<CadenceSettings>;
-    fetchChallenges: (
-        settings: CadenceSettings,
-    ) => ActiveChallengesResponse | null | Promise<ActiveChallengesResponse | null>;
+/** Readers for the inputs selected after the challenge list is known. */
+export type CadenceReaders = {
     resolveLastMinuteCheckMinutes: () => number | string | Promise<number | string>;
     resolveThreshold: ResolveThreshold;
     resolveScheduledFill: ResolveScheduledFill;
@@ -71,6 +62,22 @@ export type CadenceChainDeps = {
     resolveScenarioWake?: ResolveScenarioWake | null;
     /** The account's own boundaries (installation scenario, pre-join candidates, claim throttle, mission expiry). */
     resolveAccountWake?: ResolveAccountWake | null;
+};
+
+/** GUI captures once per decision. The in-process hosts can read directly. */
+export type CadenceReaderSource =
+    | CadenceReaders
+    | { loadCadenceReaders: (challenges: Challenge[]) => Promise<CadenceReaders> };
+
+/** The host transport `createCadenceChain` is built from (documented on the factory). */
+export type CadenceChainDeps = CadenceReaderSource & {
+    isRunning: () => boolean;
+    getTimer: () => TimerHandle | null;
+    setTimer: (handle: TimerHandle | null) => void;
+    loadSettings: () => CadenceSettings | Promise<CadenceSettings>;
+    fetchChallenges: (
+        settings: CadenceSettings,
+    ) => ActiveChallengesResponse | null | Promise<ActiveChallengesResponse | null>;
     /**
      * Whether the chain is armed for the installation scenario only (the voting stages are paused): the decision then reads no
      * active challenge, and only the account's boundaries and the normal cadence decide the wait.

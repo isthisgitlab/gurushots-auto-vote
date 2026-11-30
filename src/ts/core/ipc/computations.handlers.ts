@@ -3,7 +3,7 @@
  * itself because they need the settings facade (services/VotingLogic is
  * renderer-unreachable — it transitively imports node:fs/electron).
  *
- * Currently just get-deadline-actions, which powers the per-card deadline
+ * get-deadline-actions powers the per-card deadline
  * timeline + boost/turbo conflict signal. It takes the challenge object the
  * renderer already holds (from useActiveChallenges) — NOT a challengeId to
  * re-fetch — so one settings change doesn't fan out N full-list network calls.
@@ -20,12 +20,32 @@ import * as settings from '../settings';
 import * as votingLogic from '../services/VotingLogic';
 import { SCENARIO_UNAVAILABLE_ERROR } from './actions/shared';
 import { getEntryAgeLedger } from '../apiFactory';
+import { refreshScenarioStateAsync } from '../scenarioStateStore';
+import { MAX_CADENCE_INPUT_IDS } from '../scheduling/cadenceInputs';
+import { invalidArgs, isIdArg } from './isIdArg';
 
 import type { IpcHandlerMap } from './invokeHandler';
 import type { Challenge } from '../types/gurushots';
 
 const buildHandlers = () =>
     ({
+        'get-cadence-inputs': async (_event: unknown, challengeIds: Array<string | number>) => {
+            if (
+                !Array.isArray(challengeIds) ||
+                challengeIds.length > MAX_CADENCE_INPUT_IDS ||
+                !Array.from(challengeIds).every(isIdArg)
+            ) {
+                return invalidArgs;
+            }
+            try {
+                // The Android background service can publish a phase while the window is open.
+                await refreshScenarioStateAsync();
+                return { success: true as const, ...settings.captureCadenceInputs(challengeIds) };
+            } catch (error) {
+                logger.withCategory('voting').error('Error reading cadence inputs:', error);
+                return { success: false as const, error: 'cadence-inputs-unavailable' };
+            }
+        },
         'get-deadline-actions': async (event: unknown, challenge: Challenge) => {
             try {
                 if (!challenge || typeof challenge !== 'object' || Array.isArray(challenge)) {

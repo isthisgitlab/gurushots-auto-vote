@@ -158,6 +158,7 @@ export const REFUSED: Record<string, string> = {
     'withdraw-installation': 'This is done on the computer.',
     'rearm-installation': 'This is done on the computer.',
     'get-account-wake': 'This is done on the computer.',
+    'get-cadence-inputs': 'This is done on the computer.',
     'begin-scenario-request': 'This is done on the computer.',
     'finish-scenario-request': 'This is done on the computer.',
     // The host's effective projections reach a phone as events only.

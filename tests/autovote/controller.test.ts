@@ -61,6 +61,12 @@ const fillTemplate = (text: string, vars?: Record<string, string>): string =>
           });
 const translate = (key: string, vars?: Record<string, string>): string => fillTemplate(WORDS[key] ?? key, vars);
 
+const cadenceInputsFixture = async (ids: Array<string | number>) => ({
+    success: true as const,
+    lastMinuteCheckMinutes: 1,
+    rows: ids.map((id) => ({ id: String(id), values: { lastMinuteThreshold: 10 }, status: null })),
+});
+
 const makeHost = (overrides: Partial<AutovoteHost> = {}) => {
     const now = Math.floor(Date.now() / 1000);
     const far = invalid<Challenge[]>([{ id: 1, title: 'Far', type: 'regular', close_time: now + 100_000 }]);
@@ -70,9 +76,9 @@ const makeHost = (overrides: Partial<AutovoteHost> = {}) => {
         getSettings: jest.fn(),
         getSetting: jest.fn(),
         getEffectiveSetting: jest.fn(),
+        getCadenceInputs: jest.fn(cadenceInputsFixture),
         getGlobalDefault: jest.fn(),
         getActiveChallenges: jest.fn(),
-        getScenarioStatus: jest.fn(),
         setCancelVoting: jest.fn(),
         setSetting: jest.fn(),
         getEnvironmentInfo: jest.fn(),
@@ -107,12 +113,11 @@ const makeHost = (overrides: Partial<AutovoteHost> = {}) => {
     jest.mocked(host.setSetting).mockResolvedValue(invalid(undefined));
     jest.mocked(host.getActiveChallenges).mockResolvedValue({ challenges: far });
     // The cadence settings are the installation's effective values; with no scenario they are the saved ones.
-    jest.mocked(host.getEffectiveSetting).mockImplementation(async (key) => {
-        if (key === 'checkFrequencyMin' || key === 'checkFrequencyMax' || key === 'timezone') {
-            return (await host.getSettings()).app[key];
-        }
-        return key === 'autoSubmitSchedule' ? [] : key === 'lastMinuteCheckFrequency' ? 1 : 10;
-    });
+    jest.mocked(host.getEffectiveSetting).mockImplementation(async (key) =>
+        key === 'checkFrequencyMin' || key === 'checkFrequencyMax' || key === 'timezone'
+            ? (await host.getSettings()).app[key]
+            : 10,
+    );
     jest.mocked(host.runVotingCycle).mockResolvedValue(invalid({ success: true, challenges: far }));
     jest.mocked(host.background.start).mockResolvedValue(undefined);
     jest.mocked(host.background.stop).mockResolvedValue(undefined);
@@ -208,11 +213,8 @@ describe('createAutovoteController', () => {
             // Prefetched list handed to the chain → no extra fetch.
             expect(host.getActiveChallenges).not.toHaveBeenCalled();
             expect(controller!.getState().nextRunAt).toBeGreaterThan(Date.now());
-            await expect(captured.chainDeps!.resolveAutoSubmitSchedule!('42')).resolves.toMatchObject({
-                enabled: false,
-                manualPhotosOnly: false,
-            });
-            expect(host.getEffectiveSetting).toHaveBeenCalledWith('autoSubmitSchedule', '42');
+            expect(host.getCadenceInputs).toHaveBeenCalledWith(['1']);
+            expect(host.getEffectiveSetting).not.toHaveBeenCalledWith('autoSubmitSchedule', expect.anything());
 
             // Starting twice is a no-op.
             await controller!.start();
@@ -879,6 +881,54 @@ describe('createAutovoteController', () => {
     });
 
     describe('cadence-chain transport', () => {
+        it('captures after a fresh list and keeps the healthy deadline when another schedule expires', async () => {
+            setup();
+            const start = Date.now();
+            const close = Math.floor(start / 1000) + 600;
+            const rows = invalid<Challenge[]>([
+                { id: 7, type: 'default', close_time: close, max_photo_submits: 4 },
+                { id: 8, type: 'default', close_time: close, max_photo_submits: 4 },
+            ]);
+            jest.mocked(host.runVotingCycle).mockResolvedValue(invalid({ success: true }));
+            let expired = false;
+            jest.mocked(host.getActiveChallenges).mockImplementationOnce(async () => {
+                expect(host.getEffectiveSetting).toHaveBeenCalledWith('timezone', 'global');
+                expect(host.getCadenceInputs).not.toHaveBeenCalled();
+                jest.setSystemTime(start + 2 * SEC);
+                expired = true;
+                return { challenges: rows };
+            });
+            jest.mocked(host.getCadenceInputs).mockImplementationOnce(async () => ({
+                success: true,
+                lastMinuteCheckMinutes: null,
+                rows: [
+                    {
+                        id: '7',
+                        status: null,
+                        values: {
+                            lastMinuteThreshold: 0,
+                            autoSubmit: true,
+                            autoSubmitSchedule: expired ? null : [{ count: 2, seconds: 590 }],
+                        },
+                    },
+                    {
+                        id: '8',
+                        status: null,
+                        values: {
+                            lastMinuteThreshold: 0,
+                            autoSubmit: true,
+                            autoSubmitSchedule: [{ count: 2, seconds: 540 }],
+                        },
+                    },
+                ],
+            }));
+
+            await controller!.start();
+            expect(host.getCadenceInputs).toHaveBeenCalledTimes(1);
+            expect(host.getCadenceInputs).toHaveBeenCalledWith(['7', '8']);
+            expect(controller!.getState().nextRunAt).toBe(start + 60 * SEC);
+        });
+
         it('wires settings, challenge fetch and the last-minute frequency over IPC', async () => {
             setup();
             const deps = captured.chainDeps!;
@@ -886,8 +936,10 @@ describe('createAutovoteController', () => {
             expect(host.getSettings).toHaveBeenCalled();
             await deps.fetchChallenges(invalid({}));
             expect(host.getActiveChallenges).toHaveBeenCalledWith();
-            await expect(deps.resolveLastMinuteCheckMinutes()).resolves.toBe(1);
-            expect(host.getEffectiveSetting).toHaveBeenCalledWith('lastMinuteCheckFrequency', 'global');
+            if (!('loadCadenceReaders' in deps)) throw new Error('Expected the renderer cadence batch');
+            const readers = await deps.loadCadenceReaders([]);
+            expect(readers.resolveLastMinuteCheckMinutes()).toBe(1);
+            expect(host.getCadenceInputs).toHaveBeenCalledWith([]);
         });
 
         it('captures the cadence settings as the installation effective values over the saved app block', async () => {
@@ -942,7 +994,9 @@ describe('createAutovoteController', () => {
         it('hands the chain the account boundary, the armed test and the Stop fence hooks', async () => {
             setup();
             const deps = captured.chainDeps!;
-            await expect(deps.resolveAccountWake!()).resolves.toBeNull();
+            if (!('loadCadenceReaders' in deps)) throw new Error('Expected the renderer cadence batch');
+            const readers = await deps.loadCadenceReaders([]);
+            await expect(readers.resolveAccountWake!()).resolves.toBeNull();
             expect(deps.isArmed!()).toBe(false);
             expect(deps.gate).toBeTruthy();
             expect(typeof deps.onObsolete).toBe('function');

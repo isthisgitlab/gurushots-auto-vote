@@ -11,13 +11,21 @@ jest.mock('../../src/ts/core/settings', () => ({
     __esModule: true,
     ...jest.requireActual<typeof import('../../src/ts/core/settings')>('../../src/ts/core/settings'),
 }));
+jest.mock('../../src/ts/core/scenarioStateStore', () => ({
+    __esModule: true,
+    ...jest.requireActual<typeof import('../../src/ts/core/scenarioStateStore')>(
+        '../../src/ts/core/scenarioStateStore',
+    ),
+}));
 
 import type { Challenge } from '../../src/ts/core/types/gurushots';
+import { MAX_CADENCE_INPUT_IDS } from '../../src/ts/core/scheduling/cadenceInputs';
 import { invalid } from '../helpers/invalid';
 
 import votingLogicModule = require('../../src/ts/core/services/VotingLogic');
 const votingLogic = jest.mocked(votingLogicModule);
 import settingsModule = require('../../src/ts/core/settings');
+import scenarioStateStore = require('../../src/ts/core/scenarioStateStore');
 import type * as computations_handlersModule from '../../src/ts/core/ipc/computations.handlers';
 const { buildHandlers } = require('../../src/ts/core/ipc/computations.handlers') as typeof computations_handlersModule;
 
@@ -26,6 +34,63 @@ let handler: ReturnType<typeof buildHandlers>['get-deadline-actions'];
 beforeEach(() => {
     jest.clearAllMocks();
     handler = buildHandlers()['get-deadline-actions'];
+});
+
+describe('get-cadence-inputs', () => {
+    test.each([null, '7', [null], Array(1), Array(MAX_CADENCE_INPUT_IDS + 1).fill('7')].map((ids) => [ids]))(
+        'refuses invalid IDs: %p',
+        async (ids) => {
+            const read = jest.spyOn(settingsModule, 'captureCadenceInputs');
+            try {
+                await expect(buildHandlers()['get-cadence-inputs'](null, invalid(ids))).resolves.toEqual({
+                    success: false,
+                    error: 'invalid-args',
+                });
+                expect(read).not.toHaveBeenCalled();
+            } finally {
+                read.mockRestore();
+            }
+        },
+    );
+
+    test('waits for shared scenario state before taking the settings snapshot', async () => {
+        let completeRefresh!: () => void;
+        const refresh = jest.spyOn(scenarioStateStore, 'refreshScenarioStateAsync').mockImplementationOnce(
+            () =>
+                new Promise<void>((resolve) => {
+                    completeRefresh = resolve;
+                }),
+        );
+        const snapshot = {
+            lastMinuteCheckMinutes: null,
+            rows: [{ id: '7', values: { autoSubmitSchedule: null }, status: null }],
+        };
+        const read = jest.spyOn(settingsModule, 'captureCadenceInputs').mockReturnValueOnce(snapshot);
+        try {
+            const result = buildHandlers()['get-cadence-inputs'](null, [7]);
+            expect(read).not.toHaveBeenCalled();
+            completeRefresh();
+            await expect(result).resolves.toEqual({ success: true, ...snapshot });
+            expect(read).toHaveBeenCalledTimes(1);
+        } finally {
+            refresh.mockRestore();
+            read.mockRestore();
+        }
+    });
+
+    test('returns a fixed failure when the capture throws', async () => {
+        const read = jest.spyOn(settingsModule, 'captureCadenceInputs').mockImplementationOnce(() => {
+            throw new Error('test failure');
+        });
+        try {
+            await expect(buildHandlers()['get-cadence-inputs'](null, [])).resolves.toEqual({
+                success: false,
+                error: 'cadence-inputs-unavailable',
+            });
+        } finally {
+            read.mockRestore();
+        }
+    });
 });
 
 describe('get-deadline-actions', () => {

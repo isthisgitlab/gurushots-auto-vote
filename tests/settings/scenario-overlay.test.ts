@@ -11,6 +11,7 @@ import settings = require('../../src/ts/core/settings');
 import type * as scenarioStateStoreModule from '../../src/ts/core/scenarioStateStore';
 import { isNumber, isRecordOf, isShape, isUnknown, parseJsonAs } from '../helpers/parseJson';
 import { invalid } from '../helpers/invalid';
+import { loadCadenceReaders } from '../../src/ts/core/autovote/resolvers';
 import { phaseFingerprint } from '../../src/ts/core/settings/scenarioOverlay';
 import type * as expressionsModule from '../../src/ts/core/scenarios/expressions';
 import type { ExpressionContext } from '../../src/ts/core/scenarios/expressions';
@@ -445,6 +446,25 @@ describe('scenario phase bindings and profile', () => {
         // null never expires
         publish(null);
         expect(settings.scenarioSubjectAvailable('7')).toBe(true);
+    });
+
+    test('cadence settings keep healthy rows when another challenge publication expires', () => {
+        assign(bindingPlan({ settings: { exposureTarget: 90, autoSubmit: false } }));
+        publish(1700);
+        settings.setGlobalDefault('autoSubmit', true);
+        settings.setGlobalDefault('autoSubmitSchedule', [{ count: 2, seconds: 540 }]);
+        const before = settings.captureCadenceInputs([7, '8']);
+        expect(before.rows).toMatchObject([
+            { id: '7', values: { autoSubmit: false, autoSubmitSchedule: [{ count: 2, seconds: 540 }] } },
+            { id: '8', values: { autoSubmit: true, autoSubmitSchedule: [{ count: 2, seconds: 540 }] } },
+        ]);
+        nowMs = 1_700_000;
+        const after = settings.captureCadenceInputs([7, '8']);
+        expect(after.rows).toMatchObject([
+            { id: '7', values: { autoSubmit: null, autoSubmitSchedule: null } },
+            { id: '8', values: { autoSubmit: true, autoSubmitSchedule: [{ count: 2, seconds: 540 }] } },
+        ]);
+        expect(after.lastMinuteCheckMinutes).toBe(settings.getEffectiveSetting('lastMinuteCheckFrequency', 'global'));
     });
 
     test('a document edit after publishing makes the publication unavailable', () => {
@@ -1259,6 +1279,23 @@ describe('a scenario phase with dynamic schedules', () => {
         expect(settings.getPhaseSchedules(7)).toEqual({ kind: 'resolved', schedules: resolvedSubmit });
         // the phase has no literal or binding of its own, yet it is read through a publication, so it is bound
         expect(settings.scenarioOverlayStatus(7)).toMatchObject({ bound: true, available: true });
+    });
+
+    test('a publication after the cadence capture applies on the next decision', async () => {
+        assign();
+        settings.setGlobalDefault('autoSubmit', true);
+        const first = publish();
+        const snapshot = settings.captureCadenceInputs([7]);
+        const changed = { submit: { alignment: 'end', rows: [{ count: 2, state: 'known', at: 5100 }] } };
+        const latest = publish(changed);
+        const host = { getCadenceInputs: async () => ({ success: true as const, ...snapshot }) };
+        const readers = await loadCadenceReaders(host, [invalid({ id: 7 })]);
+        await expect(readers.resolveAutoSubmitSchedule?.('7')).resolves.toMatchObject({
+            enabled: true,
+            resolved: resolvedSubmit.submit,
+        });
+        await expect(readers.resolveScenarioWake?.('7')).resolves.toMatchObject({ state: { published: first } });
+        expect(settings.captureCadenceInputs([7]).rows[0].status?.state?.published).toEqual(latest);
     });
 
     test('a phase that gets no resolved schedule from its owner publishes none and reads as none published', () => {

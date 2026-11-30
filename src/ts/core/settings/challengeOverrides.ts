@@ -9,7 +9,7 @@
 import * as logger from '../logger';
 import { clockSec } from '../simulationScope';
 import { EXPOSURE_KEYS, exposureDefaultsFrom, isExposureKey, resolveLinkedExposure } from '../linkedExposure';
-import { schemaEntry, schemaDefault, getValidationError, validateSetting } from './schema';
+import { SETTINGS_SCHEMA, schemaEntry, schemaDefault, getValidationError, validateSetting } from './schema';
 import type { SettingKey, SettingsSchemaEntry } from './schema';
 import { loadSettings, saveSettings } from './persistence';
 import { runGated } from './scenarioMutationGate';
@@ -31,11 +31,14 @@ import {
     readLayer,
     readOverlay,
     readPhotoPool,
+    readScenarioSubject,
     reconcilePoolProgress,
     recordPoolEvents,
     scheduleKinds,
     subjectLayer,
+    subjectLayerFrom,
 } from './scenarioOverlay';
+import { effectiveTimezone } from './uiDefaults';
 import { getEntryPins as getStoredEntryPins, mergeEntryPins } from './entryPins';
 import { hasStoredScenarios } from './scenarios';
 import { getScenarioCapabilities, scenarioCapability } from './scenarioCapabilities';
@@ -46,7 +49,9 @@ import { isUnsafeChallengeKey } from '../challengeKey';
 import { INSTALLATION_KEY } from '../scenarioStateStore';
 import { settingValue } from '../scenarios/expressions';
 import { unknownOf } from '../scenarios/valueState';
+import { CADENCE_SETTING_KEYS } from '../scheduling/cadenceInputs';
 
+import type { CadenceValues } from '../scheduling/cadenceInputs';
 import type { ExprValue } from '../scenarios/expressions';
 import type { ValueState } from '../scenarios/valueState';
 import type { ConfigApp, ConfigV2 } from '../types/config';
@@ -492,29 +497,74 @@ const getEffectiveSetting = <K extends string>(
         return undefined as SettingValueOf<K>;
     }
 
-    const settings = loadSettings();
+    const config = loadSettings();
+    return effectiveSettingIn(config, settingKey, challengeId, entry, () =>
+        _subjectLayer(config, challengeId),
+    ) as SettingValueOf<K>;
+};
 
+const effectiveSettingIn = (
+    settings: ConfigV2,
+    settingKey: string,
+    challengeId: ChallengeIdInput,
+    entry: SettingsSchemaEntry,
+    getSubject: () => SubjectLayer,
+): unknown => {
     // A scenario phase's values sit above every other layer while the
     // challenge is in that phase (settings/scenarioOverlay.ts). The
     // assignment itself is never overlaid.
     if (challengeId && settingKey !== 'scenario' && entry.perChallenge) {
-        const subject = _subjectLayer(settings, challengeId);
+        const subject = getSubject();
         const overlay = _phaseOverlay(subject);
         const unavailable = _unavailableReason(subject);
         if (unavailable !== null && _phaseWritesKey(settingKey)) {
             throw new ScenarioSettingUnavailableError(settingKey, String(challengeId), unavailable);
         }
         if (isExposureKey(settingKey)) {
-            return _challengeExposure(settings, challengeId, overlay)[settingKey] as SettingValueOf<K>;
+            return _challengeExposure(settings, challengeId, overlay)[settingKey];
         }
         // A phase's photo pool stands in for its Chosen Photos settings; the runtime patch is above it.
         const found =
             subject.kind === 'phase'
                 ? (readPhotoPool(settings, subject.layer, settingKey) ?? readLayer(subject.layer, settingKey))
                 : null;
-        if (found) return found.value as SettingValueOf<K>;
+        if (found) return found.value;
     }
-    return _resolveEffectiveSetting(settings, settingKey, challengeId) as SettingValueOf<K>;
+    return _resolveEffectiveSetting(settings, settingKey, challengeId);
+};
+
+/** Read the cadence keys from one configuration, preserving the IPC value of an unavailable key. */
+const captureCadenceInputs = (challengeIds: readonly (string | number)[]) => {
+    const config = loadSettings();
+    const readInstallation = _installationReader(config);
+    const lastMinute = readInstallation('lastMinuteCheckFrequency');
+    const timezoneRead = readInstallation('timezone');
+    const timezone = timezoneRead.ok ? effectiveTimezone(timezoneRead.value as string) : '';
+    const now = nowSec();
+    const rows = challengeIds.map((inputId) => {
+        const id = String(inputId);
+        const subject = readScenarioSubject(
+            config,
+            id,
+            () => _resolveEffectiveSetting(config, 'scenario', id) as string,
+        );
+        const layer = subjectLayerFrom(config, subject, now);
+        const values: CadenceValues = {};
+        for (const key of CADENCE_SETTING_KEYS) {
+            try {
+                values[key] = effectiveSettingIn(config, key, id, SETTINGS_SCHEMA[key], () => layer);
+            } catch (error) {
+                logger.withCategory('settings').error('Error getting effective setting:', error);
+                values[key] = null;
+            }
+        }
+        return {
+            id,
+            values,
+            status: subject ? { ...subject, scenario: structuredClone(subject.scenario), timezone } : null,
+        };
+    });
+    return { lastMinuteCheckMinutes: lastMinute.ok ? lastMinute.value : null, rows };
 };
 
 const exposureDefaults = exposureDefaultsFrom(schemaDefault);
@@ -1095,6 +1145,7 @@ export {
     assignScenarioIn,
     writeAssignmentAware,
     getEffectiveSetting,
+    captureCadenceInputs,
     getEffectiveEntryPins,
     getChosenPoolView,
     getPhaseSchedules,

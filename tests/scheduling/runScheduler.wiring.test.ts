@@ -56,7 +56,10 @@ const { DECISION_ERROR_MESSAGE, formatOversleptMessage } = jest.mocked(
 const { createScheduler } = require('../../src/ts/shells/cli/runScheduler') as typeof runSchedulerModule;
 
 // What createScheduler hands the (stubbed) chain; its fetchChallenges ignores the settings argument.
-type ChainOpts = Omit<Parameters<typeof cadenceChainModule.createCadenceChain>[0], 'fetchChallenges'> & {
+type ChainOpts = Omit<
+    Extract<Parameters<typeof cadenceChainModule.createCadenceChain>[0], { resolveThreshold: unknown }>,
+    'fetchChallenges'
+> & {
     fetchChallenges: () => unknown;
 };
 type CycleResult = Awaited<ReturnType<Parameters<typeof createScheduler>[0]['runVotingCycle']>>;

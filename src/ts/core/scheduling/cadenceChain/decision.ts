@@ -7,7 +7,7 @@ import { isMarkedChallenge } from '../../challengeMarks';
 
 import type { ActiveChallengesResponse, Challenge } from '../../types/gurushots';
 import type { CadenceDecision } from '../thresholdWindow';
-import type { CadenceChainDeps, CycleResult } from './types';
+import type { CadenceChainDeps, CadenceReaderSource, CycleResult } from './types';
 
 /**
  * Canonical warning emitted when deciding the next delay fails and the chain
@@ -109,23 +109,8 @@ const describeBoundaryCadence = (decision: CadenceDecision, waitMs: number): str
 /**
  * The slice of the chain's host transport the decision needs.
  */
-type DecisionDeps = Pick<
-    CadenceChainDeps,
-    | 'loadSettings'
-    | 'fetchChallenges'
-    | 'resolveLastMinuteCheckMinutes'
-    | 'resolveThreshold'
-    | 'resolveScheduledFill'
-    | 'resolveAutoSubmitClock'
-    | 'resolveAutoSubmitSchedule'
-    | 'resolveFinalWindowTopUp'
-    | 'resolveBoostPrefill'
-    | 'resolveCurrencyAuto'
-    | 'resolveScenarioWake'
-    | 'resolveAccountWake'
-    | 'isArmed'
-    | 'log'
->;
+type DecisionDeps = CadenceReaderSource &
+    Pick<CadenceChainDeps, 'loadSettings' | 'fetchChallenges' | 'isArmed' | 'log'>;
 
 /**
  * The one decision point: read fresh settings, resolve the active list, ask
@@ -170,22 +155,15 @@ const decideNextWait = async (
     const challenges = fetched?.challenges || [];
     const fetchFailedNow = fetched?.fetchFailed === true;
     const now = Math.floor(Date.now() / 1000);
-    const lastMinuteCheckMinutes = Number(await deps.resolveLastMinuteCheckMinutes()) || 1;
+    const readers = 'loadCadenceReaders' in deps ? await deps.loadCadenceReaders(challenges) : deps;
+    const lastMinuteCheckMinutes = Number(await readers.resolveLastMinuteCheckMinutes()) || 1;
 
     const decision = await computeNextCycleDelayMs(challenges, now, {
-        resolveThreshold: deps.resolveThreshold,
+        ...readers,
         normalDelayMs,
         lastMinuteCheckMinutes,
         minGapMs: MIN_CYCLE_GAP_MS,
-        resolveScheduledFill: deps.resolveScheduledFill,
-        resolveAutoSubmitClock: deps.resolveAutoSubmitClock,
-        resolveAutoSubmitSchedule: deps.resolveAutoSubmitSchedule,
         timezone: effectiveTimezone(settings.timezone),
-        resolveFinalWindowTopUp: deps.resolveFinalWindowTopUp,
-        resolveBoostPrefill: deps.resolveBoostPrefill,
-        resolveCurrencyAuto: deps.resolveCurrencyAuto,
-        resolveScenarioWake: deps.resolveScenarioWake,
-        resolveAccountWake: deps.resolveAccountWake,
     });
 
     // A new degraded read caps the next wait once, whatever mode decided it.

@@ -169,6 +169,7 @@ const invokeChannels = [
     'withdraw-installation',
     'rearm-installation',
     'get-account-wake',
+    'get-cadence-inputs',
     'reload-window',
     'refresh-menu',
     // Remote access pairing (shells/electron/remote/pairing.ts). Answered for the main window

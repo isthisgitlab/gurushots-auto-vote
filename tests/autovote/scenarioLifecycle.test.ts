@@ -88,9 +88,9 @@ const makeHost = (overrides: Partial<AutovoteHost> = {}): AutovoteHost => {
         getSettings: jest.fn(),
         getSetting: jest.fn(),
         getEffectiveSetting: jest.fn(),
+        getCadenceInputs: jest.fn().mockResolvedValue({ success: true, lastMinuteCheckMinutes: 1, rows: [] }),
         getGlobalDefault: jest.fn(),
         getActiveChallenges: jest.fn(),
-        getScenarioStatus: jest.fn(),
         setCancelVoting: jest.fn(),
         setSetting: jest.fn(),
         getEnvironmentInfo: jest.fn(),
@@ -122,9 +122,7 @@ const makeHost = (overrides: Partial<AutovoteHost> = {}): AutovoteHost => {
     jest.mocked(host.getSetting).mockResolvedValue(null);
     jest.mocked(host.setSetting).mockResolvedValue(invalid(undefined));
     jest.mocked(host.getActiveChallenges).mockResolvedValue({ challenges: far });
-    jest.mocked(host.getEffectiveSetting).mockImplementation((key) =>
-        Promise.resolve(key === 'autoSubmitSchedule' ? [] : key === 'lastMinuteCheckFrequency' ? 1 : 10),
-    );
+    jest.mocked(host.getEffectiveSetting).mockResolvedValue(10);
     jest.mocked(host.runVotingCycle).mockResolvedValue(invalid({ success: true, challenges: far }));
     if (host.runArmedCycle)
         jest.mocked(host.runArmedCycle).mockResolvedValue(invalid({ success: true, challenges: far }));
@@ -436,6 +434,24 @@ describe('the final arming decision races a Stop in both orders', () => {
         await settle(10 * MIN);
         expect(jest.getTimerCount()).toBe(0);
     });
+
+    test('a Stop during the cadence capture prevents the old run from arming or dispatching', async () => {
+        await mounted();
+        const parked = deferred();
+        jest.mocked(host.getCadenceInputs).mockImplementationOnce(() =>
+            parked.promise.then(() => ({ success: true, lastMinuteCheckMinutes: 1, rows: [] })),
+        );
+        const held = controller.start();
+        await settle();
+        expect(host.getCadenceInputs).toHaveBeenCalledWith(['1']);
+        await controller.stop();
+        parked.release();
+        await held;
+        await settle(10 * MIN);
+        expect(jest.getTimerCount()).toBe(0);
+        expect(host.runVotingCycle).toHaveBeenCalledTimes(1);
+        expect(controller.getState().nextRunAt).toBeNull();
+    });
 });
 
 describe('the armed chain', () => {
@@ -444,6 +460,8 @@ describe('the armed chain', () => {
         await controller.arm!();
         expect(controller.getState()).toMatchObject({ executionMode: 'armed', running: false });
         expect(host.runArmedCycle).toHaveBeenCalledTimes(1);
+        expect(host.getCadenceInputs).toHaveBeenCalledWith([]);
+        expect(host.getActiveChallenges).not.toHaveBeenCalled();
         expect(jest.getTimerCount()).toBe(1);
 
         await settle(30 * MIN);

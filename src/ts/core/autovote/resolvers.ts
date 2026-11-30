@@ -1,26 +1,20 @@
 /**
- * WebView (IPC) resolvers for the shared cadence math
- * (src/ts/core/scheduling/thresholdWindow.ts), the async-IPC counterpart of
- * src/ts/core/scheduling/nodeResolvers.ts: per-challenge values come back over
- * the getEffectiveSetting IPC channel instead of the synchronous settings
- * facade. Built as a factory over the autovote host so the controller
+ * WebView resolvers for the shared cadence math, over a batch of effective
+ * settings and scenario states, plus the account wake read. The controller
  * (src/ts/core/autovote/controller.ts) injects them into the shared cadence chain
  * (src/ts/core/scheduling/cadenceChain.ts) and the loop and math stay written
  * once.
  *
- * The two sets stay separate on purpose: the scenario wake shapes differ —
- * services/scenarioStatus.scenarioWakeInput takes the service's unwrapped
- * `{scenario, state, corrupt, timezone}` shape, while the get-scenario-status
- * IPC answers a `{success, ...}` wrapper whose failure arm carries no status
- * fields at all — and the currency-auto manual-only gate reads through
- * different mechanisms (`isManualPhotosOnly` over the settings facade on the
- * Node side, the raw `manualPhotosOnly` key over IPC here). One shared
- * factory would need a normalization adapter on the Node side — a behavior
- * surface that does not exist today — so the Node resolvers keep their
- * synchronous bodies and the WebView keeps this async set.
+ * Node resolves values in process. WebView uses the captured values for the
+ * same wake rules, including the manual-only currency gate.
  */
 
+import { MAX_CADENCE_INPUT_IDS } from '../scheduling/cadenceInputs';
+
 import type { AutovoteHost } from './controller';
+import type { CadenceSettingKey } from '../scheduling/cadenceInputs';
+import type { CadenceReaders } from '../scheduling/cadenceChain/types';
+import type { Challenge } from '../types/gurushots';
 import type {
     ResolveThreshold,
     ResolveFinalWindowTopUp,
@@ -47,7 +41,12 @@ export interface CadenceResolvers {
     resolveAccountWake: ResolveAccountWake;
 }
 
-type ResolverHost = Pick<AutovoteHost, 'getEffectiveSetting' | 'getScenarioStatus' | 'getAccountWake'>;
+type CadenceRow = Extract<Awaited<ReturnType<AutovoteHost['getCadenceInputs']>>, { success: true }>['rows'][number];
+
+type ResolverHost = Pick<AutovoteHost, 'getAccountWake'> & {
+    getEffectiveSetting: (key: CadenceSettingKey, challengeId: string) => unknown | Promise<unknown>;
+    getScenarioStatus: (challengeId: string) => CadenceRow['status'] | Promise<CadenceRow['status']>;
+};
 
 /**
  * One currency rule's three timing conditions, read over IPC, batched; null
@@ -55,8 +54,8 @@ type ResolverHost = Pick<AutovoteHost, 'getEffectiveSetting' | 'getScenarioStatu
  */
 const currencyTimingOf = async (
     host: ResolverHost,
-    enableKey: string,
-    prefix: string,
+    enableKey: 'autoKeyUnlock' | 'autoSwap' | 'autoExposureFill',
+    prefix: 'autoKey' | 'autoSwap' | 'autoExposureFill',
     challengeId: string,
 ): Promise<RuleTiming | null> => {
     const [enabled, afterStart, beforeEnd, afterPercent] = await Promise.all([
@@ -93,7 +92,7 @@ const resolveAutoSubmitSchedule = async (
     if (!Array.isArray(schedule)) throw new Error('Auto-submit schedule is unavailable.');
     // The schedule the phase's owner published for the phase the challenge is in, while it is valid: the deadlines are worked out
     // from it. (The main process re-checks the whole publication where a photo is actually submitted; this only places a wake.)
-    const state = status?.success ? status.state : null;
+    const state = status?.state;
     const published = state?.published;
     const nowSec = Math.floor(Date.now() / 1000);
     const resolved =
@@ -111,21 +110,14 @@ const resolveAutoSubmitSchedule = async (
 };
 
 /**
- * Build the WebView resolvers over the host's IPC members. The reads go
- * through the key-agnostic channel, typed `unknown`; the main process
- * resolves the schema-validated values, and the guards below mirror
- * nodeResolvers.ts gate for gate.
+ * Build the WebView resolvers over captured values. The main process resolves
+ * the schema-validated settings and the guards mirror nodeResolvers.ts.
  */
 export const createResolvers = (host: ResolverHost): CadenceResolvers => ({
-    // Per-challenge lastMinuteThreshold over IPC (Promise).
-    resolveThreshold: (challengeId: string) =>
-        host.getEffectiveSetting('lastMinuteThreshold', challengeId) as Promise<number>,
+    resolveThreshold: async (challengeId: string) =>
+        (await host.getEffectiveSetting('lastMinuteThreshold', challengeId)) as number,
 
-    // Scheduled-fill cadence cap: the three per-challenge keys over the same
-    // key-agnostic IPC channel, batched per challenge. Both trigger values are
-    // LISTS, passed RAW — scheduledFill.ts owns the guards (no Number()
-    // coercion: Number([a, b]) is NaN and would silently disable the cap for
-    // multi-entry configs).
+    // scheduledFill.ts validates both trigger lists. Preserve every entry for its cadence cap.
     resolveScheduledFill: async (challengeId: string) => {
         const [enabled, timesOfDay, beforeEndSecs] = await Promise.all([
             host.getEffectiveSetting('useScheduledFill', challengeId),
@@ -139,8 +131,7 @@ export const createResolvers = (host: ResolverHost): CadenceResolvers => ({
 
     resolveAutoSubmitSchedule: (challengeId: string) => resolveAutoSubmitSchedule(host, challengeId),
 
-    // Pre-final-window top-up cadence cap: the per-challenge keys over IPC,
-    // batched. Enabled only when BOTH the final-window feature and this
+    // Pre-final-window top-up cadence cap. Enabled when both the final-window feature and this
     // opt-in are on — matching nodeResolvers.ts and the rule engine's gate.
     // durationSec is the configurable final-window length;
     // thresholdWindow/leadWindows.ts re-guards it.
@@ -158,8 +149,7 @@ export const createResolvers = (host: ResolverHost): CadenceResolvers => ({
         };
     },
 
-    // Pre-boost fill cadence cap: the per-challenge keys over IPC, batched.
-    // Enabled only when the opt-in and autoBoost are on AND onlyBoost is
+    // Pre-boost fill cadence cap. Enabled when the opt-in and autoBoost are on and onlyBoost is
     // off — matching nodeResolvers.ts and the rule engine's gate (onlyBoost
     // blocks every vote ahead of the pre-boost branch, so waking for it could
     // only no-op). Both boost windows go through as numbers;
@@ -195,18 +185,39 @@ export const createResolvers = (host: ResolverHost): CadenceResolvers => ({
         return { key, swap: manualPhotosOnly === true ? null : swap, fill };
     },
 
-    // Scenario boundary: the challenge's scenario and runtime state, or null
-    // when no scenario can run for it (the async-IPC twin of
-    // nodeResolvers.resolveScenarioWake; the IPC channel answers the
-    // `{success, ...}` wrapper, so the guard reads the wrapped shape).
     // The account's boundaries come from the main process in one answer (it owns the ledgers, the caches and the clocks they are
     // read from); a host that has none collects none.
     resolveAccountWake: async () => (host.getAccountWake ? await host.getAccountWake() : null),
 
     resolveScenarioWake: async (challengeId: string) => {
         const status = await host.getScenarioStatus(challengeId);
-        return status?.success && status.scenario && !status.corrupt && status.timezone !== ''
+        return status && !status.corrupt && status.timezone !== ''
             ? { scenario: status.scenario, state: status.state, timezone: status.timezone }
             : null;
     },
 });
+
+/** Fetch settings after list selection. Each decision owns its readers, even during overlapping rearms. */
+export const loadCadenceReaders = async (
+    host: Pick<AutovoteHost, 'getCadenceInputs' | 'getAccountWake'>,
+    challenges: Challenge[],
+): Promise<CadenceReaders> => {
+    const ids = [...new Set(challenges.map(({ id }) => String(id)))];
+    const first = await host.getCadenceInputs(ids.slice(0, MAX_CADENCE_INPUT_IDS));
+    if (!first.success) throw new Error(first.error);
+    const rowsById = new Map(first.rows.map((row) => [row.id, row]));
+    for (let offset = MAX_CADENCE_INPUT_IDS; offset < ids.length; offset += MAX_CADENCE_INPUT_IDS) {
+        const batch = await host.getCadenceInputs(ids.slice(offset, offset + MAX_CADENCE_INPUT_IDS));
+        if (!batch.success) throw new Error(batch.error);
+        for (const row of batch.rows) rowsById.set(row.id, row);
+    }
+
+    return {
+        ...createResolvers({
+            getEffectiveSetting: (key, id) => rowsById.get(id)?.values[key],
+            getScenarioStatus: (id) => rowsById.get(id)?.status ?? null,
+            getAccountWake: host.getAccountWake,
+        }),
+        resolveLastMinuteCheckMinutes: () => Number(first.lastMinuteCheckMinutes),
+    };
+};

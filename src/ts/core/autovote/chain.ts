@@ -8,7 +8,7 @@
 
 import { createCadenceChain, DECISION_ERROR_MESSAGE, formatOversleptMessage } from '../scheduling/cadenceChain';
 import { errorMessage } from '../errorMessage';
-import { createResolvers } from './resolvers';
+import { loadCadenceReaders } from './resolvers';
 import { ACTIONS } from './state';
 
 import type { TimerHandle } from '../scheduling/cadenceChain';
@@ -88,8 +88,6 @@ export const createControllerChain = ({
     runCycle: () => Promise<ChallengeList>;
     cycleTimer: { current: TimerHandle | null };
 }): ReturnType<typeof createCadenceChain> => {
-    // The per-challenge IPC resolvers (`./resolvers`), built over the same host.
-    const resolvers = createResolvers(host);
     const chain = createCadenceChain({
         // The Stop fence: a run that a full Stop made obsolete arms and dispatches nothing.
         gate,
@@ -103,19 +101,7 @@ export const createControllerChain = ({
         },
         loadSettings: () => loadCadenceSettings(host),
         fetchChallenges: () => host.getActiveChallenges(),
-        // The key-agnostic channel is typed `unknown`; the main process resolves
-        // the schema-validated (numeric) effective value.
-        resolveLastMinuteCheckMinutes: () =>
-            host.getEffectiveSetting('lastMinuteCheckFrequency', 'global') as Promise<number>,
-        resolveThreshold: resolvers.resolveThreshold,
-        resolveScheduledFill: resolvers.resolveScheduledFill,
-        resolveAutoSubmitClock: resolvers.resolveAutoSubmitClock,
-        resolveAutoSubmitSchedule: resolvers.resolveAutoSubmitSchedule,
-        resolveFinalWindowTopUp: resolvers.resolveFinalWindowTopUp,
-        resolveBoostPrefill: resolvers.resolveBoostPrefill,
-        resolveCurrencyAuto: resolvers.resolveCurrencyAuto,
-        resolveScenarioWake: resolvers.resolveScenarioWake,
-        resolveAccountWake: resolvers.resolveAccountWake,
+        loadCadenceReaders: (challenges) => loadCadenceReaders(host, challenges),
         isArmed: () => flags.mode() === 'armed',
         runCycle: () => runCycle(),
         log: createChainLog(host),

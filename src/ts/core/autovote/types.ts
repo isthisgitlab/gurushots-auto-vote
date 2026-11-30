@@ -51,9 +51,9 @@ export type AutovoteHost = {
     getSettings: WindowApi['getSettings'];
     getSetting: WindowApi['getSetting'];
     getEffectiveSetting: WindowApi['getEffectiveSetting'];
+    getCadenceInputs: WindowApi['getCadenceInputs'];
     getGlobalDefault: WindowApi['getGlobalDefault'];
     getActiveChallenges: WindowApi['getActiveChallenges'];
-    getScenarioStatus: WindowApi['getScenarioStatus'];
     setCancelVoting: WindowApi['setCancelVoting'];
     setSetting: WindowApi['setSetting'];
     getEnvironmentInfo: WindowApi['getEnvironmentInfo'];

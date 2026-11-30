@@ -159,6 +159,7 @@ Object.assign(mockApi, {
 
     // Effective settings
     getEffectiveSetting: jest.fn().mockResolvedValue(null),
+    getCadenceInputs: jest.fn().mockResolvedValue({ success: true, lastMinuteCheckMinutes: 1, rows: [] }),
     getGlobalDefault: jest.fn().mockResolvedValue(null),
     setGlobalDefault: jest.fn().mockResolvedValue(undefined),
 

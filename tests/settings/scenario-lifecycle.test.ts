@@ -810,6 +810,24 @@ describe('handoff', () => {
         expect(settings.installationGeneration()).toBe(3);
     });
 
+    test('an unavailable installation frequency leaves the challenge cadence rows readable', () => {
+        assigned();
+        expect(
+            settings.saveScenario(
+                installationDoc('Cadence', {
+                    phases: { main: { settings: { lastMinuteCheckFrequency: 2, timezone: 'Europe/Riga' } } },
+                }),
+            ).ok,
+        ).toBe(true);
+        expect(settings.setInstallationScenario('Cadence', 'electron', 0).ok).toBe(true);
+        settings.setGlobalDefault('lastMinuteThreshold', 5);
+        const snapshot = settings.captureCadenceInputs(['7']);
+        expect(snapshot.lastMinuteCheckMinutes).toBeNull();
+        expect(snapshot.rows).toMatchObject([
+            { id: '7', values: { lastMinuteThreshold: 5 }, status: { timezone: '' } },
+        ]);
+    });
+
     test('a handoff of the installation scenario keeps the withdrawal a Stop made: only an explicit re-arm lifts it', async () => {
         settings.saveScenario(installationDoc('First'));
         settings.saveScenario(installationDoc('Second'));
