@@ -32,6 +32,7 @@ describe('batched cadence readers', () => {
                 })),
             }),
         ),
+        logRendererWarning: jest.fn(),
     });
 
     it('chunks long lists without dropping challenges', async () => {
@@ -47,12 +48,23 @@ describe('batched cadence readers', () => {
         await expect(readers.resolveScenarioWake?.('missing')).resolves.toBeNull();
     });
 
-    it.each([1, 2])('rejects if chunk %s fails', async (chunk) => {
+    it.each([1, 2])('keeps the successful rows if chunk %s fails', async (chunk) => {
         const host = makeHost();
-        if (chunk === 2)
-            host.getCadenceInputs.mockResolvedValueOnce({ success: true, lastMinuteCheckMinutes: 1, rows: [] });
-        host.getCadenceInputs.mockResolvedValueOnce({ success: false, error: 'cadence-inputs-unavailable' });
-        await expect(loadCadenceReaders(host, challenges)).rejects.toThrow('cadence-inputs-unavailable');
+        const lastId = String(MAX_CADENCE_INPUT_IDS + 1);
+        if (chunk === 1) {
+            host.getCadenceInputs.mockResolvedValueOnce({ success: false, error: 'cadence-inputs-unavailable' });
+        } else {
+            host.getCadenceInputs
+                .mockImplementationOnce(host.getCadenceInputs.getMockImplementation()!)
+                .mockRejectedValueOnce('cadence-inputs-unavailable');
+        }
+        const readers = await loadCadenceReaders(host, challenges);
+        const [healthy, failed] = chunk === 1 ? [lastId, '1'] : ['1', lastId];
+        await expect(readers.resolveThreshold(healthy)).resolves.toBe(Number(healthy));
+        await expect(readers.resolveThreshold(failed)).resolves.toBeUndefined();
+        expect(host.logRendererWarning).toHaveBeenCalledWith(
+            'Could not read cadence inputs: cadence-inputs-unavailable',
+        );
     });
 });
 

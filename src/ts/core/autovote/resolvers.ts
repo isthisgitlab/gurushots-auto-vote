@@ -10,6 +10,7 @@
  */
 
 import { MAX_CADENCE_INPUT_IDS } from '../scheduling/cadenceInputs';
+import { errorMessage } from '../errorMessage';
 
 import type { AutovoteHost } from './controller';
 import type { CadenceSettingKey } from '../scheduling/cadenceInputs';
@@ -199,17 +200,22 @@ export const createResolvers = (host: ResolverHost): CadenceResolvers => ({
 
 /** Fetch settings after list selection. Each decision owns its readers, even during overlapping rearms. */
 export const loadCadenceReaders = async (
-    host: Pick<AutovoteHost, 'getCadenceInputs' | 'getAccountWake'>,
+    host: Pick<AutovoteHost, 'getCadenceInputs' | 'getAccountWake' | 'logRendererWarning'>,
     challenges: Challenge[],
 ): Promise<CadenceReaders> => {
     const ids = [...new Set(challenges.map(({ id }) => String(id)))];
-    const first = await host.getCadenceInputs(ids.slice(0, MAX_CADENCE_INPUT_IDS));
-    if (!first.success) throw new Error(first.error);
-    const rowsById = new Map(first.rows.map((row) => [row.id, row]));
-    for (let offset = MAX_CADENCE_INPUT_IDS; offset < ids.length; offset += MAX_CADENCE_INPUT_IDS) {
-        const batch = await host.getCadenceInputs(ids.slice(offset, offset + MAX_CADENCE_INPUT_IDS));
-        if (!batch.success) throw new Error(batch.error);
-        for (const row of batch.rows) rowsById.set(row.id, row);
+    const rowsById = new Map<string, CadenceRow>();
+    let lastMinuteCheckMinutes: number | undefined;
+    for (let offset = 0; offset < Math.max(ids.length, 1); offset += MAX_CADENCE_INPUT_IDS) {
+        try {
+            const batch = await host.getCadenceInputs(ids.slice(offset, offset + MAX_CADENCE_INPUT_IDS));
+            if (!batch.success) throw new Error(batch.error);
+            lastMinuteCheckMinutes ??= Number(batch.lastMinuteCheckMinutes);
+            for (const row of batch.rows) rowsById.set(row.id, row);
+        } catch (error) {
+            // Warning delivery must not delay the timer.
+            void host.logRendererWarning(`Could not read cadence inputs: ${errorMessage(error) ?? String(error)}`);
+        }
     }
 
     return {
@@ -218,6 +224,6 @@ export const loadCadenceReaders = async (
             getScenarioStatus: (id) => rowsById.get(id)?.status ?? null,
             getAccountWake: host.getAccountWake,
         }),
-        resolveLastMinuteCheckMinutes: () => Number(first.lastMinuteCheckMinutes),
+        resolveLastMinuteCheckMinutes: () => lastMinuteCheckMinutes ?? 1,
     };
 };

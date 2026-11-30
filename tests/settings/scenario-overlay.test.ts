@@ -1288,7 +1288,10 @@ describe('a scenario phase with dynamic schedules', () => {
         const snapshot = settings.captureCadenceInputs([7]);
         const changed = { submit: { alignment: 'end', rows: [{ count: 2, state: 'known', at: 5100 }] } };
         const latest = publish(changed);
-        const host = { getCadenceInputs: async () => ({ success: true as const, ...snapshot }) };
+        const host = {
+            getCadenceInputs: async () => ({ success: true as const, ...snapshot }),
+            logRendererWarning: jest.fn(),
+        };
         const readers = await loadCadenceReaders(host, [invalid({ id: 7 })]);
         await expect(readers.resolveAutoSubmitSchedule?.('7')).resolves.toMatchObject({
             enabled: true,

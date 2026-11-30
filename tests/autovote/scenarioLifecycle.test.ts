@@ -455,6 +455,34 @@ describe('the final arming decision races a Stop in both orders', () => {
 });
 
 describe('the armed chain', () => {
+    test('keeps the account wake when the empty cadence batch fails', async () => {
+        const start = Date.now();
+        await mounted({
+            getAccountWake: async () => ({
+                installation: null,
+                candidates: [],
+                claimAt: Math.floor(start / 1000) + 30,
+                missionExpiry: null,
+            }),
+        });
+        jest.mocked(host.getEffectiveSetting).mockImplementation(async (key) => (key === 'timezone' ? 'UTC' : 5));
+        jest.mocked(host.getCadenceInputs).mockRejectedValueOnce(new Error('bridge unavailable'));
+
+        const warning = deferred();
+        jest.mocked(host.logRendererWarning).mockImplementationOnce(async () => {
+            await warning.promise;
+        });
+        const arming = controller.arm!();
+        await settle();
+        const nextRunAt = controller.getState().nextRunAt;
+        warning.release();
+        await arming;
+
+        expect(host.getCadenceInputs).toHaveBeenCalledWith([]);
+        expect(host.getActiveChallenges).not.toHaveBeenCalled();
+        expect(nextRunAt).toBe(start + 30_000);
+    });
+
     test('arming keeps exactly one timer and runs no voting stage; Resume voting is the same chain', async () => {
         await mounted();
         await controller.arm!();

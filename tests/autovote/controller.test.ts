@@ -881,6 +881,42 @@ describe('createAutovoteController', () => {
     });
 
     describe('cadence-chain transport', () => {
+        it.each(['account', 'boost'])('keeps the %s wake when the settings batch fails', async (kind) => {
+            const start = Date.now();
+            const now = Math.floor(start / SEC);
+            const wake = now + 30;
+            setup({
+                getAccountWake: async () => ({
+                    installation: null,
+                    candidates: [],
+                    claimAt: kind === 'account' ? wake : null,
+                    missionExpiry: null,
+                }),
+            });
+            jest.mocked(host.getCadenceInputs).mockResolvedValueOnce({
+                success: false,
+                error: 'cadence-inputs-unavailable',
+            });
+            jest.mocked(host.runVotingCycle).mockResolvedValueOnce(
+                invalid({
+                    success: true,
+                    challenges: [{ id: 1, close_time: now + 600, boostHoldUntil: kind === 'boost' ? wake : undefined }],
+                }),
+            );
+
+            const warning = deferred();
+            jest.mocked(host.logRendererWarning).mockImplementationOnce(async () => {
+                await warning.promise;
+            });
+            const starting = controller!.start();
+            await advance(0);
+            const nextRunAt = controller!.getState().nextRunAt;
+            warning.resolve();
+            await starting;
+
+            expect(nextRunAt).toBe(start + 30 * SEC);
+        });
+
         it('captures after a fresh list and keeps the healthy deadline when another schedule expires', async () => {
             setup();
             const start = Date.now();
