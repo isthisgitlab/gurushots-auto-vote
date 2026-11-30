@@ -8,7 +8,7 @@ runs:
           shell: bash
           run: |
               if [ ! -s android/gradle/verification-metadata.xml ]; then
-                  echo "::error title=Gradle dependency verification::android/gradle/verification-metadata.xml is missing. Regenerate it with scripts/android-verification-metadata.sh and commit it."
+                  echo "::error title=Gradle dependency verification::android/gradle/verification-metadata.xml is missing. Restore the trusted checksum file before running scripts/android-verification-metadata.sh."
                   exit 1
               fi
               mkdir -p "$HOME/.gradle/init.d"

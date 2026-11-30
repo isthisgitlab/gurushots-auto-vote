@@ -10,10 +10,9 @@ ext {
     coreSplashScreenVersion = '1.2.0'
     androidxWebkitVersion = '1.17.1'
     junitVersion = '4.13.2'
-    // JVM unit-test stack (android/app/src/test). Robolectric 4.17 is the first
-    // release that runs SDK 37 (compileSdkVersion); mockwebserver3 must match
-    // the okhttp version the app ships.
-    robolectricVersion = '4.17'
+    // Update the SDK fixtures in app/build.gradle with Robolectric.
+    // mockwebserver3 must match the okhttp version the app ships.
+    robolectricVersion = '4.18'
     androidxTestCoreVersion = '1.7.0'
     mockkVersion = '1.14.11'
     okhttpVersion = '5.5.0'

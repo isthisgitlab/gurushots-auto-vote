@@ -1,10 +1,11 @@
 apply plugin: 'com.android.application'
 apply plugin: 'jacoco'
 
-// Robolectric 4.17 SDKs for robolectric.properties and @Config(sdk = [30]).
+// Match Robolectric's DefaultSdkProvider for the default and explicit test SDKs.
 def robolectricSdks = [
     'org.robolectric:android-all-instrumented:11-robolectric-6757853-i7',
-    'org.robolectric:android-all-instrumented:16-robolectric-13921718-i7',
+    'org.robolectric:android-all-instrumented:16-robolectric-13921718-2-i7',
+    'org.robolectric:android-all-instrumented:17-robolectric-16653203-i7',
 ].collect { coordinate ->
     configurations.detachedConfiguration(dependencies.create(coordinate)).tap { transitive = false }
 }

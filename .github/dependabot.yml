@@ -78,6 +78,9 @@ updates:
       directory: '/android'
       schedule:
           interval: 'weekly'
+      # Each fixture serves a specific test API level. Review these pins when Robolectric or an SDK changes.
+      ignore:
+          - dependency-name: 'org.robolectric:android-all-instrumented'
       labels:
           - 'dependencies'
           - 'android'

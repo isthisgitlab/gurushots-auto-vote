@@ -217,6 +217,7 @@ class AutoVoteServiceTest {
     }
 
     @Test
+    @Config(sdk = [36, 37])
     fun startGoesForegroundCreatesWebViewAndSchedulesFirstAlarm() {
         AutoVoteService.cycleCount = 9
         AutoVoteService.lastError = "old"
