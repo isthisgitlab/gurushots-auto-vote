@@ -170,6 +170,14 @@ describe('videoDecoderCliAssets', () => {
         expect(fs.readdirSync(path.join(directory, 'userdata', 'video-decoder'))).toEqual([]);
     });
 
+    test('reports a malformed embedded archive and removes temporary files', () => {
+        const archive = Buffer.from('invalid archive');
+        assets = { ...assets, archive, archiveDigest: digest(archive) };
+        installAssets(assets);
+        expect(() => extractVideoDecoderCliAssets()).toThrow('TAR_BAD_ARCHIVE');
+        expect(fs.readdirSync(path.dirname(cacheRoot()))).toEqual([]);
+    });
+
     test('uses a complete concurrent cache after a rename race', () => {
         const rename = fs.renameSync;
         jest.spyOn(fs, 'renameSync').mockImplementation((from, to) => {

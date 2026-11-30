@@ -169,6 +169,18 @@ describe('extraction failure paths', () => {
         expect(staging()).toEqual([path.basename(result.root)]);
     });
 
+    test('rejects and removes a corrupt cache that wins the rename race', async () => {
+        mockSea.getAsset.mockImplementation(assets);
+        jest.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+            const winner = String(to);
+            fs.cpSync(String(from), winner, { recursive: true });
+            fs.writeFileSync(path.join(winner, 'node_modules', 'example', 'index.js'), 'corrupt winner');
+            throw Object.assign(new Error('ENOTEMPTY'), { code: 'ENOTEMPTY' });
+        });
+        await expect(extractVisionCliAssets()).rejects.toThrow('Vision runtime failed its integrity check');
+        expect(staging()).toEqual([]);
+    });
+
     test('a rename failure with no finished copy is reported', async () => {
         mockSea.getAsset.mockImplementation(assets);
         jest.spyOn(fs, 'renameSync').mockImplementation(() => {

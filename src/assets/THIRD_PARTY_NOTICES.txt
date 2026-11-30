@@ -538,7 +538,7 @@ tailwindcss 4.3.5
   License: MIT
   Copyright (c) Tailwind Labs, Inc.
 
-tar 8.0.2
+tar 8.0.3
   License: BlueOak-1.0.0
   Copyright Isaac Z. Schlueter
 
