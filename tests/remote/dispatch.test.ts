@@ -185,6 +185,11 @@ describe('dispatchRemoteInvoke', () => {
                 result: true,
             });
             expect(getSetting('visionThreads')).toBe(0);
+            await expect(dispatchRemoteInvoke('save-settings', [{ visionThreads: 4 }], deps)).resolves.toEqual({
+                kind: 'result',
+                result: true,
+            });
+            expect(getSetting('visionThreads')).toBe(4);
         } finally {
             removeHeadlessStore();
         }

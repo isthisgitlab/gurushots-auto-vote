@@ -11,12 +11,19 @@
  * mocked at module top with controllable state objects.
  */
 
+import { render as renderWithProviders } from '@testing-library/preact';
+import type { ComponentChildren } from 'preact';
 import { act, fireEvent, pickOption, render, screen, waitFor, within } from './helpers/test-utils';
 import { SettingsModal } from '@/components/app/SettingsModal';
+import { AutovoteProvider } from '@/contexts/AutovoteContext';
+import { TranslationProvider } from '@/contexts/TranslationContext';
 import { TALL_MODAL_BOX_HEIGHT } from '@/components/ui/Modal';
 import { fireSettingsChanged } from './helpers/setup';
 import { list, settingsOf } from './helpers/effective';
 import { selectTab } from '../helpers/selectTab';
+import { markPlatformKind } from '../../src/ts/core/platform/kind';
+import { resetPlatformKind } from '../helpers/platformKind';
+import { TransportStub } from '../helpers/remoteTransport';
 import type { TitleRule } from '../../src/ts/core/types/settings';
 import type { UiResetHandler } from '../../src/ts/core/types/settingsEditor';
 import type { useSettingsForm } from '@/hooks/useSettingsForm';
@@ -97,7 +104,7 @@ const mockSchemaState: MockSchemaState = {
     loading: false,
 };
 
-const mockEnvironment = { visionThreadLimit: null as number | null | undefined };
+let mockEnvironment: { visionThreadLimit?: number | null };
 jest.mock('@/api/useSettings', () => ({
     useSettings: () => mockSettingsState,
     useEnvironmentInfo: () => ({ envInfo: mockEnvironment, loading: false }),
@@ -141,18 +148,43 @@ const findTimezoneAddButton = () => {
 
 beforeEach(() => {
     resetHookState();
-    mockEnvironment.visionThreadLimit = null;
+    mockEnvironment = { visionThreadLimit: null };
     document.documentElement.removeAttribute('data-theme');
 });
 
 describe('photo model threads', () => {
+    afterEach(resetPlatformKind);
+
+    const renderPhoneSettings = () => {
+        markPlatformKind('remote');
+        const [, phone] = TransportStub.pair();
+        const wrapper = ({ children }: { children?: ComponentChildren }) => (
+            <TranslationProvider>
+                <AutovoteProvider remoteTransport={phone}>{children}</AutovoteProvider>
+            </TranslationProvider>
+        );
+        return renderWithProviders(<SettingsModal isOpen={true} onClose={jest.fn()} />, { wrapper });
+    };
+
     test('hides the field when the host limit is null or missing', () => {
-        const view = render(<SettingsModal isOpen={true} onClose={jest.fn()} />);
+        const view = renderPhoneSettings();
         const panel = screen.getByRole('tabpanel', { name: 'app.applicationSettings' });
         expect(within(panel).queryByRole('spinbutton', { name: /app\.visionThreads/ })).toBeNull();
-        mockEnvironment.visionThreadLimit = undefined;
+        mockEnvironment = {};
         view.rerender(<SettingsModal isOpen={true} onClose={jest.fn()} />);
         expect(within(panel).queryByRole('spinbutton', { name: /app\.visionThreads/ })).toBeNull();
+    });
+
+    test('a phone with more CPUs displays the paired host limit', () => {
+        mockEnvironment = { visionThreadLimit: 4 };
+        const hardware = jest.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(8);
+        try {
+            renderPhoneSettings();
+            expect(navigator.hardwareConcurrency).toBe(8);
+            expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: /app\.visionThreads/ }).max).toBe('4');
+        } finally {
+            hardware.mockRestore();
+        }
     });
 
     test('uses the host limit, keeps fractions, and associates help and errors', () => {
