@@ -4,7 +4,7 @@ project(':capacitor-android').projectDir = new File('../node_modules/.pnpm/@capa
 
 
 include ':capacitor-preferences'
-project(':capacitor-preferences').projectDir = new File('../node_modules/.pnpm/@capacitor+preferences@9.0.0_@capacitor+core@9.0.0/node_modules/@capacitor/preferences/android')
+project(':capacitor-preferences').projectDir = new File('../node_modules/.pnpm/@capacitor+preferences@9.0.2_@capacitor+core@9.0.0/node_modules/@capacitor/preferences/android')
 
 include ':capawesome-team-capacitor-android-foreground-service'
 project(':capawesome-team-capacitor-android-foreground-service').projectDir = new File('../node_modules/.pnpm/@capawesome-team+capacitor-android-foreground-service@8.1.0_@capacitor+core@9.0.0/node_modules/@capawesome-team/capacitor-android-foreground-service/android')

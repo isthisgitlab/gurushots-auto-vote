@@ -27,10 +27,13 @@ import { isCapacitorNative } from './bridge/capacitorPresence';
 import type { ForegroundServicePlugin } from '@capawesome-team/capacitor-android-foreground-service';
 import { errorMessage } from '../../core/errorMessage';
 
+type NotificationRun = { started: boolean };
 let plugin: ForegroundServicePlugin | null = null;
-let notificationRun: { started: boolean } | null = null;
+let notificationRun: NotificationRun | null = null;
+let nativeRun: NotificationRun | null = null;
 const NOTIFICATION_ID = 27782; // arbitrary stable id
 const NOTIFICATION_CHANNEL_ID = 'autovote-fallback';
+const NOTIFICATION_IMPORTANCE_LOW = 2;
 const APP_NAME = 'GuruShots Auto Vote';
 
 const getPlugin = () => {
@@ -71,8 +74,13 @@ const start = async ({ title = APP_NAME, body = 'Auto-vote running' }: { title?:
     notificationRun = run;
     try {
         await requestPermissions();
-        await fs.createNotificationChannel({ id: NOTIFICATION_CHANNEL_ID, name: APP_NAME });
+        await fs.createNotificationChannel({
+            id: NOTIFICATION_CHANNEL_ID,
+            name: APP_NAME,
+            importance: NOTIFICATION_IMPORTANCE_LOW,
+        });
         if (notificationRun !== run) return false;
+        nativeRun = run;
         await fs.startForegroundService({
             id: NOTIFICATION_ID,
             notificationChannelId: NOTIFICATION_CHANNEL_ID,
@@ -85,6 +93,8 @@ const start = async ({ title = APP_NAME, body = 'Auto-vote running' }: { title?:
         run.started = true;
         return notificationRun === run;
     } catch (err) {
+        // The plugin acquires its wake lock before Android accepts the service start.
+        if (nativeRun === run) await stopService(fs);
         logger.withCategory('voting').error('startForegroundService failed', errorMessage(err));
         return false;
     }
@@ -103,11 +113,21 @@ const update = async ({ title = APP_NAME, body }: { title?: string; body?: strin
             notificationChannelId: NOTIFICATION_CHANNEL_ID,
             title,
             body,
+            silent: true,
             smallIcon: 'ic_launcher_foreground',
         });
     } catch (err) {
         // updateForegroundService throws if the service isn't running yet — ignore.
         logger.withCategory('voting').debug('updateForegroundService skipped', errorMessage(err));
+    }
+};
+
+const stopService = async (fs: ForegroundServicePlugin) => {
+    nativeRun = null;
+    try {
+        await fs.stopForegroundService();
+    } catch (err) {
+        logger.withCategory('voting').error('stopForegroundService failed', errorMessage(err));
     }
 };
 
@@ -117,12 +137,7 @@ const update = async ({ title = APP_NAME, body }: { title?: string; body?: strin
 const stop = async () => {
     notificationRun = null;
     const fs = getPlugin();
-    if (!fs) return;
-    try {
-        await fs.stopForegroundService();
-    } catch (err) {
-        logger.withCategory('voting').error('stopForegroundService failed', errorMessage(err));
-    }
+    if (fs) await stopService(fs);
 };
 
 export { start, update, stop, requestPermissions };

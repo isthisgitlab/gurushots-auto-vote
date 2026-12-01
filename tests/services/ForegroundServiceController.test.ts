@@ -8,7 +8,8 @@
  */
 
 import type * as ForegroundServiceControllerModule from '../../src/ts/shells/capacitor/ForegroundServiceController';
-import type { CapacitorGlobals } from '../../src/ts/core/types/capacitor';
+import type * as HostsModule from '../../src/ts/shells/capacitor/bridge/capacitorBackgroundHost';
+import type { AutoVoteBackgroundPlugin, CapacitorGlobals } from '../../src/ts/core/types/capacitor';
 import type { CreateNotificationChannelOptions } from '@capawesome-team/capacitor-android-foreground-service';
 import { invalid } from '../helpers/invalid';
 
@@ -101,6 +102,7 @@ describe('ForegroundServiceController', () => {
         expect(mockFsPlugin.createNotificationChannel).toHaveBeenCalledWith({
             id: 'autovote-fallback',
             name: 'GuruShots Auto Vote',
+            importance: 2,
         });
         expect(mockFsPlugin.startForegroundService).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -116,13 +118,56 @@ describe('ForegroundServiceController', () => {
         mockFsPlugin.createNotificationChannel.mockRejectedValue(new Error('channel failed'));
         await expect(controller.start()).resolves.toBe(false);
         expect(mockFsPlugin.startForegroundService).not.toHaveBeenCalled();
+        expect(mockFsPlugin.stopForegroundService).not.toHaveBeenCalled();
         await controller.update({ body: 'next cycle 3m' });
         expect(mockFsPlugin.updateForegroundService).not.toHaveBeenCalled();
     });
 
-    test('start returns false when startForegroundService throws', async () => {
+    test('start stops the fallback service after the native start rejects', async () => {
         mockFsPlugin.startForegroundService.mockRejectedValue(new Error('start failed'));
         await expect(controller.start()).resolves.toBe(false);
+        expect(mockFsPlugin.stopForegroundService).toHaveBeenCalledTimes(1);
+    });
+
+    test('a rejected start does not stop the newer fallback run', async () => {
+        const entered = Promise.withResolvers<void>();
+        const finished = Promise.withResolvers<void>();
+        mockFsPlugin.startForegroundService.mockImplementationOnce(() => {
+            entered.resolve();
+            return finished.promise;
+        });
+        const oldStart = controller.start();
+        await entered.promise;
+        await expect(controller.start()).resolves.toBe(true);
+        finished.reject(new Error('old start failed'));
+        await expect(oldStart).resolves.toBe(false);
+        expect(mockFsPlugin.stopForegroundService).not.toHaveBeenCalled();
+        await controller.update({ body: 'new run' });
+        expect(mockFsPlugin.updateForegroundService).toHaveBeenCalledTimes(1);
+    });
+
+    test('a rejected native start releases its wake lock while the next run prepares its channel', async () => {
+        const nativeCalled = Promise.withResolvers<void>();
+        const nativeStart = Promise.withResolvers<void>();
+        const channelCalled = Promise.withResolvers<void>();
+        const channel = Promise.withResolvers<void>();
+        mockFsPlugin.startForegroundService.mockImplementationOnce(() => {
+            nativeCalled.resolve();
+            return nativeStart.promise;
+        });
+        const olderRun = controller.start();
+        await nativeCalled.promise;
+        mockFsPlugin.createNotificationChannel.mockImplementationOnce(() => {
+            channelCalled.resolve();
+            return channel.promise;
+        });
+        const newRun = controller.start();
+        await channelCalled.promise;
+        nativeStart.reject(new Error('Android refused the older start'));
+        await expect(olderRun).resolves.toBe(false);
+        expect(mockFsPlugin.stopForegroundService).toHaveBeenCalledTimes(1);
+        channel.resolve();
+        await expect(newRun).resolves.toBe(true);
     });
 
     test.each([
@@ -138,9 +183,11 @@ describe('ForegroundServiceController', () => {
         const started = controller.start();
         await entered.promise;
         await controller.stop();
+        expect(mockFsPlugin.stopForegroundService).toHaveBeenCalledTimes(1);
         finished.resolve();
         await expect(started).resolves.toBe(false);
         expect(mockFsPlugin.startForegroundService).toHaveBeenCalledTimes(startCalls);
+        expect(mockFsPlugin.stopForegroundService).toHaveBeenCalledTimes(1);
         await controller.update({ body: 'after stop' });
         expect(mockFsPlugin.updateForegroundService).not.toHaveBeenCalled();
     });
@@ -157,7 +204,11 @@ describe('ForegroundServiceController', () => {
         await controller.start();
         await controller.update({ body: 'next cycle 3m' });
         expect(mockFsPlugin.updateForegroundService).toHaveBeenCalledWith(
-            expect.objectContaining({ body: 'next cycle 3m', notificationChannelId: 'autovote-fallback' }),
+            expect.objectContaining({
+                body: 'next cycle 3m',
+                notificationChannelId: 'autovote-fallback',
+                silent: true,
+            }),
         );
         await controller.stop();
         await controller.update({ body: 'after stop' });
@@ -177,6 +228,32 @@ describe('ForegroundServiceController', () => {
         mockFsPlugin.stopForegroundService.mockRejectedValue(new Error('stop failed'));
         await expect(controller.stop()).resolves.toBeUndefined();
     });
+
+    test.each([true, false])(
+        'the background host routes notifications with native availability %s',
+        async (available) => {
+            const nativeStart = jest.fn().mockResolvedValue({ running: true });
+            const nativeStop = jest.fn().mockResolvedValue({ running: false });
+            if (available) {
+                g.Capacitor = {
+                    isNativePlatform: () => true,
+                    Plugins: {
+                        AutoVoteBackground: invalid<AutoVoteBackgroundPlugin>({ start: nativeStart, stop: nativeStop }),
+                    },
+                };
+            }
+            const { capacitorBackgroundHost } =
+                require('../../src/ts/shells/capacitor/bridge/capacitorBackgroundHost') as typeof HostsModule;
+            await capacitorBackgroundHost.start('Preparing');
+            await capacitorBackgroundHost.update('Title', 'Next cycle');
+            await capacitorBackgroundHost.stop();
+            expect(nativeStart).toHaveBeenCalledTimes(available ? 1 : 0);
+            expect(nativeStop).toHaveBeenCalledTimes(available ? 1 : 0);
+            expect(mockFsPlugin.startForegroundService).toHaveBeenCalledTimes(available ? 0 : 1);
+            expect(mockFsPlugin.updateForegroundService).toHaveBeenCalledTimes(available ? 0 : 1);
+            expect(mockFsPlugin.stopForegroundService).toHaveBeenCalledTimes(available ? 0 : 1);
+        },
+    );
 
     test('degrades to a no-op (and logs) when the plugin module cannot be loaded', async () => {
         jest.resetModules();

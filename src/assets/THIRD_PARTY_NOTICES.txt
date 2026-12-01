@@ -39,7 +39,7 @@ Shipped in the desktop app, the CLI binaries and the Android app, or compiled in
   License: MIT
   Copyright (c) 2017-present Drifty Co.
 
-@capacitor/preferences 9.0.0
+@capacitor/preferences 9.0.2
   License: MIT
   Copyright 2020-present Ionic
 
@@ -538,7 +538,7 @@ tailwindcss 4.3.5
   License: MIT
   Copyright (c) Tailwind Labs, Inc.
 
-tar 8.0.3
+tar 8.0.4
   License: BlueOak-1.0.0
   Copyright Isaac Z. Schlueter
 
