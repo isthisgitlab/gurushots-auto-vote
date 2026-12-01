@@ -22,6 +22,7 @@ describe('getUiDefaultSettings', () => {
             checkFrequencyMax: 3,
             apiMaxRetries: 3,
             apiRetryBaseDelayMs: 1000,
+            visionThreads: 1,
         });
     });
 

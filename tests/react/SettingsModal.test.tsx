@@ -34,6 +34,7 @@ type UiValues = {
     checkFrequencyMax: number;
     apiMaxRetries: number;
     apiRetryBaseDelayMs: number;
+    visionThreads: number;
 };
 type MockFormState = {
     formValues: Record<string, unknown>;
@@ -69,6 +70,7 @@ const mockFormState: MockFormState = {
         checkFrequencyMax: 10,
         apiMaxRetries: 3,
         apiRetryBaseDelayMs: 1000,
+        visionThreads: 1,
     },
     saving: false,
     isDirty: jest.fn(() => false),
@@ -95,7 +97,11 @@ const mockSchemaState: MockSchemaState = {
     loading: false,
 };
 
-jest.mock('@/api/useSettings', () => ({ useSettings: () => mockSettingsState }));
+const mockEnvironment = { visionThreadLimit: null as number | null | undefined };
+jest.mock('@/api/useSettings', () => ({
+    useSettings: () => mockSettingsState,
+    useEnvironmentInfo: () => ({ envInfo: mockEnvironment, loading: false }),
+}));
 jest.mock('@/api/useSettingsSchema', () => ({ useSettingsSchema: () => mockSchemaState }));
 jest.mock('@/hooks/useSettingsForm', () => ({ useSettingsForm: () => mockFormState }));
 
@@ -111,6 +117,7 @@ const resetHookState = () => {
             checkFrequencyMax: 10,
             apiMaxRetries: 3,
             apiRetryBaseDelayMs: 1000,
+            visionThreads: 1,
         },
         saving: false,
         isDirty: jest.fn(() => false),
@@ -134,7 +141,51 @@ const findTimezoneAddButton = () => {
 
 beforeEach(() => {
     resetHookState();
+    mockEnvironment.visionThreadLimit = null;
     document.documentElement.removeAttribute('data-theme');
+});
+
+describe('photo model threads', () => {
+    test('hides the field when the host limit is null or missing', () => {
+        const view = render(<SettingsModal isOpen={true} onClose={jest.fn()} />);
+        const panel = screen.getByRole('tabpanel', { name: 'app.applicationSettings' });
+        expect(within(panel).queryByRole('spinbutton', { name: /app\.visionThreads/ })).toBeNull();
+        mockEnvironment.visionThreadLimit = undefined;
+        view.rerender(<SettingsModal isOpen={true} onClose={jest.fn()} />);
+        expect(within(panel).queryByRole('spinbutton', { name: /app\.visionThreads/ })).toBeNull();
+    });
+
+    test('uses the host limit, keeps fractions, and associates help and errors', () => {
+        mockEnvironment.visionThreadLimit = 4;
+        const view = render(<SettingsModal isOpen={true} onClose={jest.fn()} />);
+        const input = screen.getByRole<HTMLInputElement>('spinbutton', { name: /app\.visionThreads/ });
+        expect(input.value).toBe('1');
+        expect(input.max).toBe('4');
+        expect(input.getAttribute('aria-describedby')).toBe('ui-visionThreads-help');
+        fireEvent.change(input, { target: { value: '' } });
+        expect(mockFormState.handleUiChange).toHaveBeenLastCalledWith('visionThreads', Number.NaN);
+        expect(screen.getByText('app.validationOutOfRange')).toBeTruthy();
+        for (const value of ['0.5', '-0.5', '1.5']) {
+            fireEvent.change(input, { target: { value } });
+            expect(mockFormState.handleUiChange).toHaveBeenLastCalledWith('visionThreads', Number(value));
+            expect(input.getAttribute('aria-describedby')).toBe('ui-visionThreads-help ui-visionThreads-error');
+            expect(screen.getByText('app.visionThreadsWholeNumber')).toBeTruthy();
+        }
+        fireEvent.change(input, { target: { value: '5' } });
+        expect(screen.getByText('app.validationOutOfRange')).toBeTruthy();
+        fireEvent.change(input, { target: { value: '0' } });
+        expect(input.getAttribute('aria-invalid')).toBeNull();
+        fireEvent.change(input, { target: { value: '4' } });
+        expect(mockFormState.handleUiChange).toHaveBeenLastCalledWith('visionThreads', 4);
+        fireEvent.click(screen.getByRole('button', { name: 'app.resetToDefault: app.visionThreads' }));
+        expect(mockFormState.handleResetUi).toHaveBeenCalledWith('visionThreads');
+        mockFormState.uiValues.visionThreads = 2;
+        view.rerender(<SettingsModal isOpen={true} onClose={jest.fn()} />);
+        expect(input.value).toBe('2');
+        mockFormState.uiValues.visionThreads = 1;
+        view.rerender(<SettingsModal isOpen={true} onClose={jest.fn()} />);
+        expect(input.value).toBe('1');
+    });
 });
 
 // Tests that save rules set persistent mock answers; hand the setup defaults

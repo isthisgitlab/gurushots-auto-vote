@@ -190,10 +190,9 @@ export type PlatformAssets = {
      * library the classifier pipeline is built from (the SEA build's extracted copy, else the package import). */
     visionModel: {
         location: () => string;
-        device: 'wasm' | 'cpu';
         bundled: () => Promise<boolean>;
         loadTransformers: () => Promise<TransformersModule>;
-    };
+    } & ({ device: 'cpu'; cpuThreadLimit: number } | { device: 'wasm'; cpuThreadLimit?: never });
 };
 
 /**

@@ -111,6 +111,7 @@ const getUiDefaultSettings = (): {
     checkFrequencyMax: number;
     apiMaxRetries: number;
     apiRetryBaseDelayMs: number;
+    visionThreads: number;
 } => ({
     theme: 'light',
     language: 'en',
@@ -127,6 +128,7 @@ const getUiDefaultSettings = (): {
     // with exponential backoff.
     apiMaxRetries: 3, // 0 disables.
     apiRetryBaseDelayMs: 1000, // Base for exponential backoff between retries (ms).
+    visionThreads: 1,
 });
 
 export { getUiDefaultSettings, DEFAULT_TIMEZONE, BUILT_IN_TIMEZONES, effectiveTimezone, isValidTimezone, THEMES };

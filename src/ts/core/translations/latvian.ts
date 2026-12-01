@@ -1866,6 +1866,10 @@ export const app: LatvianApp = {
     checkFrequencyMin: 'Min',
     checkFrequencyMax: 'Max',
     reliability: 'Uzticamība',
+    visionThreads: 'Attēlu modeļa pavedieni',
+    visionThreadsDesc:
+        'Ievadiet 0, lai izmantotu visus pieejamos pavedienus ({max}). Izmaiņas stājas spēkā, kad modelis pabeidz pašreizējo darbu.',
+    visionThreadsWholeNumber: 'Ievadiet veselu skaitli.',
     apiMaxRetries: 'Atkārtoti mēģinājumi',
     apiMaxRetriesDesc:
         'Cik reizes atkārtot neizdevušos API pieprasījumu (0 izslēdz atkārtošanu): īslaicīgu tīkla kļūdu, noildzes, pārāk daudzu pieprasījumu (429) un servera kļūdu (5xx) gadījumā. „Pauze starp mēģinājumiem” ir sākuma gaidīšanas laiks milisekundēs, kas aptuveni dubultojas katrā mēģinājumā.',

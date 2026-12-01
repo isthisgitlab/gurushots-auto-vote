@@ -11,6 +11,7 @@
  * time (see index.ts for why).
  */
 
+import { availableParallelism } from 'node:os';
 import type { PlatformAssets } from '../../core/platform/port';
 
 type AppPathsModule = typeof import('../../appPaths');
@@ -128,6 +129,7 @@ const createNodeAssets = (parts: NodeAssetParts = {}): PlatformAssets => ({
     visionModel: {
         location: modelLocation,
         device: 'cpu',
+        cpuThreadLimit: availableParallelism(),
         // A SEA build answers the embedded runtime's checksum asset; the
         // packaged Electron and source builds look for the model beside the
         // location the model loads from.

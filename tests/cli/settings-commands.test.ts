@@ -85,6 +85,17 @@ describe('CLI settings commands — per-challenge support', () => {
         expect(settings.setGlobalDefault).not.toHaveBeenCalled();
     });
 
+    test.each([
+        ['0', 0, true],
+        ['5', 5, false],
+    ])('vision threads %s use the app setting result', (input, value, accepted) => {
+        settings.getDefaultSettings.mockReturnValue(invalid({ app: { visionThreads: 1 }, auth: {} }));
+        settings.setSetting.mockReturnValue(accepted);
+        expect(setSetting('visionThreads', input)).toBe(accepted);
+        expect(settings.setSetting).toHaveBeenCalledWith('visionThreads', value);
+        expect(settings.setGlobalDefault).not.toHaveBeenCalled();
+    });
+
     test('getSetting with a challengeId reads the effective value for that challenge', () => {
         settings.getEffectiveSetting.mockReturnValue(80);
         settings.getChallengeOverride.mockReturnValue(80);

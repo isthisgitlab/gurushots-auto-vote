@@ -3,6 +3,8 @@ import type { JointInput, VoteStat } from '../../src/ts/core/services/photoPicke
 import { invalid } from '../helpers/invalid';
 import { createNodePlatform, extractedVisionRootOf, __resetExtractedRootForTests } from '../../src/ts/platforms/node';
 import { installHeadlessTestPlatform, installTestPlatform, installWebviewTestPlatform } from '../helpers/platform';
+import { getSetting } from '../../src/ts/core/settings';
+import { platform } from '../../src/ts/core/platform/port';
 
 import type { PlatformWindows } from '../../src/ts/core/platform/port';
 
@@ -18,7 +20,7 @@ const setElectron = (on: boolean) => {
     else delete (process.versions as { electron?: string }).electron;
 };
 const mockSea = { isSea: jest.fn(() => false), getAsset: jest.fn(() => 'sha') };
-const mockClassifier = jest.fn();
+const mockClassifier = Object.assign(jest.fn(), { dispose: jest.fn(async () => undefined) });
 const mockLog = { warning: jest.fn() };
 const mockTransformers = {
     env: { backends: { onnx: { wasm: {} } } } as MockEnv,
@@ -48,6 +50,11 @@ jest.mock('../../src/ts/core/logger', () => ({ withCategory: jest.fn(() => mockL
 jest.mock('node:sea', () => mockSea, { virtual: true });
 jest.mock('node:module', () => ({ createRequire: mockCreateRequire }));
 jest.mock('@huggingface/transformers', () => mockTransformers);
+jest.mock('../../src/ts/core/settings', () => ({
+    __esModule: true,
+    ...jest.requireActual<typeof import('../../src/ts/core/settings')>('../../src/ts/core/settings'),
+    getSetting: jest.fn(),
+}));
 
 import fsModule = require('node:fs');
 const fs = jest.mocked(fsModule);
@@ -143,6 +150,7 @@ beforeEach(() => {
     __resetForTests();
     __resetExtractedRootForTests();
     jest.clearAllMocks();
+    jest.mocked(getSetting).mockReturnValue(1);
     setElectron(true);
     runtimeFlags.packaged = true;
     mockSea.isSea.mockReturnValue(false);
@@ -349,6 +357,7 @@ describe('rankVisually', () => {
         expect(mockTransformers.pipeline).toHaveBeenCalledWith('zero-shot-image-classification', 'vision-model', {
             dtype: 'q8',
             device: 'cpu',
+            session_options: { intraOpNumThreads: 1 },
         });
 
         await rankVisually(LEAVES, ids, eligible, 1, { logger, ignoreWords: ['glorious'], ...joint() });
@@ -834,6 +843,131 @@ describe('judgeSnapImage', () => {
         mockClassifier.mockRejectedValue(failure);
         expect(await judgeSnapImage(CAPTION, image)).toBeNull();
         expect(mockLog.warning).toHaveBeenCalledWith(`Snap judgment unavailable: ${detail}`, null);
+    });
+});
+
+describe('changing native inference threads', () => {
+    const caption = 'Does the soft, even light look natural?';
+    const image = { imageId: hex('a'), memberId: hex('f') };
+    const answer = () => expect.objectContaining({ answer: 'yes' });
+    const setThreads = (threads: number) => jest.mocked(getSetting).mockReturnValue(threads);
+    const scores = (_image: string, labels: string[]) => labels.map((label) => ({ label, score: 0.9 }));
+
+    beforeEach(() => {
+        const assets = platform().assets;
+        assets.visionModel = { ...assets.visionModel, device: 'cpu', cpuThreadLimit: 4 };
+        mockClassifier.mockImplementation(async (url: string, labels: string[]) => scores(url, labels));
+    });
+
+    test('0 selects the host limit, and the same effective count reuses the loaded model', async () => {
+        setThreads(0);
+        expect(await judgeSnapImage(caption, image)).toEqual(answer());
+        setThreads(4);
+        expect(await judgeSnapImage(caption, image)).toEqual(answer());
+        expect(mockTransformers.pipeline).toHaveBeenCalledTimes(1);
+        expect(mockTransformers.pipeline).toHaveBeenLastCalledWith(
+            'zero-shot-image-classification',
+            'vision-model',
+            expect.objectContaining({ session_options: { intraOpNumThreads: 4 } }),
+        );
+        expect(mockClassifier.dispose).not.toHaveBeenCalled();
+        setThreads(1);
+        expect(await judgeSnapImage(caption, image)).toEqual(answer());
+        expect(mockClassifier.dispose).toHaveBeenCalledTimes(1);
+        expect(mockTransformers.pipeline).toHaveBeenCalledTimes(2);
+    });
+
+    test('drains ranking before two Snap requests share one replacement at the latest count', async () => {
+        const entered = Promise.withResolvers<void>();
+        const resume = Promise.withResolvers<void>();
+        const sawChange = Promise.withResolvers<void>();
+        const replacement = Object.assign(
+            jest.fn(async (url: string, labels: string[]) => scores(url, labels)),
+            {
+                dispose: jest.fn(async () => undefined),
+            },
+        );
+        mockTransformers.pipeline.mockResolvedValueOnce(mockClassifier).mockResolvedValueOnce(replacement);
+        mockClassifier.mockImplementationOnce(async (url: string, labels: string[]) => {
+            entered.resolve();
+            await resume.promise;
+            return scores(url, labels);
+        });
+        const ranking = rankVisually(LEAVES, [hex('a'), hex('b')], [photo('a'), photo('b')], 1, {
+            logger: makeLogger(),
+            ...joint(),
+        });
+        await entered.promise;
+        jest.mocked(getSetting).mockImplementationOnce(() => {
+            sawChange.resolve();
+            return 4;
+        });
+        const first = judgeSnapImage(caption, image);
+        await sawChange.promise;
+        setThreads(2);
+        const second = judgeSnapImage(caption, image);
+        expect(mockClassifier.dispose).not.toHaveBeenCalled();
+        resume.resolve();
+        await ranking;
+        expect(await Promise.all([first, second])).toEqual([answer(), answer()]);
+        expect(mockClassifier).toHaveBeenCalledTimes(2);
+        expect(mockClassifier.dispose).toHaveBeenCalledTimes(1);
+        expect(replacement).toHaveBeenCalledTimes(2);
+        expect(mockTransformers.pipeline).toHaveBeenCalledTimes(2);
+        expect(mockTransformers.pipeline).toHaveBeenLastCalledWith(
+            'zero-shot-image-classification',
+            'vision-model',
+            expect.objectContaining({ session_options: { intraOpNumThreads: 2 } }),
+        );
+    });
+
+    test('a failed active call releases its reservation and the replacement can retry after a load error', async () => {
+        const entered = Promise.withResolvers<void>();
+        const resume = Promise.withResolvers<void>();
+        const sawChange = Promise.withResolvers<void>();
+        mockClassifier.mockImplementationOnce(async () => {
+            entered.resolve();
+            await resume.promise;
+            throw new Error('inference failed');
+        });
+        const active = judgeSnapImage(caption, image);
+        await entered.promise;
+        jest.mocked(getSetting).mockImplementation(() => {
+            sawChange.resolve();
+            return 2;
+        });
+        mockTransformers.pipeline.mockRejectedValueOnce(new Error('load failed'));
+        const waiting = judgeSnapImage(caption, image);
+        await sawChange.promise;
+        resume.resolve();
+        await expect(active).resolves.toBeNull();
+        await expect(waiting).resolves.toBeNull();
+        await expect(judgeSnapImage(caption, image)).resolves.toEqual(answer());
+        expect(mockClassifier.dispose).toHaveBeenCalledTimes(1);
+        expect(mockTransformers.pipeline).toHaveBeenCalledTimes(3);
+    });
+
+    test('an active call keeps its session when the setting changes back before drain', async () => {
+        const entered = Promise.withResolvers<void>();
+        const resume = Promise.withResolvers<void>();
+        const sawChange = Promise.withResolvers<void>();
+        mockClassifier.mockImplementationOnce(async (url: string, labels: string[]) => {
+            entered.resolve();
+            await resume.promise;
+            return scores(url, labels);
+        });
+        const active = judgeSnapImage(caption, image);
+        await entered.promise;
+        jest.mocked(getSetting).mockImplementationOnce(() => {
+            sawChange.resolve();
+            return 4;
+        });
+        const waiting = judgeSnapImage(caption, image);
+        await sawChange.promise;
+        resume.resolve();
+        await expect(Promise.all([active, waiting])).resolves.toEqual([answer(), answer()]);
+        expect(mockClassifier.dispose).not.toHaveBeenCalled();
+        expect(mockTransformers.pipeline).toHaveBeenCalledTimes(1);
     });
 });
 

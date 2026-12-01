@@ -9,6 +9,7 @@ import { ToneNote } from '@/components/ui/ToneNote';
 import { LocalOnlyHint } from '@/components/ui/LocalOnlyHint';
 import { usePlatformCapabilities } from '@/api/usePlatformCapabilities';
 import { useEffectiveSettings } from '@/api/useEffectiveSettings';
+import { useEnvironmentInfo } from '@/api/useSettings';
 import { BUILT_IN_TIMEZONES } from '../../../core/settings/uiDefaults';
 import { SettingLabel, numberRangeMessage, parseNumberInput } from './SettingInput';
 import { SettingsSectionPanel } from './SettingsSectionPanel';
@@ -86,6 +87,7 @@ export const APPLICATION_CELLS = {
     theme: { labelKey: 'app.theme', descKey: 'app.themeDesc' },
     language: { labelKey: 'app.language', descKey: 'app.languageDesc' },
     timezone: { labelKey: 'app.timezone', descKey: 'app.timezoneDesc' },
+    visionThreads: { labelKey: 'app.visionThreads', descKey: 'app.visionThreadsDesc' },
     checkFrequency: {
         labelKey: 'app.checkFrequency',
         descKey: 'app.checkFrequencyDesc',
@@ -139,6 +141,7 @@ function UiSettingCell({
     labelKey,
     descKey,
     fieldLabelKeys,
+    descVars,
     showAll,
     children,
 }: {
@@ -147,6 +150,7 @@ function UiSettingCell({
     labelKey: string;
     descKey: string;
     fieldLabelKeys?: readonly string[];
+    descVars?: { max: number };
     showAll?: boolean;
     children?: ComponentChildren;
 }) {
@@ -159,9 +163,74 @@ function UiSettingCell({
                 <span className="font-medium">{t(labelKey)}</span>
                 <span className="badge badge-ghost badge-sm ml-2">{t('app.uiSetting')}</span>
             </SettingLabel>
-            <p className="text-xs text-base-content/70 mb-2">{t(descKey)}</p>
+            <p id={`${inputId}-help`} className="text-xs text-base-content/70 mb-2">
+                {t(descKey, descVars)}
+            </p>
             {children}
         </div>
+    );
+}
+
+const parseVisionThreadDraft = (draft: string): number => (draft === '' ? Number.NaN : Number(draft));
+
+function VisionThreadsSetting({
+    uiValues,
+    handleUiChange,
+    handleResetUi,
+    rejectedKeys,
+    showAll,
+    limit,
+}: UiCellFormProps & { limit: number }) {
+    const { t } = useTranslation();
+    const [draft, setDraft] = useState(String(uiValues.visionThreads));
+    useEffect(() => {
+        setDraft((typed) =>
+            Object.is(parseVisionThreadDraft(typed), uiValues.visionThreads) ? typed : String(uiValues.visionThreads),
+        );
+    }, [uiValues.visionThreads]);
+    const number = parseVisionThreadDraft(draft);
+    const wholeError = Number.isFinite(number) && !Number.isInteger(number);
+    const rangeError = !Number.isFinite(number) || number < 0 || number > limit;
+    const error = wholeError
+        ? t('app.visionThreadsWholeNumber')
+        : rangeError
+          ? numberRangeMessage({ min: 0, max: limit }, t)
+          : null;
+    return (
+        <UiSettingCell
+            inputId="ui-visionThreads"
+            {...APPLICATION_CELLS.visionThreads}
+            descVars={{ max: limit }}
+            showAll={showAll}
+        >
+            <div className="flex items-center gap-2">
+                <input
+                    id="ui-visionThreads"
+                    type="number"
+                    className={`input input-sm w-20 ${error ? 'input-error' : ''}`}
+                    min="0"
+                    max={limit}
+                    step="any"
+                    value={draft}
+                    aria-invalid={Boolean(error) || rejectedKeys.includes('visionThreads') || undefined}
+                    aria-describedby={`ui-visionThreads-help${error ? ' ui-visionThreads-error' : ''}`}
+                    onChange={(e) => {
+                        const raw = e.currentTarget.value;
+                        setDraft(raw);
+                        handleUiChange('visionThreads', parseVisionThreadDraft(raw));
+                    }}
+                />
+                <ResetButton
+                    label={resetLabel(t, APPLICATION_CELLS.visionThreads.labelKey)}
+                    onClick={() => handleResetUi('visionThreads')}
+                />
+            </div>
+            {error && (
+                <ToneNote tone="error" id="ui-visionThreads-error" className="text-xs">
+                    {error}
+                </ToneNote>
+            )}
+        </UiSettingCell>
     );
 }
 
@@ -506,6 +575,8 @@ export function ApplicationSettingsSection({
     const ui = { uiValues, handleUiChange, handleResetUi, rejectedKeys, showAll };
     // The form shows and saves the saved values. When a running scenario is painting another theme or language, it says so.
     const { settings: effective } = useEffectiveSettings();
+    const { envInfo } = useEnvironmentInfo();
+    const visionThreadLimit = envInfo && 'visionThreadLimit' in envInfo ? envInfo.visionThreadLimit : null;
     const scenarioPaints = effective?.sources.theme === 'scenario' || effective?.sources.language === 'scenario';
 
     return (
@@ -518,6 +589,7 @@ export function ApplicationSettingsSection({
             <div className={SETTINGS_GRID_CLASS}>
                 <ThemeSetting {...ui} />
                 <LanguageSetting {...ui} />
+                {visionThreadLimit != null && <VisionThreadsSetting {...ui} limit={visionThreadLimit} />}
                 <TimezoneSetting
                     {...ui}
                     timezoneInput={timezoneInput}

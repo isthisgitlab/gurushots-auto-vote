@@ -10,6 +10,7 @@ import { isPlainObject } from '../plainObject';
 import { oneLine } from '../format/logSafe';
 import { isUnsafeChallengeKey } from '../challengeKey';
 import { SCENARIO_CAPS, isPoolIds, isPoolName } from '../scenarios/vocabulary';
+import { platform } from '../platform/port';
 
 import type { ConfigV2, ImportedV2 } from '../types/config';
 import type { AuthKey } from '../types/settings';
@@ -84,6 +85,13 @@ const NUMERIC_BOUNDS: Record<string, { min: number; max: number; integer: boolea
     apiRetryBaseDelayMs: { min: 100, max: 10_000, integer: true },
     checkFrequencyMin: { min: 1, max: 60, integer: false },
     checkFrequencyMax: { min: 1, max: 60, integer: false },
+    visionThreads: {
+        min: 0,
+        get max() {
+            return platform().assets.visionModel.cpuThreadLimit ?? 1;
+        },
+        integer: true,
+    },
 };
 
 /**

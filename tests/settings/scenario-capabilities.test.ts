@@ -38,12 +38,12 @@ describe('settings capability catalogue', () => {
     test('covers every schema key and every non-schema app key, and nothing else', () => {
         const capabilityKeys = rows.map((row) => row.key);
         expect(capabilityKeys).toEqual([...schemaKeys, ...extraAppKeys].sort());
-        expect(capabilityKeys).toHaveLength(121);
-        expect(new Set(capabilityKeys).size).toBe(121);
+        expect(capabilityKeys).toHaveLength(122);
+        expect(new Set(capabilityKeys).size).toBe(122);
     });
 
-    test('the 13 app keys outside the schema are exactly the app defaults', () => {
-        expect(extraAppKeys).toHaveLength(13);
+    test('the 14 app keys outside the schema are exactly the app defaults', () => {
+        expect(extraAppKeys).toHaveLength(14);
         expect(schemaKeys).toHaveLength(108);
         expect(extraAppKeys.filter((key) => schemaKeys.includes(key))).toEqual([]);
     });
@@ -52,7 +52,7 @@ describe('settings capability catalogue', () => {
         const count = (disposition: SettingDisposition) => rows.filter((row) => row.disposition === disposition).length;
         expect(count('challengePolicy')).toBe(79);
         expect(count('accountPolicy')).toBe(12);
-        expect(count('appPreference')).toBe(14);
+        expect(count('appPreference')).toBe(15);
         expect(count('devicePreference')).toBe(6);
         expect(count('lifecycleControl')).toBe(5);
         expect(count('internalState')).toBe(5);
@@ -62,6 +62,7 @@ describe('settings capability catalogue', () => {
         expect(byKey('manualPhotosOnly').phaseWrite).toEqual([]);
         expect(byKey('autoSubmitSchedule').phaseWrite).toEqual(['challenge']);
         expect(byKey('apiTimeout').phaseWrite).toEqual(['installation']);
+        expect(byKey('visionThreads').phaseWrite).toEqual([]);
         expect(byKey('compactCards').phaseWrite).toEqual(['challenge', 'installation']);
         expect(byKey('windowBounds')).toMatchObject({
             disposition: 'devicePreference',
@@ -200,6 +201,7 @@ describe('setting value descriptors', () => {
         expect(valueOf('checkFrequencyMin')).toEqual({ kind: 'number', quantity: 'duration', unit: 'minutes' });
         expect(valueOf('checkFrequencyMax')).toEqual({ kind: 'number', quantity: 'duration', unit: 'minutes' });
         expect(valueOf('apiMaxRetries')).toEqual({ kind: 'number', quantity: 'count' });
+        expect(valueOf('visionThreads')).toEqual({ kind: 'number', quantity: 'count' });
     });
 
     test('values with no expression form are other: structured lists, photos, window geometry, milliseconds', () => {

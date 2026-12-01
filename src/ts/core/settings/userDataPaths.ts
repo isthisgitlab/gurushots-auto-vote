@@ -57,6 +57,7 @@ const getEnvironmentInfo = () => {
         isBuiltApp: isBuiltApp,
         appName: getAppName(),
         launchedAt,
+        visionThreadLimit: platform().assets.visionModel.cpuThreadLimit ?? null,
     };
 };
 

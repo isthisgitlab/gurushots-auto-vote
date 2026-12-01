@@ -186,7 +186,7 @@ const CAPABILITIES = {
     missionUseBoosts: accountPolicy,
     missionVote: accountPolicy,
 
-    // App preference (14)
+    // App preference (15)
     discoverUpcomingHours: appPreference,
     lastMinuteCheckFrequency: appPreference,
     notifyOnScenario: appPreference,
@@ -201,6 +201,11 @@ const CAPABILITIES = {
     apiTimeout: appPreference,
     apiMaxRetries: appPreference,
     apiRetryBaseDelayMs: appPreference,
+    visionThreads: Object.freeze({
+        ...appPreference,
+        phaseWrite: Object.freeze([]),
+        restriction: 'Only the user changes photo model threads',
+    }),
 
     // Device preference (6): a card's compact view is also a per-challenge setting
     compactCards: Object.freeze({
@@ -307,6 +312,7 @@ const APP_EXTRA_DESCRIPTORS: Record<AppExtraKey, ScenarioValueDescriptor> = {
     checkFrequencyMax: duration('minutes'),
     apiMaxRetries: count,
     apiRetryBaseDelayMs: { kind: 'other' },
+    visionThreads: count,
     mock: { kind: 'boolean' },
     onboardingCompleted: { kind: 'boolean' },
     windowBounds: { kind: 'other' },

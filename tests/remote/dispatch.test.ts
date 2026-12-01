@@ -5,8 +5,13 @@
  * user-data path removed.
  */
 
+import { installHeadlessStore, removeHeadlessStore } from '../helpers/headlessStore';
 import { dispatchRemoteInvoke, withoutUserDataPath } from '../../src/ts/core/remote/dispatch';
 import { AUTOVOTE_RUNNING_KEY } from '../../src/ts/core/remote/allowlist';
+import { platform } from '../../src/ts/core/platform/port';
+import { buildHandlers } from '../../src/ts/core/ipc/settings.handlers';
+import { invokeHandler } from '../../src/ts/core/ipc/invokeHandler';
+import { getSetting } from '../../src/ts/core/settings';
 
 import type { RemoteDispatchDeps, RemoteInvoke } from '../../src/ts/core/remote/dispatch';
 
@@ -143,6 +148,46 @@ describe('dispatchRemoteInvoke', () => {
         const deps = depsWith({ invoke: async () => ({ success: false, error: 'handler refused it' }) });
         const outcome = await dispatchRemoteInvoke('set-setting', ['mock', true], deps);
         expect(outcome).toEqual({ kind: 'result', result: { success: false, error: 'handler refused it' } });
+    });
+
+    test('paired phones can change vision threads only within the inference host limit', async () => {
+        const store = installHeadlessStore({ config: '{"version":2,"app":{"visionThreads":1}}' });
+        try {
+            const assets = platform().assets;
+            assets.visionModel = { ...assets.visionModel, device: 'cpu', cpuThreadLimit: 4 };
+            const handlers = buildHandlers();
+            const deps = depsWith({
+                invoke: async (channel, args) =>
+                    invokeHandler(channel, handlers[channel as keyof typeof handlers], null, args),
+            });
+            await expect(dispatchRemoteInvoke('get-environment-info', [], deps)).resolves.toMatchObject({
+                kind: 'result',
+                result: { visionThreadLimit: 4 },
+            });
+            const original = store.value;
+            for (const [channel, args] of [
+                ['set-setting', ['visionThreads', 5]],
+                ['save-settings', [{ visionThreads: 5 }]],
+            ] as const) {
+                await expect(dispatchRemoteInvoke(channel, [...args], deps)).resolves.toEqual({
+                    kind: 'result',
+                    result: false,
+                });
+                expect(store.value).toBe(original);
+            }
+            await expect(dispatchRemoteInvoke('set-setting', ['visionThreads', 4], deps)).resolves.toEqual({
+                kind: 'result',
+                result: true,
+            });
+            expect(getSetting('visionThreads')).toBe(4);
+            await expect(dispatchRemoteInvoke('save-settings', [{ visionThreads: 0 }], deps)).resolves.toEqual({
+                kind: 'result',
+                result: true,
+            });
+            expect(getSetting('visionThreads')).toBe(0);
+        } finally {
+            removeHeadlessStore();
+        }
     });
 });
 

@@ -1847,6 +1847,10 @@ export const app = {
     checkFrequencyMin: 'Min',
     checkFrequencyMax: 'Max',
     reliability: 'Reliability',
+    visionThreads: 'Photo model threads',
+    visionThreadsDesc:
+        'Use 0 for all {max} available threads. Changes take effect after current photo-model work finishes.',
+    visionThreadsWholeNumber: 'Enter a whole number.',
     apiMaxRetries: 'API Retries',
     apiMaxRetriesDesc:
         'How many times to retry a failed API request (0 disables retries): temporary network errors, timeouts, too many requests (429), and server errors (5xx). Retry Delay is the initial wait in milliseconds, roughly doubling with each attempt.',

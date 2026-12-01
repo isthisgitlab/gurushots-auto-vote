@@ -7,7 +7,9 @@
 
 import { installHeadlessStore, removeHeadlessStore } from '../helpers/headlessStore';
 import { parseJson, parseJsonObject } from '../helpers/parseJson';
+import { invalid } from '../helpers/invalid';
 import settings = require('../../src/ts/core/settings');
+import { platform } from '../../src/ts/core/platform/port';
 import type * as defaultsModule from '../../src/ts/core/settings/defaults';
 import type { MemoryStore } from '../helpers/headlessStore';
 const { getDefaultSettings } = require('../../src/ts/core/settings/defaults') as typeof defaultsModule;
@@ -70,6 +72,32 @@ describe('loadSettings validation', () => {
         seed({ app: { checkFrequencyMin: 0, checkFrequencyMax: 61, apiMaxRetries: 1.5 } });
         const loaded = settings.loadSettings().app;
         expect([loaded.checkFrequencyMin, loaded.checkFrequencyMax, loaded.apiMaxRetries]).toEqual([3, 3, 3]);
+    });
+
+    test('validates vision threads at the native host limit on loads and both save paths', () => {
+        const assets = platform().assets;
+        assets.visionModel = { ...assets.visionModel, device: 'cpu', cpuThreadLimit: 4 };
+        seed({ app: { visionThreads: 5 } });
+        expect(settings.getEnvironmentInfo().visionThreadLimit).toBe(4);
+        expect(settings.getSetting('visionThreads')).toBe(1);
+        expect(warnings()).toEqual([`${INVALID}app.visionThreads`]);
+        expect(settings.setSetting('visionThreads', 0)).toBe(true);
+        expect(settings.saveAppSettings({ visionThreads: 4 })).toBe(true);
+        const saved = store.value;
+        for (const bad of [5, -1, 0.5, -0.5, 1.5, '2']) {
+            expect(settings.setSetting('visionThreads', bad)).toBe(false);
+            expect(settings.saveAppSettings({ visionThreads: invalid<number>(bad) })).toBe(false);
+            expect(store.value).toBe(saved);
+        }
+        expect(settings.resetSetting('visionThreads')).toBe(true);
+        expect(settings.getSetting('visionThreads')).toBe(1);
+    });
+
+    test.each([0, 1])('WASM can save other app settings with vision threads stored as %s', (visionThreads) => {
+        seed({ app: { visionThreads } });
+        expect(settings.getEnvironmentInfo().visionThreadLimit).toBeNull();
+        expect(settings.saveAppSettings({ language: 'lv' })).toBe(true);
+        expect(settings.loadSettings().app).toMatchObject({ language: 'lv', visionThreads });
     });
 
     test('an app-state flag its schema entry rejects is removed; a name that is a prototype member is dropped', () => {

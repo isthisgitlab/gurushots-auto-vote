@@ -94,6 +94,7 @@ export type AppExtraKey =
     | 'checkFrequencyMax'
     | 'apiMaxRetries'
     | 'apiRetryBaseDelayMs'
+    | 'visionThreads'
     | 'mock'
     | 'onboardingCompleted'
     | 'windowBounds';

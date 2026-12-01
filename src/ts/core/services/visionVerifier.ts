@@ -29,6 +29,7 @@ import type { SnapImage } from '../types/gurushots';
 import type { ZeroShotImageClassificationPipeline } from '@huggingface/transformers';
 import { errorMessage } from '../errorMessage';
 import * as logger from '../logger';
+import { getSetting } from '../settings';
 
 const MAX_IMAGES = 12;
 // Thresholds are on SigLIP's logit scale, measured on live GuruShots
@@ -44,7 +45,15 @@ const MAX_DESCRIPTION_CHARS = 200;
 const BOILERPLATE_RE = /join our challenge|participation reward|elite level reward|allstar level reward|good luck/i;
 const HTML_ENTITIES = Object.freeze({ '&amp;': '&', '&quot;': '"', '&#39;': "'", '&apos;': "'", '&nbsp;': ' ' });
 
-let classifierPromise: ReturnType<typeof loadClassifier> | undefined;
+type ClassifierSession = {
+    classifier: ZeroShotImageClassificationPipeline;
+    threads: number | null;
+    active: number;
+    onIdle?: () => void;
+};
+
+let classifierSession: ClassifierSession | undefined;
+let acquisitions = Promise.resolve();
 let bundledPromise: Promise<boolean> | undefined;
 
 /**
@@ -63,7 +72,7 @@ const hasBundledModel = (): Promise<boolean> => {
  * build's extracted runtime, else the package import); the model location,
  * the device and the wasm setup are its answers too.
  */
-const loadClassifier = async (): Promise<ZeroShotImageClassificationPipeline> => {
+const loadClassifier = async (threads: number | null): Promise<ZeroShotImageClassificationPipeline> => {
     const visionModel = platform().assets.visionModel;
     const { env, pipeline } = await visionModel.loadTransformers();
     env.allowRemoteModels = false;
@@ -78,18 +87,53 @@ const loadClassifier = async (): Promise<ZeroShotImageClassificationPipeline> =>
     return pipeline('zero-shot-image-classification', 'vision-model', {
         dtype: 'q8',
         device: visionModel.device,
+        ...(threads === null ? {} : { session_options: { intraOpNumThreads: threads } }),
     });
 };
 
-const getClassifier = () => {
-    if (!classifierPromise) {
-        classifierPromise = loadClassifier();
-        // A failed load is not kept: the next call extracts and loads again.
-        classifierPromise.catch(() => {
-            classifierPromise = undefined;
-        });
+const configuredThreads = (): number | null => {
+    const model = platform().assets.visionModel;
+    if (model.device === 'wasm') return null;
+    const threads = getSetting('visionThreads');
+    return threads === 0 ? model.cpuThreadLimit : threads;
+};
+
+const reserveClassifier = async (): Promise<ClassifierSession> => {
+    let threads = configuredThreads();
+    const previous = classifierSession;
+    if (previous && previous.threads !== threads) {
+        if (previous.active > 0) {
+            await new Promise<void>((resolve) => {
+                previous.onIdle = resolve;
+            });
+            threads = configuredThreads();
+        }
+        if (previous.threads !== threads) {
+            await previous.classifier.dispose();
+            classifierSession = undefined;
+        }
     }
-    return classifierPromise;
+    classifierSession ??= { classifier: await loadClassifier(threads), threads, active: 0 };
+    classifierSession.active++;
+    return classifierSession;
+};
+
+/** Serialize acquisition, while letting operations with the same count share the session. */
+const withClassifier = async <T>(run: (classifier: ZeroShotImageClassificationPipeline) => Promise<T>): Promise<T> => {
+    const reservation = acquisitions.then(reserveClassifier);
+    acquisitions = reservation.then(
+        () => undefined,
+        () => undefined,
+    );
+    const session = await reservation;
+    try {
+        return await run(session.classifier);
+    } finally {
+        if (--session.active === 0) {
+            session.onIdle?.();
+            session.onIdle = undefined;
+        }
+    }
 };
 
 /**
@@ -137,6 +181,19 @@ const toLogit = (score: number | undefined): number => {
     const p = Math.min(Math.max(score as number, 1e-12), 1 - 1e-12);
     return Math.log(p / (1 - p));
 };
+
+const scoreCandidates = (candidates: Array<{ id: string; url: string | null }>, prompts: string[]) =>
+    withClassifier(async (classifier) => {
+        const scored: Array<{ id: string; logits: number[] }> = [];
+        for (const { id, url } of candidates) {
+            // The caller checked that every candidate has a URL.
+            const results = await classifier(url as string, prompts);
+            const logits = prompts.map((prompt) => toLogit(results?.find?.((r) => r.label === prompt)?.score));
+            if (!logits.every(Number.isFinite)) return null;
+            scored.push({ id, logits });
+        }
+        return scored;
+    });
 
 /**
  * What the joint ranking of the accepted photos reads: their tier values, a
@@ -274,15 +331,8 @@ const rankVisually = async (
     if (candidates.some((item) => !item.url)) return keepOriginal('skipped: candidate photo URL unavailable');
     try {
         if (!(await hasBundledModel())) return keepOriginal('skipped: model unavailable');
-        const classifier = await getClassifier();
-        const scored: Array<{ id: string; logits: number[] }> = [];
-        for (const { id, url } of candidates) {
-            // Every url was checked non-null above.
-            const results = await classifier(url as string, prompts);
-            const logits = prompts.map((prompt) => toLogit(results?.find?.((r) => r.label === prompt)?.score));
-            if (!logits.every(Number.isFinite)) return keepOriginal('found invalid model scores');
-            scored.push({ id, logits });
-        }
+        const scored = await scoreCandidates(candidates, prompts);
+        if (!scored) return keepOriginal('found invalid model scores');
         let breakdown: JointBreakdown = {};
         const order = await orderByVisualFit(scored, onVisualEvidence, {
             inputs: jointInputs,
@@ -364,7 +414,7 @@ const snapVideoScorePrompts = (caption: string): string[] =>
     SNAP_SCORE_DESCRIPTIONS.map((description) => `${description}. Server caption: ${caption}`);
 
 const snapVideoFrameRating = async (
-    classifier: Awaited<ReturnType<typeof getClassifier>>,
+    classifier: ZeroShotImageClassificationPipeline,
     frame: string,
     prompts: readonly string[],
     maxScore: number,
@@ -441,13 +491,15 @@ const judgeSnapImage = async (
     };
     try {
         if (!(await hasBundledModel())) return null;
-        const classifier = await getClassifier();
-        if (signal?.aborted) return null;
-        const results = await classifier(url, [prompts.yes, prompts.no]);
-        const yesLogit = toLogit(results?.find?.((r) => r.label === prompts.yes)?.score);
-        const noLogit = toLogit(results?.find?.((r) => r.label === prompts.no)?.score);
-        if (!Number.isFinite(yesLogit) || !Number.isFinite(noLogit)) return noJudgment('found invalid model scores');
-        return { answer: yesLogit >= noLogit ? 'yes' : 'no', yesLogit, noLogit };
+        return await withClassifier(async (classifier) => {
+            if (signal?.aborted) return null;
+            const results = await classifier(url, [prompts.yes, prompts.no]);
+            const yesLogit = toLogit(results?.find?.((r) => r.label === prompts.yes)?.score);
+            const noLogit = toLogit(results?.find?.((r) => r.label === prompts.no)?.score);
+            if (!Number.isFinite(yesLogit) || !Number.isFinite(noLogit))
+                return noJudgment('found invalid model scores');
+            return { answer: yesLogit >= noLogit ? 'yes' : 'no', yesLogit, noLogit };
+        });
     } catch (error) {
         return noJudgment(`unavailable: ${errorMessage(error) || error}`);
     }
@@ -468,15 +520,16 @@ const judgeSnapVideoFrames = async (
     const prompts = snapVideoScorePrompts(caption);
     try {
         if (!(await hasBundledModel())) return null;
-        const classifier = await getClassifier();
-        const ratings: number[] = [];
-        for (const frame of frames) {
-            if (signal?.aborted) return null;
-            const rating = await snapVideoFrameRating(classifier, frame, prompts, maxScore);
-            if (rating === null) return null;
-            ratings.push(rating);
-        }
-        return roundedSnapVideoScore(ratings, maxScore);
+        return await withClassifier(async (classifier) => {
+            const ratings: number[] = [];
+            for (const frame of frames) {
+                if (signal?.aborted) return null;
+                const rating = await snapVideoFrameRating(classifier, frame, prompts, maxScore);
+                if (rating === null) return null;
+                ratings.push(rating);
+            }
+            return roundedSnapVideoScore(ratings, maxScore);
+        });
     } catch (error) {
         logger.withCategory('turbo').warning(`Snap video judgment unavailable: ${errorMessage(error) || error}`, null);
         return null;
@@ -484,7 +537,8 @@ const judgeSnapVideoFrames = async (
 };
 
 const __resetForTests = () => {
-    classifierPromise = undefined;
+    classifierSession = undefined;
+    acquisitions = Promise.resolve();
     bundledPromise = undefined;
 };
 
