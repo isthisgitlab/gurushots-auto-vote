@@ -9,7 +9,6 @@ import { ToneNote } from '@/components/ui/ToneNote';
 import { LocalOnlyHint } from '@/components/ui/LocalOnlyHint';
 import { usePlatformCapabilities } from '@/api/usePlatformCapabilities';
 import { useEffectiveSettings } from '@/api/useEffectiveSettings';
-import { useEnvironmentInfo } from '@/api/useSettings';
 import { BUILT_IN_TIMEZONES } from '../../../core/settings/uiDefaults';
 import { SettingLabel, numberRangeMessage, parseNumberInput } from './SettingInput';
 import { SettingsSectionPanel } from './SettingsSectionPanel';
@@ -118,8 +117,10 @@ const cellTexts = (
 /**
  * Every text of the section's hand-written cells, for the settings filter.
  */
-export const applicationCellTexts = (t: Translate): SettingFilterTexts[] =>
-    Object.values(APPLICATION_CELLS).map((cell) => cellTexts(t, cell));
+export const applicationCellTexts = (t: Translate, visionThreadLimit: number | null): SettingFilterTexts[] =>
+    Object.entries(APPLICATION_CELLS)
+        .filter(([key]) => key !== 'visionThreads' || visionThreadLimit !== null)
+        .map(([, cell]) => cellTexts(t, cell));
 
 /**
  * The accessible name of a UI setting's reset button: the action and the setting it resets.
@@ -568,15 +569,19 @@ export function ApplicationSettingsSection({
     handleResetUi,
     rejectedKeys,
     timezoneInput,
+    visionThreadLimit,
     showAll,
     children,
-}: UiFormProps & { timezoneInput: TimezoneInputState; showAll?: boolean; children?: ReactNode }) {
+}: UiFormProps & {
+    timezoneInput: TimezoneInputState;
+    visionThreadLimit: number | null;
+    showAll?: boolean;
+    children?: ReactNode;
+}) {
     const { t } = useTranslation();
     const ui = { uiValues, handleUiChange, handleResetUi, rejectedKeys, showAll };
     // The form shows and saves the saved values. When a running scenario is painting another theme or language, it says so.
     const { settings: effective } = useEffectiveSettings();
-    const { envInfo } = useEnvironmentInfo();
-    const visionThreadLimit = envInfo && 'visionThreadLimit' in envInfo ? envInfo.visionThreadLimit : null;
     const scenarioPaints = effective?.sources.theme === 'scenario' || effective?.sources.language === 'scenario';
 
     return (
@@ -589,7 +594,7 @@ export function ApplicationSettingsSection({
             <div className={SETTINGS_GRID_CLASS}>
                 <ThemeSetting {...ui} />
                 <LanguageSetting {...ui} />
-                {visionThreadLimit != null && <VisionThreadsSetting {...ui} limit={visionThreadLimit} />}
+                {visionThreadLimit !== null && <VisionThreadsSetting {...ui} limit={visionThreadLimit} />}
                 <TimezoneSetting
                     {...ui}
                     timezoneInput={timezoneInput}

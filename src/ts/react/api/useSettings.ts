@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import { useIpcQuery } from './useIpcQuery';
 
 import type { WindowApi } from '../../core/types/ipc';
@@ -7,6 +7,7 @@ import type { RendererSettings, SettingValueOf } from '../../core/types/settings
 export type EnvironmentInfo = Awaited<ReturnType<WindowApi['getEnvironmentInfo']>>;
 
 const fetchSettings = () => window.api.getSettings();
+const fetchEnvironmentInfo = () => window.api.getEnvironmentInfo();
 
 /**
  * Hook for managing settings via IPC
@@ -69,23 +70,10 @@ export function useSettings(): {
 /**
  * Hook for fetching environment info
  */
-export function useEnvironmentInfo(): { envInfo: EnvironmentInfo | null; loading: boolean } {
-    const [envInfo, setEnvInfo] = useState<EnvironmentInfo | null>(null);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        async function fetchEnvInfo() {
-            try {
-                const data = await window.api.getEnvironmentInfo();
-                setEnvInfo(data);
-            } catch {
-                // Env info is optional UI garnish — leave envInfo null on failure.
-            } finally {
-                setLoading(false);
-            }
-        }
-        void fetchEnvInfo();
-    }, []);
-
-    return { envInfo, loading };
+export function useEnvironmentInfo({ enabled = true }: { enabled?: boolean } = {}): {
+    envInfo: EnvironmentInfo | null;
+    loading: boolean;
+} {
+    const { data, error, loading } = useIpcQuery(fetchEnvironmentInfo, { enabled, latestOnly: true });
+    return { envInfo: error ? null : data, loading };
 }

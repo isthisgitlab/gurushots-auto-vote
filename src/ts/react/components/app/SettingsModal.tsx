@@ -1,5 +1,5 @@
 import { useTranslation } from '@/contexts/TranslationContext';
-import { useSettings } from '@/api/useSettings';
+import { useEnvironmentInfo, useSettings } from '@/api/useSettings';
 import { useSettingsSchema } from '@/api/useSettingsSchema';
 import { useImportReport } from '@/api/useImportReport';
 import { useSettingsForm } from '@/hooks/useSettingsForm';
@@ -250,6 +250,7 @@ function useSettingsModalFilter({
     defaultsTabs,
     importReport,
     showsRemoteAccess,
+    visionThreadLimit,
 }: {
     t: Translate;
     sections: readonly SettingsTab[];
@@ -258,6 +259,7 @@ function useSettingsModalFilter({
     defaultsTabs: readonly SettingsTab[];
     importReport: ImportReport | null;
     showsRemoteAccess: boolean;
+    visionThreadLimit: number | null;
 }) {
     // Every text the filter searches in one tab: the tab's own title, and the names and
     // descriptions of everything it renders.
@@ -265,7 +267,7 @@ function useSettingsModalFilter({
         if (id === 'application') {
             return [
                 { names: [t(SETTINGS_SECTION_TITLES.application)], descriptions: [] },
-                ...applicationCellTexts(t),
+                ...applicationCellTexts(t, visionThreadLimit),
                 ...appGroups.flatMap((group) => groupFilterTexts(t, group)),
                 aboutDataTexts(t, importReport !== null),
                 ...(showsRemoteAccess ? [remoteAccessTexts(t)] : []),
@@ -344,6 +346,9 @@ export function SettingsModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
     // always mounted, so the read and its settings-changed subscription run only while it is open;
     // reopening fetches fresh data.
     const { data: importReport } = useImportReport({ enabled: isOpen });
+    const { envInfo, loading: envLoading } = useEnvironmentInfo({ enabled: isOpen });
+    const visionThreadLimit =
+        !envLoading && envInfo && 'visionThreadLimit' in envInfo ? envInfo.visionThreadLimit : null;
 
     const filter = useSettingsModalFilter({
         t,
@@ -353,6 +358,7 @@ export function SettingsModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
         defaultsTabs,
         importReport,
         showsRemoteAccess: showsRemoteAccessSection,
+        visionThreadLimit,
     });
 
     const timezoneInput = useCustomTimezoneInput({ isOpen, uiValues, handleUiChange });
@@ -421,6 +427,7 @@ export function SettingsModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
                             handleResetUi={handleResetUi}
                             rejectedKeys={save.rejectedKeys}
                             timezoneInput={timezoneInput}
+                            visionThreadLimit={visionThreadLimit}
                             showAll={filter.appShowAll}
                         >
                             {appGroups.map((group) => (

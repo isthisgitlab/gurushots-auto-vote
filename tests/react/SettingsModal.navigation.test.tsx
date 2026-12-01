@@ -322,6 +322,33 @@ describe('SettingsModal — tabs', () => {
 });
 
 describe('SettingsModal — filter', () => {
+    test('a closed modal does not read the environment', () => {
+        render(<SettingsModal isOpen={false} onClose={onClose} />);
+        expect(mockApi.getEnvironmentInfo).not.toHaveBeenCalled();
+    });
+
+    test.each([{}, { visionThreadLimit: null }])(
+        'omits the photo model thread field from search when the host returns %j',
+        async (environment) => {
+            mockApi.getEnvironmentInfo.mockResolvedValueOnce(invalid(environment));
+            await openSettings();
+            typeFilter('app.visionThreads');
+
+            expect(tabNames()).toEqual([]);
+            expect(screen.getByText('app.settingsNoMatch')).toBeTruthy();
+        },
+    );
+
+    test('finds the photo model thread field when the host supplies a limit', async () => {
+        mockApi.getEnvironmentInfo.mockResolvedValueOnce(invalid({ visionThreadLimit: 4 }));
+        await openSettings();
+        typeFilter('app.visionThreads');
+
+        expect(tabNames()).toEqual(['app.applicationSettings']);
+        expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: /app\.visionThreads/ }).max).toBe('4');
+        expect(screen.queryByText('app.settingsNoMatch')).toBeNull();
+    });
+
     // spellcheck={false} is not asserted: happy-dom has no `spellcheck` property, so Preact drops the attribute there.
     test('the field is a search box that does not autocomplete', async () => {
         await openSettings();
