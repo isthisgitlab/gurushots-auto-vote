@@ -1078,7 +1078,7 @@ describe('pinned photo', () => {
             settings.getEffectiveSetting.mockImplementation((key) => {
                 if (key === 'autoSubmit') return true;
                 if (key === 'autoSubmitTime') return [activeClockTime];
-                if (key === 'autoSubmitWindowMinutes') return 60;
+                if (key === 'autoSubmitWindowMinutes') return 45; // End before the challenge closes, even at an exact minute.
                 return false;
             });
             const clock = jest.spyOn(Date, 'now').mockReturnValue(NOW * 1000);
