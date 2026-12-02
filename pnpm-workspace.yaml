@@ -75,15 +75,13 @@ overrides:
     # (and so braces); 2.6.0 matches with picomatch instead. Any older release is moved up too. Verified: the app and site
     # CSS build byte-identical, and `tailwindcss --watch=always` still rebuilds on a change.
     '@parcel/watcher@<2.6.0': 2.6.0
-    # jest (glob@10/test-exclude, glob@13) and electron-builder (@electron/universal,
-    # app-builder-lib) still pin minimatch 9/10, all copies in GHSA-g3hv-75wg-m249's
-    # range (>= 7, < 11.0.1: globparts amplification DoS; the only patched line is 11.0.1+,
-    # no backport to 9/10). minimatch 11 keeps a CJS export (engines '20 || >=22',
-    # exports.require present), and 11.0.4 already sits in the tree via glob@14 — note
-    # it moves the 9.x copies from ISC to Blue Oak-1.0.0 (both permissive; dev-only,
-    # never in the shipped notices tree). Drop once jest/electron-builder chains move
-    # to minimatch >= 11 natively.
-    'minimatch@>=7 <11.0.1': 11.0.4
+    # Jest and test-exclude still request affected glob 13/10 releases.
+    'glob@>=9 <14.0.6': 14.0.7
+    # Keep the older minimatch ranges pinned and replace vulnerable 11.x versions too.
+    'minimatch@>=7 <11.0.8': 11.0.10
+    # Capacitor and Electron tooling still request tar 7. The node-gyp patch
+    # adapts streamed header extraction to tar 8 and retains checksum verification.
+    'tar@<8.0.2': 8.0.5
     # Stryker > typed-rest-client@2.3.1 pins qs affected by GHSA-6pq8-jhm2-2vcw.
     # Drop once Stryker's typed-rest-client uses a patched qs.
     'typed-rest-client@2.3.1>qs': 6.17.1
@@ -107,4 +105,5 @@ auditConfig:
         - GHSA-vfj7-8cjw-p6xm
         - GHSA-gcqx-w48m-w2h4
 patchedDependencies:
+    node-gyp@12.4.0: patches/node-gyp@12.4.0.patch
     preact@11.2.0: patches/preact@11.2.0.patch

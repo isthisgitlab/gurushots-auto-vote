@@ -405,13 +405,27 @@ const isoToSeconds = (text: string): number | null => {
 /** The assumptions file as JSON: refused when it is too big (the same bound as an imported scenario), or is not JSON. */
 const readAssumptionsFile = (file: string): { ok: true; value: unknown } | { ok: false; message: string } => {
     try {
-        if (fs.statSync(file).size > SCENARIO_CAPS.importBytes) {
+        const limit = SCENARIO_CAPS.importBytes;
+        const buffer = Buffer.alloc(limit + 1);
+        const fd = fs.openSync(file, 'r');
+        let length = 0;
+        try {
+            while (length < buffer.length) {
+                const count = fs.readSync(fd, buffer, { offset: length, length: buffer.length - length });
+                if (count === 0) break;
+                length += count;
+            }
+        } finally {
+            fs.closeSync(fd);
+        }
+        if (length > limit) {
             return {
                 ok: false,
-                message: `The assumptions file is larger than ${SCENARIO_CAPS.importBytes / 1024} KB.`,
+                message: `The assumptions file is larger than ${limit / 1024} KB.`,
             };
         }
-        return { ok: true, value: JSON.parse(fs.readFileSync(file, 'utf8')) as unknown };
+        const value: unknown = JSON.parse(buffer.toString('utf8', 0, length));
+        return { ok: true, value };
     } catch (error) {
         return {
             ok: false,
