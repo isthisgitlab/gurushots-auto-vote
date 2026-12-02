@@ -34,6 +34,7 @@ export type EntryPinsState = ReturnType<typeof useEntryPinsModule.useEntryPins>;
 
 // The value line of a stat cell; Ends alone drops to text-xs, since a long date string needs the room.
 const STAT_VALUE = 'text-sm font-semibold tabular-nums';
+const STAT_GRID = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2 text-xs';
 
 /**
  * One labelled cell of the detailed card's stat grids.
@@ -199,8 +200,7 @@ function UserProgressPanel({ challenge, userProgress }: { challenge: Challenge; 
 
 /**
  * 6-cell live-state grid (time, end, exposure, boost, turbo, entries) with the
- * cell-placed actions — stacks 2-up on phones, 3-up on small tablets, 6-up on
- * desktop.
+ * cell-placed actions. The grid fits as many cells as the current text size allows.
  */
 function StatusCells({
     challenge,
@@ -219,7 +219,7 @@ function StatusCells({
     const { turboError, fillError, clearTurboError, clearFillError } = actions;
 
     return (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] sm:grid-cols-3 md:grid-cols-6 gap-2 text-xs">
+        <div className={STAT_GRID}>
             <StatCell label={t('app.time')}>
                 <div className={STAT_VALUE}>
                     <Countdown source={timeRemaining} closeTime={challenge.close_time} />
@@ -382,8 +382,8 @@ export function ChallengeCardDetail({
                 onToggleCompact={onToggleCompact}
             />
 
-            {/* Challenge Statistics — stacks 2-up on phones, 4-up on tablets+. */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            {/* Challenge statistics */}
+            <div className={STAT_GRID}>
                 <StatCell label={t('app.entries')}>
                     <div className={STAT_VALUE}>{countText(challenge.entries)}</div>
                 </StatCell>
