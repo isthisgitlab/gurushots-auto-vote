@@ -639,11 +639,14 @@ describe('scenario-reset / dry-run / vocabulary', () => {
         const assumptionsArgs = [...base, '--assumptions=a.json'];
         const assumptionsLimit = SCENARIO_CAPS.importBytes;
         const mockRead = (chunk: Buffer, offset: number) => {
-            fs.readSync.mockImplementationOnce((fd, buffer, options) => {
-                expect(fd).toBe(assumptionsFd);
-                expect(options).toEqual({ offset, length: assumptionsLimit + 1 - offset });
-                return chunk.copy(new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength), offset);
-            });
+            fs.readSync.mockImplementationOnce((_fd, buffer) =>
+                chunk.copy(new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength), offset),
+            );
+        };
+        const expectReads = (...offsets: number[]) => {
+            expect(fs.readSync.mock.calls.map(([fd, , options]) => [fd, options])).toEqual(
+                offsets.map((offset) => [assumptionsFd, { offset, length: assumptionsLimit + 1 - offset }]),
+            );
         };
         const result = (patch: Record<string, unknown> = {}) =>
             invalid<Resolved<'simulate-scenario'>>({
@@ -777,7 +780,7 @@ describe('scenario-reset / dry-run / vocabulary', () => {
                 }
                 expect(fs.openSync).toHaveBeenCalledTimes(1);
                 expect(fs.openSync).toHaveBeenCalledWith('a.json', 'r');
-                expect(fs.readSync).toHaveBeenCalledTimes(3);
+                expectReads(0, 10, assumptionsLimit);
                 expect(fs.closeSync.mock.calls).toEqual([[assumptionsFd]]);
             },
         );
@@ -785,35 +788,35 @@ describe('scenario-reset / dry-run / vocabulary', () => {
         test('a read error closes the assumptions file and skips simulation', async () => {
             fs.openSync.mockReturnValueOnce(assumptionsFd);
             mockRead(Buffer.from('{'), 0);
-            fs.readSync.mockImplementationOnce((fd, _buffer, options) => {
-                expect(fd).toBe(assumptionsFd);
-                expect(options).toEqual({ offset: 1, length: assumptionsLimit });
+            fs.readSync.mockImplementationOnce(() => {
                 throw new Error('EIO');
             });
             await expect(cmd.scenarioSimulateCommand(assumptionsArgs)).resolves.toBe(1);
             expect(text('error')).toContain('could not be read as JSON: EIO');
             expect(fs.openSync).toHaveBeenCalledTimes(1);
-            expect(fs.readSync).toHaveBeenCalledTimes(2);
+            expectReads(0, 1);
             expect(fs.closeSync.mock.calls).toEqual([[assumptionsFd]]);
             expect(h['simulate-scenario']).not.toHaveBeenCalled();
         });
 
-        test('an assumptions file that is missing or not JSON stops before simulation', async () => {
+        test.each(['ENOENT', ''])('an assumptions file open error (%p) stops before simulation', async (message) => {
             fs.openSync.mockImplementationOnce(() => {
-                throw new Error('ENOENT');
+                throw new Error(message);
             });
-            await expect(cmd.scenarioSimulateCommand([...base, '--assumptions=none.json'])).resolves.toBe(1);
-            expect(text('error')).toContain('could not be read as JSON: ENOENT');
-            fs.openSync.mockImplementationOnce(() => {
-                throw new Error('');
-            });
-            await expect(cmd.scenarioSimulateCommand([...base, '--assumptions=empty.json'])).resolves.toBe(1);
+            await expect(cmd.scenarioSimulateCommand(assumptionsArgs)).resolves.toBe(1);
+            expect(text('error')).toContain(`could not be read as JSON: ${message || 'Error'}`);
+            expect(fs.readSync).not.toHaveBeenCalled();
             expect(fs.closeSync).not.toHaveBeenCalled();
+            expect(h['simulate-scenario']).not.toHaveBeenCalled();
+        });
+
+        test('malformed assumptions JSON reports its parse error and skips simulation', async () => {
             fs.openSync.mockReturnValueOnce(assumptionsFd);
             mockRead(Buffer.from('{no'), 0);
             mockRead(Buffer.alloc(0), 3);
             await expect(cmd.scenarioSimulateCommand(assumptionsArgs)).resolves.toBe(1);
-            expect(text('error')).toContain('could not be read as JSON');
+            expect(text('error')).toMatch(/could not be read as JSON: .+/);
+            expectReads(0, 3);
             expect(fs.closeSync.mock.calls).toEqual([[assumptionsFd]]);
             expect(h['simulate-scenario']).not.toHaveBeenCalled();
         });
