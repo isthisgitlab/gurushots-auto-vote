@@ -193,7 +193,7 @@ overrides:
   typed-rest-client@2.3.1>qs: 6.17.1
 
 patchedDependencies:
-  node-gyp@12.4.0: 1fdfa39f5dfdccbae07ba04fe167aef1280339137dc5cdfc8af30285be26a7cd
+  node-gyp@12.4.0: b80c801d599193567c8f34916012b1d06654ddf3a464bf8331329e364c5b10ae
   preact@11.2.0: 77f3c0b3fcefc5aa3a2c59435363fdfb3993c078ded952cbb4a33052c9ba2eb4
 
 importers:
@@ -5314,7 +5314,7 @@ snapshots:
       debug: 4.4.3(supports-color@8.1.1)
       node-abi: 4.43.0
       node-api-version: 0.2.1
-      node-gyp: 12.4.0(patch_hash=1fdfa39f5dfdccbae07ba04fe167aef1280339137dc5cdfc8af30285be26a7cd)
+      node-gyp: 12.4.0(patch_hash=b80c801d599193567c8f34916012b1d06654ddf3a464bf8331329e364c5b10ae)
       read-binary-file-arch: 1.0.6(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
@@ -8442,7 +8442,7 @@ snapshots:
     dependencies:
       semver: 7.7.4
 
-  node-gyp@12.4.0(patch_hash=1fdfa39f5dfdccbae07ba04fe167aef1280339137dc5cdfc8af30285be26a7cd):
+  node-gyp@12.4.0(patch_hash=b80c801d599193567c8f34916012b1d06654ddf3a464bf8331329e364c5b10ae):
     dependencies:
       env-paths: 2.2.1
       exponential-backoff: 3.1.3
