@@ -23,6 +23,7 @@ export function RunButton({
     return (
         <IconActionButton
             className="btn btn-neutral btn-sm max-sm:min-h-10"
+            title={t('app.runHint')}
             action={() => ipc.runVotingCycleForChallenge(challengeId)}
             onSuccess={onVoteComplete}
             onError={onError}

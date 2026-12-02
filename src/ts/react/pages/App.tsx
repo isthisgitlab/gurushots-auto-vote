@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { TranslationProvider, useTranslation } from '@/contexts/TranslationContext';
 import { ChallengesProvider, useChallenges } from '@/contexts/ChallengesContext';
+import type { ChallengesContextValue } from '@/contexts/ChallengesContext';
 import { AutovoteProvider, useAutovote } from '@/contexts/AutovoteContext';
 import { noopBackgroundHost } from '@/contexts/noopBackgroundHost';
 import { UpdateProvider } from '@/contexts/UpdateContext';
@@ -216,9 +217,11 @@ function LogoutProblemAlert({
     );
 }
 
-/**
- * Main app content (inside all providers)
- */
+/** A missing list has no counts. Keep last-known cards during refresh failures. */
+const challengeSummary = ({ challenges, loading, error }: ChallengesContextValue, isLoggedIn: boolean) =>
+    challenges.length > 0 || (isLoggedIn && !loading && !error) ? challenges : null;
+
+/** Main app content (inside all providers). */
 function AppContent() {
     // Where focus goes when the settings notice has nothing of its own left to return it to.
     const mainRef = useRef<HTMLElement>(null);
@@ -227,7 +230,8 @@ function AppContent() {
     const [logoutProblem, setLogoutProblem] = useState<{ refused: boolean; stopped: boolean } | null>(null);
     const { ready, t } = useTranslation();
     const { settings, loading: settingsLoading, updateSetting } = useSettings();
-    const { challenges, refetch: refetchChallenges } = useChallenges();
+    const challengeState = useChallenges();
+    const { challenges, refetch: refetchChallenges } = challengeState;
     const { bankroll, refetch: refetchBankroll } = useBankroll();
     const { active: autoJoinActive } = useAutoJoinActive();
     const autovote = useAutovote();
@@ -361,7 +365,7 @@ function AppContent() {
 
                     {/* At-a-glance status summary — counts + next-action countdown + bankroll */}
                     <StatusHeader
-                        challenges={challenges}
+                        challenges={challengeSummary(challengeState, isLoggedIn)}
                         nextRunAt={autovote.nextRunAt}
                         running={autovote.running}
                         bankroll={bankroll}

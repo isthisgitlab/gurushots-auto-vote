@@ -178,8 +178,7 @@ export function ChallengesSection({
         return (
             <div>
                 {fetchErrorBanner}
-                {/* A refused read leaves the list unavailable, not empty. */}
-                {!(error instanceof ChallengesRefusedError) && (
+                {!(error instanceof ChallengesRefusedError) && (!isLoggedIn || !error) && (
                     <div className="text-center py-4 text-base-content/70">
                         {isLoggedIn ? t('app.noActiveChallenges') : t('app.pleaseLogin')}
                     </div>
@@ -222,6 +221,7 @@ export function ChallengesSection({
                         <IconActionButton
                             className="btn btn-neutral btn-sm max-sm:min-h-10"
                             action={() => ipc.runVotingCycle()}
+                            title={t('app.runHint')}
                             onSuccess={refetchAfterAction}
                             onError={setActionError}
                             failureLogPrefix="Run failed"
@@ -266,6 +266,7 @@ export function ChallengesSection({
                     announced a second time through aria-describedby. */}
                 {viewPrefsLocal && <LocalOnlyHint id="challenges-compact-device-hint" srOnly />}
             </div>
+            {!autovoteRunning && <p className="-mt-2 mb-4 text-sm text-base-content/70">{t('app.runHint')}</p>}
             {actionError && (
                 <InlineError className="-mt-2 mb-4" onDismiss={() => setActionError(null)}>
                     {actionError}
@@ -287,7 +288,10 @@ export function ChallengesSection({
             {/* Challenge Cards — a grid where each card picks its own span:
                 a detailed card is col-span-full, compact tiles share a row,
                 as many per row as fit at >= 16rem each. */}
-            <div id="challenges-container" className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3">
+            <div
+                id="challenges-container"
+                className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3"
+            >
                 {challenges.map((challenge) => (
                     <ChallengeCard
                         key={challenge.id}

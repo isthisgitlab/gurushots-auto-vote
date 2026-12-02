@@ -188,7 +188,6 @@ export const quitGuard: typeof english.quitGuard = {
 // Login screen specific
 export const login: typeof english.login = {
     heading: 'Pieteikšanās',
-    loadingModeInfo: 'Ielādē informāciju par režīmu…',
     loggingIn: 'Piesakās…',
     loginButton: 'Pieteikties',
     mockMode: 'Testa režīms',
@@ -1846,7 +1845,8 @@ export const app: LatvianApp = {
     timezoneInvalid: 'Nederīga laika josla. Izmanto nosaukumu, piemēram, Europe/Riga.',
     uiSetting: 'Saskarnes uzstādījums',
     updateAvailable: 'Pieejams atjauninājums!',
-    run: 'Palaist',
+    run: 'Palaist vienreiz',
+    runHint: 'Lietotne vienreiz izpilda automātiskās darbības pēc taviem uzstādījumiem.',
     running: 'Darbojas…',
     vote: 'Balsot',
     voteTitle:

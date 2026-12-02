@@ -72,7 +72,7 @@ describe('ChallengeNav', () => {
         });
         render(<ChallengeNav challenges={[marked, challenge(22, 'Plain')]} />);
 
-        const [markedChip, plainChip] = screen.getAllByRole('button');
+        const [markedChip, plainChip] = screen.getAllByRole('button', { name: /Marked|Plain/ });
         expect(markedChip.textContent).toMatch(/Marked/);
         expect(markedChip.querySelector('.badge')?.textContent).toBe('4');
         expect(markedChip.querySelector('[data-testid^="pulse-dot"]')).toBeNull();
@@ -82,11 +82,29 @@ describe('ChallengeNav', () => {
     test('lists every challenge by title in order', () => {
         render(<ChallengeNav challenges={[challenge(1, 'Alpha'), challenge(2, 'Bravo'), challenge(3, 'Charlie')]} />);
 
-        const buttons = screen.getAllByRole('button');
+        const buttons = screen.getAllByRole('button', { name: /Alpha|Bravo|Charlie/ });
         expect(buttons).toHaveLength(3);
         expect(buttons[0].textContent).toMatch(/Alpha/);
         expect(buttons[1].textContent).toMatch(/Bravo/);
         expect(buttons[2].textContent).toMatch(/Charlie/);
+    });
+
+    test('the narrow-screen disclosure opens and closes the same shortcut list', () => {
+        render(<ChallengeNav challenges={[challenge(1, 'Alpha')]} />);
+
+        const toggle = screen.getByRole('button', { name: 'app.jumpToChallenge (1)' });
+        const list = document.getElementById(toggle.getAttribute('aria-controls')!)!;
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        expect(list.classList.contains('max-sm:hidden')).toBe(true);
+
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        expect(list.classList.contains('max-sm:hidden')).toBe(false);
+        expect(list.contains(screen.getByRole('button', { name: 'Alpha' }))).toBe(true);
+
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        expect(list.classList.contains('max-sm:hidden')).toBe(true);
     });
 
     test('clicking an entry scrolls the matching card into view', () => {

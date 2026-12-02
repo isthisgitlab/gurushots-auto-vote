@@ -191,7 +191,7 @@ export function AutoVoteControls({
         <button
             key="stop"
             ref={canStart ? undefined : primaryRef}
-            className="btn btn-sm btn-error max-sm:min-h-10"
+            className="btn btn-sm btn-error max-w-full h-auto min-h-8 py-1 whitespace-normal max-sm:min-h-10"
             onClick={() => void onStop()}
         >
             <StrokeIcon className="w-4 h-4 mr-1" d={ICON_PATHS.close} />
@@ -206,7 +206,7 @@ export function AutoVoteControls({
                     {/* Controls — hidden while a held resume offers Start now */}
                     {!pending && (
                         <div
-                            className="flex flex-wrap gap-2"
+                            className="flex max-w-full flex-wrap gap-2"
                             onFocus={() => {
                                 focusInControls.current = true;
                             }}
@@ -218,7 +218,7 @@ export function AutoVoteControls({
                                 <button
                                     key="start"
                                     ref={primaryRef}
-                                    className="btn btn-sm btn-neutral max-sm:min-h-10"
+                                    className="btn btn-sm btn-neutral max-w-full h-auto min-h-8 py-1 whitespace-normal max-sm:min-h-10"
                                     onClick={() => void onStart()}
                                 >
                                     <StrokeIcon className="w-4 h-4 mr-1" d={ICON_PATHS.smile} />

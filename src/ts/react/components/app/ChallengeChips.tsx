@@ -1,8 +1,10 @@
+import { useId, useState } from 'react';
 import type { ComponentChildren } from 'preact';
 import type { Challenge } from '../../../core/types/gurushots';
 import type { PulseDotVariant } from '../ui/PulseDot';
 import { scrollToChallenge } from '@/utils/scrollToChallenge';
 import { PulseDot } from '../ui/PulseDot';
+import { ICON_PATHS, StrokeIcon } from '../ui/StrokeIcon';
 
 /**
  * Bordered panel above the challenge list holding a heading (emoji +
@@ -13,19 +15,46 @@ export function ChipListPanel({
     icon,
     label,
     count,
+    collapseOnMobile = false,
     children,
 }: {
     icon: string;
     label: string;
     count: number;
+    collapseOnMobile?: boolean;
     children: ComponentChildren;
 }) {
+    const [expanded, setExpanded] = useState(false);
+    const listId = useId();
+    const heading = (
+        <>
+            <span aria-hidden="true">{icon}</span> {label} ({count})
+        </>
+    );
     return (
         <div className="rounded-lg border border-base-300 bg-base-100 p-2 mb-4">
-            <div className="text-sm font-medium mb-2">
-                <span aria-hidden="true">{icon}</span> {label} ({count})
+            {collapseOnMobile && (
+                <button
+                    type="button"
+                    className="group btn btn-ghost w-full min-h-10 h-auto justify-between text-left sm:hidden"
+                    aria-expanded={expanded}
+                    aria-controls={listId}
+                    onClick={() => setExpanded(!expanded)}
+                >
+                    <span>{heading}</span>
+                    <StrokeIcon
+                        d={ICON_PATHS.chevronUp}
+                        className="size-4 shrink-0 rotate-180 group-aria-expanded:rotate-0"
+                    />
+                </button>
+            )}
+            <div className={`text-sm font-medium mb-2${collapseOnMobile ? ' hidden sm:block' : ''}`}>{heading}</div>
+            <div
+                id={collapseOnMobile ? listId : undefined}
+                className={`flex flex-wrap gap-2${collapseOnMobile && !expanded ? ' max-sm:hidden' : ''}`}
+            >
+                {children}
             </div>
-            <div className="flex flex-wrap gap-2">{children}</div>
         </div>
     );
 }

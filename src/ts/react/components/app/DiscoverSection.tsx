@@ -142,7 +142,7 @@ function JoinButton({
     );
     return (
         <button
-            className={`btn btn-sm max-sm:min-h-10 ${paid ? 'btn-latvian' : 'btn-neutral'}`}
+            className={`btn btn-sm h-auto min-h-8 max-w-full py-1 whitespace-normal max-sm:min-h-10 ${paid ? 'btn-latvian' : 'btn-neutral'}`}
             id={`discover-join-${id}`}
             aria-label={busy ? undefined : label}
             onClick={onClick}
@@ -428,9 +428,9 @@ function DiscoverRow({
                     <RowOutcome outcome={outcome} cost={cost} name={name} busy={busy !== null} onForget={onForget} />
                 )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex max-w-full flex-wrap items-center gap-2">
                 <button
-                    className="btn btn-outline btn-sm max-sm:min-h-10"
+                    className="btn btn-outline btn-sm h-auto min-h-8 max-w-full py-1 whitespace-normal max-sm:min-h-10"
                     aria-label={t('app.discoverChoosePhotosLabel', { title: name })}
                     onClick={onChoose}
                 >
@@ -464,7 +464,7 @@ function CountBadge({ list, nowSec }: { list: OpenChallenge[]; nowSec: number })
     const label =
         upcoming > 0 ? t('app.discoverCountSplit', { open, upcoming }) : t('app.discoverCountLabel', { count: open });
     return (
-        <span className="badge badge-neutral badge-sm" role="img" aria-label={label}>
+        <span className="badge badge-neutral badge-sm h-auto max-w-full wrap-anywhere" role="img" aria-label={label}>
             {upcoming > 0 ? label : open}
         </span>
     );
@@ -524,7 +524,7 @@ export function DiscoverSection({
             >
                 {/* pe-10 keeps clearance for DaisyUI's collapse-arrow (its
                     padding-inline-end:3rem is otherwise overridden by utilities). */}
-                <summary className="collapse-title min-h-0 flex items-center gap-2 py-2 ps-3 pe-10 text-sm font-semibold">
+                <summary className="collapse-title min-h-0 flex flex-wrap items-center gap-2 py-2 ps-3 pe-10 text-sm font-semibold">
                     {/* h2 (not span) keeps the section discoverable by heading nav. */}
                     <h2 className="m-0 text-sm font-semibold">{t('app.discoverTitle')}</h2>
                     <CountBadge list={list} nowSec={nowSec} />

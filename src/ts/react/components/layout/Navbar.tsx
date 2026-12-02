@@ -40,9 +40,9 @@ export function Navbar({
     );
 
     return (
-        <div className="navbar bg-base-100 shadow-md mb-4">
-            <div className="navbar-start w-auto flex-1 min-w-0 flex-wrap gap-x-2">
-                <h1 className="text-xl font-bold">{t('app.title')}</h1>
+        <div className="navbar flex-wrap gap-y-2 bg-base-100 shadow-md mb-4">
+            <div className="navbar-start w-auto flex-auto basis-40 min-w-0 flex-wrap gap-x-2">
+                <h1 className="min-w-0 wrap-anywhere text-xl font-bold">{t('app.title')}</h1>
                 {isMock && <span className="badge badge-warning badge-sm whitespace-nowrap">{t('app.mockMode')}</span>}
                 {desktop && remoteCount > 0 && (
                     <span className="badge badge-secondary badge-sm whitespace-nowrap">
@@ -56,7 +56,7 @@ export function Navbar({
                 )}
                 {kind === 'remote' && <RemoteStateBadge />}
             </div>
-            <div className="navbar-end w-auto shrink-0 gap-2">
+            <div className="navbar-end w-auto max-w-full shrink-0 flex-wrap gap-2">
                 {/* The Android remote mode's leave: only while the phone shows the computer's app */}
                 <RemoteDisconnectButton t={t} className="btn btn-outline btn-sm max-sm:min-h-10" />
                 <button

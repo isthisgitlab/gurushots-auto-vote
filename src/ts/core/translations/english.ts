@@ -186,7 +186,6 @@ export const quitGuard = {
 // Login screen specific
 export const login = {
     heading: 'Login',
-    loadingModeInfo: 'Loading mode information…',
     loggingIn: 'Logging in…',
     loginButton: 'Login',
     mockMode: 'Test mode',
@@ -1829,7 +1828,8 @@ export const app = {
     timezoneInvalid: 'Not a valid timezone. Use a name like Europe/Riga.',
     uiSetting: 'UI setting',
     updateAvailable: 'Update available!',
-    run: 'Run',
+    run: 'Run once',
+    runHint: 'Run once uses your settings for voting and other automatic actions.',
     running: 'Running…',
     vote: 'Vote',
     voteTitle: 'Vote this challenge to 100% now (overrides automation; the bot keeps running)',

@@ -170,10 +170,10 @@ describe('SettingsToggles', () => {
 });
 
 describe('ModeInfoText', () => {
-    test('mock vs live text', () => {
-        const { rerender } = render(<ModeInfoText isMock />);
+    test('only shows an explanation in Test mode', () => {
+        const { container, rerender } = render(<ModeInfoText isMock />);
         expect(screen.getByText('login.mockModeInfo')).toBeTruthy();
         rerender(<ModeInfoText isMock={false} />);
-        expect(screen.getByText('login.loadingModeInfo')).toBeTruthy();
+        expect(container.querySelector('p')).toBeNull();
     });
 });

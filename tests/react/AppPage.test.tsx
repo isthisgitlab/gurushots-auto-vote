@@ -16,7 +16,6 @@ import { CURRENT_NOTICE_VERSION } from '../../src/ts/core/noticeVersion';
 import { flag, gone, installEffectiveBus, settingsOf, text } from './helpers/effective';
 
 import type { ComponentChildren } from 'preact';
-import type { Challenge } from '../../src/ts/core/types/gurushots';
 import type { RendererGlobals } from '../../src/ts/core/types/capacitor';
 import type { WindowApi } from '../../src/ts/core/types/ipc';
 import type { ExecutionMode } from '../../src/ts/core/autovote/state';
@@ -53,8 +52,10 @@ type StubProps = {
 
 // Filled by each stub as App renders it; the tests read it after render.
 const mockProps = invalid<StubProps>({});
-const mockChallenges: { challenges: Challenge[]; refetch: jest.MockedFunction<ChallengesContextValue['refetch']> } = {
+const mockChallenges: ChallengesContextValue = {
     challenges: [],
+    loading: false,
+    error: null,
     refetch: jest.fn(),
 };
 const mockBankroll = { bankroll: { coins: 5 }, refetch: jest.fn() };
@@ -126,6 +127,8 @@ describe('App page', () => {
     beforeEach(() => {
         for (const k of Object.keys(mockProps)) delete (mockProps as Record<string, unknown>)[k];
         mockChallenges.challenges = [];
+        mockChallenges.loading = false;
+        mockChallenges.error = null;
         mockAutovote.running = false;
         mockAutovote.executionMode = 'stopped';
         mockAutovote.lastStop = null;
@@ -171,6 +174,7 @@ describe('App page', () => {
 
     test('logged-in mock user: theme applied, props derived from settings', async () => {
         mockChallenges.challenges = invalid([{ id: 1, close_time: 1 }]);
+        mockChallenges.error = new Error('fetch failed');
         jest.mocked(window.api.getSettings).mockResolvedValue(
             invalid({
                 app: {
@@ -201,6 +205,24 @@ describe('App page', () => {
         expect(mockProps.DiscoverSection.isLoggedIn).toBe(true);
         expect(mockProps.WelcomeModal.isOpen).toBe(false);
         expect(mockProps.AutovoteProvider.onChallengesRefresh).toBe(mockChallenges.refetch);
+    });
+
+    test.each([
+        ['loading', true, null, null],
+        ['failed', false, new Error('fetch failed'), null],
+        ['successfully empty', false, null, []],
+    ])('passes the %s challenge result to the summary', async (_state, loading, error, expected) => {
+        mockChallenges.loading = loading;
+        mockChallenges.error = error;
+        jest.mocked(window.api.getSettings).mockResolvedValue(
+            invalid({
+                app: { onboardingCompleted: true, noticeAcknowledgedVersion: CURRENT_NOTICE_VERSION },
+                hasToken: true,
+            }),
+        );
+
+        await renderReady();
+        expect(mockProps.StatusHeader.challenges).toEqual(expected);
     });
 
     test('empty settings fall back to defaults and leave the theme untouched', async () => {

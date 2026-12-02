@@ -1,12 +1,10 @@
 import { useTranslation } from '@/contexts/TranslationContext';
 
 /**
- * Bottom info text that changes based on mock mode
+ * Explains what credentials work in Test mode.
  */
 export function ModeInfoText({ isMock }: { isMock: boolean }) {
     const { t } = useTranslation();
 
-    const text = isMock ? t('login.mockModeInfo') : t('login.loadingModeInfo');
-
-    return <p className="text-center text-sm mt-4 text-base-content/70">{text}</p>;
+    return isMock ? <p className="text-center text-sm mt-4 text-base-content/70">{t('login.mockModeInfo')}</p> : null;
 }

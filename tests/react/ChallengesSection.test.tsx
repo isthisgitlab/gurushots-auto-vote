@@ -219,11 +219,11 @@ describe('ChallengesProvider + ChallengesSection', () => {
             },
         );
 
-        it('keeps the empty-list text under a failed fetch with no data', () => {
+        it('shows the fetch warning without claiming the list is empty', () => {
             setHook({ data: [], error: new Error('x') });
             renderSection();
             expect(screen.getByText('errors.fetchFailed')).toBeTruthy();
-            expect(screen.getByText('app.noActiveChallenges')).toBeTruthy();
+            expect(screen.queryByText('app.noActiveChallenges')).toBeNull();
         });
 
         it('shows any other error as a failed fetch, never its raw message', () => {
@@ -251,7 +251,8 @@ describe('ChallengesProvider + ChallengesSection', () => {
             expect(cards[0].dataset.compactActions).toBe('false');
             expect(screen.getByText('errors.fetchFailed')).toBeTruthy();
             expect(screen.getByText('app.voteAll')).toBeTruthy();
-            expect(screen.getByText('app.run')).toBeTruthy();
+            const runButton = screen.getByRole('button', { name: 'app.run' });
+            expect(runButton.title).toBe(screen.getByText('app.runHint').textContent);
             expect(mockApi.getGlobalDefault).toHaveBeenCalledWith('compactCards');
             expect(mockApi.getGlobalDefault).toHaveBeenCalledWith('compactCardActions');
         });

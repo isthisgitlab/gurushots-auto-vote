@@ -41,7 +41,7 @@ function HeaderStat({
     children?: ComponentChildren;
 }) {
     return (
-        <div className="flex items-baseline gap-1 whitespace-nowrap">
+        <div className="flex max-w-full flex-wrap items-baseline gap-1">
             <span aria-hidden="true">{icon}</span>
             {children ?? (
                 <>
@@ -194,7 +194,7 @@ export function StatusHeader({
     autoClaimStatus,
     pendingStartAt,
 }: {
-    challenges: Challenge[];
+    challenges: Challenge[] | null;
     nextRunAt?: number | null;
     running: boolean;
     /** Unix ms a held auto-resume starts; the next-action stat counts down to it */
@@ -203,8 +203,7 @@ export function StatusHeader({
     autoClaimStatus?: { enabled: boolean; nextClaimAt: number } | null;
 }) {
     const { t } = useTranslation();
-    // ChallengesContext always hands down an array ([] while empty/loading).
-    const list = challenges;
+    const list = challenges ?? [];
     const nowSec = Math.floor(Date.now() / 1000);
     const activeCount = list.length;
     // Minimal-card challenges stay out of every boost-window surface (the
@@ -239,9 +238,13 @@ export function StatusHeader({
         >
             {/* Row 1: counts + next-action countdowns. */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <HeaderStat icon="🏆" value={activeCount} label={t('app.statusHeaderActive')} />
-                <HeaderStat icon="🚀" value={boostsAvailable} label={t('app.statusHeaderBoosts')} />
-                <HeaderStat icon="⚡" value={turbosAvailable} label={t('app.statusHeaderTurbos')} />
+                {challenges !== null && (
+                    <>
+                        <HeaderStat icon="🏆" value={activeCount} label={t('app.statusHeaderActive')} />
+                        <HeaderStat icon="🚀" value={boostsAvailable} label={t('app.statusHeaderBoosts')} />
+                        <HeaderStat icon="⚡" value={turbosAvailable} label={t('app.statusHeaderTurbos')} />
+                    </>
+                )}
                 {missedBoosts.length > 0 && <MissedBoostsJump missed={missedBoosts} bankroll={bankroll} />}
                 {lowExposureCount > 0 && <HeaderStat icon="👁" value={lowExposureCount} label={t('app.lowExposure')} />}
                 <HeaderCountdown

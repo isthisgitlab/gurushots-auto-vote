@@ -10,7 +10,7 @@ export function ChallengePageLink({ slug }: { slug?: string }) {
             <button
                 type="button"
                 onClick={() => void ipc.callOrNull(() => ipc.openExternalUrl(url))}
-                className="font-mono hover:text-info hover:underline text-left min-h-6 py-1"
+                className="max-w-full wrap-anywhere font-mono hover:text-info hover:underline text-left min-h-6 py-1"
             >
                 {url.replace('https://', '')}
             </button>

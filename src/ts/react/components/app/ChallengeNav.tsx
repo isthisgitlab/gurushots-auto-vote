@@ -144,7 +144,7 @@ export function ChallengeNav({ challenges }: { challenges?: Challenge[] | null }
     const nowSec = Math.floor(Date.now() / 1000);
 
     return (
-        <ChipListPanel icon="📋" label={t('app.jumpToChallenge')} count={list.length}>
+        <ChipListPanel icon="📋" label={t('app.jumpToChallenge')} count={list.length} collapseOnMobile>
             {list.map((c) => (
                 <NavChip key={c?.id} challenge={c} kind={customized.get(String(c?.id))} nowSec={nowSec} />
             ))}

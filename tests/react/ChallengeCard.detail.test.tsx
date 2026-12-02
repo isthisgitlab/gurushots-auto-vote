@@ -290,10 +290,12 @@ describe('header', () => {
         },
     );
 
-    test('Vote and Run are main actions (neutral): they cost nothing', () => {
+    test('Vote and Run once are main actions (neutral)', () => {
         renderCard(makeChallenge());
         expect(screen.getByText('app.vote').closest('button')!.className).toContain('btn-neutral');
-        expect(screen.getByText('app.run').closest('button')!.className).toContain('btn-neutral');
+        const runButton = screen.getByRole('button', { name: 'app.run' });
+        expect(runButton.className).toContain('btn-neutral');
+        expect(runButton.title).toBe('app.runHint');
     });
 
     test('Compact and Settings are ghost view controls, grouped to the right of Vote and Run', () => {

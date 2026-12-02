@@ -109,6 +109,15 @@ describe('StatusHeader', () => {
         expect(screen.getByTestId('status-header')).toBeTruthy();
     });
 
+    test('keeps the schedule visible without showing unconfirmed challenge counts', () => {
+        wrap(<StatusHeader challenges={null} running={true} nextRunAt={BASE_MS + 1000} />);
+
+        expect(screen.getByText('app.statusHeaderNext:')).toBeTruthy();
+        expect(screen.queryByText('app.statusHeaderActive')).toBeNull();
+        expect(screen.queryByText('app.statusHeaderBoosts')).toBeNull();
+        expect(screen.queryByText('app.statusHeaderTurbos')).toBeNull();
+    });
+
     test('claim countdown is independent and its tick does not re-render the header', () => {
         wrap(
             <StatusHeader

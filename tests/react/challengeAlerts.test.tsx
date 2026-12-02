@@ -272,7 +272,7 @@ describe('ChallengeNav status dots', () => {
                 ]}
             />,
         );
-        const [boosty, starved, plain] = screen.getAllByRole('button');
+        const [boosty, starved, plain] = screen.getAllByRole('button', { name: /Boosty|Starved|Plain/ });
         expect(boosty.querySelector('[data-testid="pulse-dot-info"]')).not.toBeNull();
         expect(boosty.textContent).toMatch(/app\.boostOpenBadge/);
         expect(starved.querySelector('[data-testid="pulse-dot-error"]')).not.toBeNull();

@@ -141,7 +141,7 @@ function UserProgressPanel({ challenge, userProgress }: { challenge: Challenge; 
 
     return (
         <div className="bg-base-200 rounded p-2">
-            <div className="flex justify-between items-center mb-1">
+            <div className="flex flex-wrap justify-between items-center gap-x-2 mb-1">
                 <span id={progressLabelId} className="text-xs font-medium">
                     {t('app.yourProgress')}
                 </span>
@@ -151,7 +151,7 @@ function UserProgressPanel({ challenge, userProgress }: { challenge: Challenge; 
                     </span>
                 )}
             </div>
-            <div className="flex justify-between text-xs mb-1">
+            <div className="flex flex-wrap justify-between gap-x-2 text-xs mb-1">
                 <span>
                     {t('app.rank')} {userProgress.rank} {t('app.of')} {challenge.players}
                 </span>
@@ -219,7 +219,7 @@ function StatusCells({
     const { turboError, fillError, clearTurboError, clearFillError } = actions;
 
     return (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-xs">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] sm:grid-cols-3 md:grid-cols-6 gap-2 text-xs">
             <StatCell label={t('app.time')}>
                 <div className={STAT_VALUE}>
                     <Countdown source={timeRemaining} closeTime={challenge.close_time} />

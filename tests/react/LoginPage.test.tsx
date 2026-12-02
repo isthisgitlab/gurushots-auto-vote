@@ -91,7 +91,7 @@ describe('Login page', () => {
         const [stay, mock] = checkboxes();
         expect([stay.checked, mock.checked]).toEqual([false, false]);
         expect((document.getElementById('username') as HTMLInputElement).value).toBe('');
-        expect(screen.getByText('login.loadingModeInfo')).toBeTruthy();
+        expect(screen.queryByText('login.mockModeInfo')).toBeNull();
     });
 
     test('hydrates from settings and the environment default', async () => {
