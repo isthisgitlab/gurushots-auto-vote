@@ -42,10 +42,11 @@ runs:
           shell: bash
           run: pnpm lint
 
+        # Git Bash puts GNU tar ahead of Windows tar, which breaks drive-letter archive paths.
         - name: Build Electron app
           if: inputs.variant != 'lite'
-          shell: bash
-          run: pnpm "build:$PLATFORM"
+          shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
+          run: pnpm "build:${{ runner.os == 'Windows' && '${env:PLATFORM}' || '${PLATFORM}' }}"
           env:
               PLATFORM: ${{ inputs.platform }}
               GH_TOKEN: ${{ inputs.github-token }}
@@ -55,8 +56,8 @@ runs:
         # who don't want it (scripts/electron-builder-lite.ts → build/lite/).
         - name: Build lite Electron app
           if: inputs.platform != 'win' || inputs.variant == 'lite'
-          shell: bash
-          run: pnpm "build:$PLATFORM:lite"
+          shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
+          run: pnpm "build:${{ runner.os == 'Windows' && '${env:PLATFORM}' || '${PLATFORM}' }}:lite"
           env:
               PLATFORM: ${{ inputs.platform }}
               GH_TOKEN: ${{ inputs.github-token }}

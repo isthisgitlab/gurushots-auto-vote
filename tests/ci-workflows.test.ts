@@ -18,6 +18,7 @@ interface Step {
     name?: string;
     uses?: string;
     run?: string;
+    shell?: string;
     if?: string;
     id?: string;
     env?: Record<string, string>;
@@ -74,6 +75,23 @@ if (
 }
 const desktopAction: Job = { steps: desktopActionFile.runs.steps as Step[] };
 const SHA_PIN = /^[^@]+@[0-9a-f]{40}$/;
+
+test.each([
+    ['Windows', 'pwsh', '${env:PLATFORM}'],
+    ['Linux', 'bash', '${PLATFORM}'],
+    ['macOS', 'bash', '${PLATFORM}'],
+])('uses the native packaging shell on %s', (runnerOS, shell, platform) => {
+    const resolve = (value: string | undefined) =>
+        value?.replace(/\$\{\{\s*(.*?)\s*\}\}/g, (_match, expression: string) =>
+            String(vm.runInNewContext(expression, { runner: { os: runnerOS } })),
+        );
+    const full = stepNamed(desktopAction, 'Build Electron app');
+    const lite = stepNamed(desktopAction, 'Build lite Electron app');
+    expect(resolve(full.shell)).toBe(shell);
+    expect(resolve(lite.shell)).toBe(shell);
+    expect(resolve(full.run)).toBe(`pnpm "build:${platform}"`);
+    expect(resolve(lite.run)).toBe(`pnpm "build:${platform}:lite"`);
+});
 
 describe('optional release attempts', () => {
     const success = { result: 'success', outputs: {} };
