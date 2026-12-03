@@ -24,7 +24,9 @@ const main = () => {
     const vRepl = version.replace(/\$/g, '$$$$');
 
     const v = `[\\d.]+(?:-[a-zA-Z0-9.]+)?`;
-    const dl = `https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download`;
+    const releases = `https://github.com/isthisgitlab/gurushots-auto-vote/releases`;
+    const dl = `${releases}/download/v${v}`;
+    const dlRepl = `${releases}/download/v${vRepl}`;
 
     // Each rule: [pattern, replacement, requirement]. Update mode rewrites every match;
     // --check mode flags both stale matches AND zero matches when the rule is required.
@@ -63,27 +65,29 @@ const main = () => {
         [`gurucli-v${v}-mac`, `gurucli-v${vRepl}-mac`, 'cli'],
         [`gurucli-v${v}-linux-arm`, `gurucli-v${vRepl}-linux-arm`, 'cli'],
         [`gurucli-v${v}-linux`, `gurucli-v${vRepl}-linux`, 'cli'],
-        [`${dl}/GuruShotsAutoVote-v${v}-x64\\.exe`, `${dl}/GuruShotsAutoVote-v${vRepl}-x64.exe`, 'always'],
-        [`${dl}/GuruShotsAutoVote-v${v}-arm64\\.dmg`, `${dl}/GuruShotsAutoVote-v${vRepl}-arm64.dmg`, 'always'],
+        [`${releases}/tag/v${v}\\)`, `${releases}/tag/v${vRepl})`, 'always'],
+        [`${dl}/`, `${dlRepl}/`, 'always'],
+        [`${dl}/GuruShotsAutoVote-v${v}-x64\\.exe`, `${dlRepl}/GuruShotsAutoVote-v${vRepl}-x64.exe`, 'always'],
+        [`${dl}/GuruShotsAutoVote-v${v}-arm64\\.dmg`, `${dlRepl}/GuruShotsAutoVote-v${vRepl}-arm64.dmg`, 'always'],
         [
             `${dl}/GuruShotsAutoVote-v${v}-arm64\\.app\\.zip`,
-            `${dl}/GuruShotsAutoVote-v${vRepl}-arm64.app.zip`,
+            `${dlRepl}/GuruShotsAutoVote-v${vRepl}-arm64.app.zip`,
             'always',
         ],
         [
             `${dl}/GuruShotsAutoVote-v${v}-x86_64\\.AppImage`,
-            `${dl}/GuruShotsAutoVote-v${vRepl}-x86_64.AppImage`,
+            `${dlRepl}/GuruShotsAutoVote-v${vRepl}-x86_64.AppImage`,
             'always',
         ],
         [
             `${dl}/GuruShotsAutoVote-v${v}-arm64\\.AppImage`,
-            `${dl}/GuruShotsAutoVote-v${vRepl}-arm64.AppImage`,
+            `${dlRepl}/GuruShotsAutoVote-v${vRepl}-arm64.AppImage`,
             'always',
         ],
-        [`${dl}/GuruShotsAutoVote-v${v}(?<!-lite)\\.apk`, `${dl}/GuruShotsAutoVote-v${vRepl}.apk`, 'always'],
-        [`${dl}/gurucli-v${v}-mac`, `${dl}/gurucli-v${vRepl}-mac`, 'cli'],
-        [`${dl}/gurucli-v${v}-linux-arm`, `${dl}/gurucli-v${vRepl}-linux-arm`, 'cli'],
-        [`${dl}/gurucli-v${v}-linux`, `${dl}/gurucli-v${vRepl}-linux`, 'cli'],
+        [`${dl}/GuruShotsAutoVote-v${v}(?<!-lite)\\.apk`, `${dlRepl}/GuruShotsAutoVote-v${vRepl}.apk`, 'always'],
+        [`${dl}/gurucli-v${v}-mac`, `${dlRepl}/gurucli-v${vRepl}-mac`, 'cli'],
+        [`${dl}/gurucli-v${v}-linux-arm`, `${dlRepl}/gurucli-v${vRepl}-linux-arm`, 'cli'],
+        [`${dl}/gurucli-v${v}-linux`, `${dlRepl}/gurucli-v${vRepl}-linux`, 'cli'],
         [`chmod \\+x GuruShotsAutoVote-v${v}-\\*\\.AppImage`, `chmod +x GuruShotsAutoVote-v${vRepl}-*.AppImage`, false],
         [`\\./GuruShotsAutoVote-v${v}-\\*\\.AppImage`, `./GuruShotsAutoVote-v${vRepl}-*.AppImage`, false],
         [`\\./gurucli-v${v}-\\[platform\\]`, `./gurucli-v${vRepl}-[platform]`, false],

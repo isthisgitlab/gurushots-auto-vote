@@ -252,6 +252,25 @@ describe('UpdateChecker', () => {
             });
         });
 
+        it('skips partial production releases and beta releases without the requested file', async () => {
+            axios.get.mockResolvedValue({
+                data: [
+                    { prerelease: true },
+                    { tag_name: 'v1.7.0', prerelease: true, assets: [{ name: 'gurucli-v1.7.0-mac' }] },
+                    { tag_name: 'v1.6.0-beta.2', prerelease: true, assets: [{ name: 'gurucli-v1.6.0-beta.2-linux' }] },
+                    {
+                        tag_name: 'v1.6.0-beta.1',
+                        prerelease: true,
+                        assets: [{ name: 'gurucli-v1.6.0-beta.1-mac', browser_download_url: 'beta-mac' }],
+                    },
+                ],
+            });
+
+            const result = await checkForUpdates({ currentVersion: '1.5.0', isBetaChannel: true, assetSuffix: '-mac' });
+
+            expect(result).toMatchObject({ updateAvailable: true, version: '1.6.0-beta.1', downloadUrl: 'beta-mac' });
+        });
+
         it('returns the empty result on the beta channel when no prerelease exists or data is null', async () => {
             axios.get.mockResolvedValueOnce({ data: [{ tag_name: 'v1.5.0', prerelease: false }] });
             await expect(checkForUpdates({ currentVersion: '1.0.0', isBetaChannel: true })).resolves.toEqual(empty);

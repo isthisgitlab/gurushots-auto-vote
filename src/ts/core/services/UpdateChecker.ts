@@ -130,7 +130,7 @@ const pickAsset = (release: GithubRelease | null | undefined, suffix: string): G
  *
  * @param opts.currentVersion - Current app version (without leading 'v'); required — a
  *   missing value resolves to the empty result carrying an `error`.
- * @param opts.isBetaChannel - When true, picks the newest prerelease instead of the production latest.
+ * @param opts.isBetaChannel - When true, picks the newest develop beta with the requested asset.
  * @param opts.assetSuffix - File suffix to pick from release assets (e.g. '.apk'). If omitted,
  *   downloadUrl falls back to the release HTML page so the user can download manually.
  * @param opts.timeoutMs - Per-request timeout in ms; defaults to 15 seconds.
@@ -169,8 +169,14 @@ const checkForUpdates = async ({
         let release: GithubRelease | null = null;
         if (isBetaChannel) {
             const data = await getJson<GithubRelease[] | null>(releasesListUrl(10), timeoutMs);
-            // Newest matching prerelease (sorted by published_at descending in GitHub API).
-            release = (data || []).find((r) => r.prerelease) || null;
+            // A partial production release also has GitHub's prerelease flag.
+            release =
+                (data || []).find(
+                    (r) =>
+                        r.prerelease &&
+                        /^v\d+\.\d+\.\d+-beta\.\d+$/.test(r.tag_name ?? '') &&
+                        (!assetSuffix || pickAsset(r, assetSuffix)?.browser_download_url),
+                ) || null;
         } else {
             const data = await getJson<GithubRelease | null>(releasesLatestUrl(), timeoutMs);
             release = data || null;
@@ -210,5 +216,16 @@ const checkForUpdates = async ({
 const getReleaseAsset = (downloadUrl: string): ReleaseAssetInfo | null => pickedAssets.get(downloadUrl) ?? null;
 
 const getReleasesUrl = () => `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
+const getReleaseDownloadBase = (version: string) =>
+    `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/v${encodeURIComponent(version)}`;
 
-export { checkForUpdates, compareSemver, pickAsset, getReleaseAsset, getReleasesUrl, REPO_OWNER, REPO_NAME };
+export {
+    checkForUpdates,
+    compareSemver,
+    pickAsset,
+    getReleaseAsset,
+    getReleasesUrl,
+    getReleaseDownloadBase,
+    REPO_OWNER,
+    REPO_NAME,
+};

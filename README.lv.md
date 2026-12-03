@@ -64,33 +64,33 @@ Telefons, kas savienots pārī ar [attālināto piekļuvi](docs/usage.lv.md#att�
 
 #### 🖥️ Grafiskā lietotne (ieteicama lielākajai daļai lietotāju)
 
-| Platforma         | Lejupielāde                                                                                                                                                              | Izmērs  | Tips                    |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ----------------------- |
-| **Windows**       | [📥 GuruShotsAutoVote-v1.16.14-x64.exe](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-x64.exe)                 | ~270 MB | Portatīvs izpildfails   |
-| **macOS (DMG)**   | [📥 GuruShotsAutoVote-v1.16.14-arm64.dmg](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-arm64.dmg)             | ~310 MB | DMG instalētājs         |
-| **macOS (APP)**   | [📥 GuruShotsAutoVote-v1.16.14-arm64.app.zip](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-arm64.app.zip)     | ~335 MB | Lietotnes pakotne (ZIP) |
-| **Linux (x64)**   | [📥 GuruShotsAutoVote-v1.16.14-x86_64.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-x86_64.AppImage) | ~270 MB | AppImage                |
-| **Linux (ARM64)** | [📥 GuruShotsAutoVote-v1.16.14-arm64.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-arm64.AppImage)   | ~255 MB | AppImage                |
+| Platforma         | Lejupielāde                                                                                                                                                                | Izmērs  | Tips                    |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ----------------------- |
+| **Windows**       | [📥 GuruShotsAutoVote-v1.16.14-x64.exe](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-x64.exe)                 | ~270 MB | Portatīvs izpildfails   |
+| **macOS (DMG)**   | [📥 GuruShotsAutoVote-v1.16.14-arm64.dmg](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-arm64.dmg)             | ~310 MB | DMG instalētājs         |
+| **macOS (APP)**   | [📥 GuruShotsAutoVote-v1.16.14-arm64.app.zip](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-arm64.app.zip)     | ~335 MB | Lietotnes pakotne (ZIP) |
+| **Linux (x64)**   | [📥 GuruShotsAutoVote-v1.16.14-x86_64.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-x86_64.AppImage) | ~270 MB | AppImage                |
+| **Linux (ARM64)** | [📥 GuruShotsAutoVote-v1.16.14-arm64.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-arm64.AppImage)   | ~255 MB | AppImage                |
 
-> **macOS:** tikai Apple Silicon (arm64) — Intel (x86_64) būvējuma nav. Vienkāršāk instalēt no **DMG**; **APP** zip ir alternatīva, ja lietotnes pakotni vēlaties ievietot paši.
+> **macOS:** tikai Apple Silicon (arm64) — Intel (x86_64) būvējuma nav. Vienkāršāk instalēt no **DMG**; **APP** zip ir alternatīva, ja lietotnes pakotni vēlaties ievietot paši. Ja macOS faili vēl nav pieejami, lejupielādējiet [jaunāko stabilo versiju](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest).
 
 > **Kāpēc lejupielādes ir tik lielas:** katrā būvējumā (grafiskajā lietotnē, Android lietotnē un CLI) ir iekļauts ~200 MB liels attēlu atpazīšanas modelis (Google SigLIP, kvantizēts līdz 8 bitiem) un tā izpildvide. Automātiskā iesniegšana to izmanto, lai pārbaudītu, vai foto tiešām redzams izaicinājuma temats, — skatiet [vizuālās pārbaudes aprakstu](docs/usage.lv.md#trūkstošo-foto-automātiskā-iesniegšana). Modelis darbojas tikai jūsu ierīcē: pirmajā lietošanas reizē nekas netiek lejupielādēts, nav vajadzīga ne API atslēga, ne konts, un neviens foto netiek nekur augšupielādēts. Nevēlaties to? Izvēlieties [vieglo būvējumu](#-vieglie-būvējumi-bez-attēlu-modeļa).
 
 #### 📱 Mobilā lietotne (Android APK — bez Play Store)
 
-| Platforma                            | Lejupielāde                                                                                                                                      | Izmērs  | Tips           |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | -------------- |
-| **Android (8.0+, ārpus Play Store)** | [📥 GuruShotsAutoVote-v1.16.14.apk](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14.apk) | ~160 MB | Parakstīts APK |
+| Platforma                            | Lejupielāde                                                                                                                                        | Izmērs  | Tips           |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | -------------- |
+| **Android (8.0+, ārpus Play Store)** | [📥 GuruShotsAutoVote-v1.16.14.apk](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14.apk) | ~160 MB | Parakstīts APK |
 
 Android versija ir Capacitor apvalks ap to pašu React saskarni, un tai ir Kotlin spraudnis, kas balsošanas ciklus izpilda fonā tieši Android vidē, izmantojot `AlarmManager` un priekšplāna pakalpojumu. Balsošana turpinās arī tad, kad telefons ir bloķēts un lietotne aizvērta neseno lietotņu sarakstā.
 
 #### 💻 Komandrinda (pieredzējušiem lietotājiem / automatizācijai)
 
-| Platforma             | Lejupielāde                                                                                                                              | Izmērs  | Tips                  |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------- | --------------------- |
-| **macOS CLI**         | [📥 gurucli-v1.16.14-mac](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/gurucli-v1.16.14-mac)             | ~375 MB | Termināļa izpildfails |
-| **Linux CLI (x64)**   | [📥 gurucli-v1.16.14-linux](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/gurucli-v1.16.14-linux)         | ~355 MB | Termināļa izpildfails |
-| **Linux CLI (ARM64)** | [📥 gurucli-v1.16.14-linux-arm](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/gurucli-v1.16.14-linux-arm) | ~350 MB | Termināļa izpildfails |
+| Platforma             | Lejupielāde                                                                                                                                | Izmērs  | Tips                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------- | --------------------- |
+| **macOS CLI**         | [📥 gurucli-v1.16.14-mac](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/gurucli-v1.16.14-mac)             | ~375 MB | Termināļa izpildfails |
+| **Linux CLI (x64)**   | [📥 gurucli-v1.16.14-linux](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/gurucli-v1.16.14-linux)         | ~355 MB | Termināļa izpildfails |
+| **Linux CLI (ARM64)** | [📥 gurucli-v1.16.14-linux-arm](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/gurucli-v1.16.14-linux-arm) | ~350 MB | Termināļa izpildfails |
 
 > Windows CLI būvējuma nav — operētājsistēmā Windows izmantojiet augstāk minēto grafisko lietotni.
 
@@ -98,17 +98,17 @@ Android versija ir Capacitor apvalks ap to pašu React saskarni, un tai ir Kotli
 
 Katra augstāk minētā lejupielāde pieejama arī kā **vieglais** (lite) būvējums bez attēlu atpazīšanas modeļa un tā izpildvides: macOS DMG izmērs samazinās no ~310 MB līdz ~130 MB, bet macOS CLI — no ~375 MB līdz ~140 MB. Viss pārējais darbojas tāpat — automātiskā iesniegšana izlaiž [vizuālo pārbaudi](docs/usage.lv.md#trūkstošo-foto-automātiskā-iesniegšana) un ranžē foto bez tās, bet Snap Turbo, kam vajadzīgs modelis, tiek spēlēts, uz katru fotoattēlu atbildot „Jā”, tikai tad, ja ieslēgts `snapYesWithoutModel`. Vieglajai grafiskajai lietotnei un vieglajai Android lietotnei tiek piedāvāti tikai vieglie atjauninājumi (vieglā darbvirsmas lietotne pirmsizlaiduma versijas izlaiž).
 
-| Platforma                            | Lejupielāde                                                                                                                                                                        |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Windows**                          | [📥 GuruShotsAutoVote-v1.16.14-x64-lite.exe](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-x64-lite.exe)                 |
-| **macOS (DMG)**                      | [📥 GuruShotsAutoVote-v1.16.14-arm64-lite.dmg](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-arm64-lite.dmg)             |
-| **macOS (APP)**                      | [📥 GuruShotsAutoVote-v1.16.14-arm64-lite.app.zip](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-arm64-lite.app.zip)     |
-| **Linux (x64)**                      | [📥 GuruShotsAutoVote-v1.16.14-x86_64-lite.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-x86_64-lite.AppImage) |
-| **Linux (ARM64)**                    | [📥 GuruShotsAutoVote-v1.16.14-arm64-lite.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-arm64-lite.AppImage)   |
-| **Android (8.0+, ārpus Play Store)** | [📥 GuruShotsAutoVote-v1.16.14-lite.apk](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-lite.apk)                         |
-| **macOS CLI**                        | [📥 gurucli-v1.16.14-mac-lite](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/gurucli-v1.16.14-mac-lite)                                             |
-| **Linux CLI (x64)**                  | [📥 gurucli-v1.16.14-linux-lite](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/gurucli-v1.16.14-linux-lite)                                         |
-| **Linux CLI (ARM64)**                | [📥 gurucli-v1.16.14-linux-arm-lite](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/gurucli-v1.16.14-linux-arm-lite)                                 |
+| Platforma                            | Lejupielāde                                                                                                                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Windows**                          | [📥 GuruShotsAutoVote-v1.16.14-x64-lite.exe](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-x64-lite.exe)                 |
+| **macOS (DMG)**                      | [📥 GuruShotsAutoVote-v1.16.14-arm64-lite.dmg](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-arm64-lite.dmg)             |
+| **macOS (APP)**                      | [📥 GuruShotsAutoVote-v1.16.14-arm64-lite.app.zip](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-arm64-lite.app.zip)     |
+| **Linux (x64)**                      | [📥 GuruShotsAutoVote-v1.16.14-x86_64-lite.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-x86_64-lite.AppImage) |
+| **Linux (ARM64)**                    | [📥 GuruShotsAutoVote-v1.16.14-arm64-lite.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-arm64-lite.AppImage)   |
+| **Android (8.0+, ārpus Play Store)** | [📥 GuruShotsAutoVote-v1.16.14-lite.apk](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-lite.apk)                         |
+| **macOS CLI**                        | [📥 gurucli-v1.16.14-mac-lite](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/gurucli-v1.16.14-mac-lite)                                             |
+| **Linux CLI (x64)**                  | [📥 gurucli-v1.16.14-linux-lite](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/gurucli-v1.16.14-linux-lite)                                         |
+| **Linux CLI (ARM64)**                | [📥 gurucli-v1.16.14-linux-arm-lite](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/gurucli-v1.16.14-linux-arm-lite)                                 |
 
 Nepieciešama konkrēta versija? Apskatiet **[visus izlaidumus](https://github.com/isthisgitlab/gurushots-auto-vote/releases)** vai **[jaunākā izlaiduma piezīmes](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest)**.
 
@@ -164,7 +164,7 @@ Kad CLI pirmo reizi iesniedz foto, tas izpako iekļauto attēlu atpazīšanas mo
 
 Android versija **nav pieejama Google Play** — to instalē, tieši lejupielādējot APK failu.
 
-1. Telefonā atveriet [jaunākā izlaiduma lapu](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest) un pieskarieties `GuruShotsAutoVote-v1.16.14.apk`.
+1. Telefonā atveriet [šī izlaiduma lapu](https://github.com/isthisgitlab/gurushots-auto-vote/releases/tag/v1.16.14) un pieskarieties `GuruShotsAutoVote-v1.16.14.apk`.
 2. Pirms APK lejupielādes pārlūks rāda brīdinājumu — pieskarieties **Tomēr lejupielādēt**.
 3. Paziņojumu panelī pieskarieties lejupielādētajam failam.
 4. Android prasīs atļauju **Instalēt nezināmas lietotnes** — piešķiriet to lietotnei, ar kuru lejupielādējāt failu (Chrome, Files u. c.), un pieskarieties **Instalēt**.

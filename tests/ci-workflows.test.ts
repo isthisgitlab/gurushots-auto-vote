@@ -12,6 +12,7 @@ const { execFileSync, spawnSync } = jest.requireActual<typeof import('node:child
 const fs = jest.requireActual<typeof import('node:fs')>('node:fs');
 const os = jest.requireActual<typeof import('node:os')>('node:os');
 const path = jest.requireActual<typeof import('node:path')>('node:path');
+const vm = jest.requireActual<typeof import('node:vm')>('node:vm');
 
 interface Step {
     name?: string;
@@ -63,7 +64,146 @@ const indexOfStep = (job: Job, name: string) => job.steps.indexOf(stepNamed(job,
 const build = load('.github/workflows/build.yml');
 const testWorkflow = load('.github/workflows/test.yml');
 const codeqlWorkflow = load('.github/workflows/codeql.yml');
+const desktopActionFile: unknown = parse(text('.github/actions/build-desktop/action.yml'));
+if (
+    !isPlainObject(desktopActionFile) ||
+    !isPlainObject(desktopActionFile.runs) ||
+    !Array.isArray(desktopActionFile.runs.steps)
+) {
+    throw new Error('The desktop action has no steps');
+}
+const desktopAction: Job = { steps: desktopActionFile.runs.steps as Step[] };
 const SHA_PIN = /^[^@]+@[0-9a-f]{40}$/;
+
+describe('optional release attempts', () => {
+    const success = { result: 'success', outputs: {} };
+    const evaluate = (expression: string, context: object): unknown => {
+        const source = expression.replace(/^\$\{\{\s*|\s*\}\}$/g, '').replace(/\.([a-z]+(?:-[a-z]+)+)/g, '["$1"]');
+        return vm.runInNewContext(source, context);
+    };
+    const condition = (job: string, context: object) => evaluate(build.jobs[job].if ?? 'true', context) === true;
+
+    test.each([
+        ['retry-mac', 'build-mac', 'artifact-id'],
+        ['retry-attest', 'attest', 'attestation-id'],
+    ])('%s runs only when the first attempt did not deliver', (job, first, output) => {
+        const run = (result: string, value: string, cancelled = false) =>
+            condition(job, {
+                github: { event_name: 'push' },
+                needs: {
+                    [first]: { result, outputs: { [output]: value } },
+                    'version-bump': success,
+                    'select-release': success,
+                },
+                cancelled: () => cancelled,
+            });
+        expect(run('success', '123')).toBe(false);
+        expect(run('failure', '')).toBe(true);
+        expect(run('cancelled', '')).toBe(true);
+        expect(run('success', '')).toBe(true);
+        expect(run('failure', '', true)).toBe(false);
+    });
+
+    test('a manual dispatch cannot start the automatic macOS retry', () => {
+        expect(
+            condition('retry-mac', {
+                github: { event_name: 'workflow_dispatch' },
+                needs: {
+                    'version-bump': success,
+                    'build-mac': { result: 'failure', outputs: { 'artifact-id': '' } },
+                },
+                cancelled: () => false,
+            }),
+        ).toBe(false);
+    });
+
+    test.each(['build', 'build-cli-arm', 'sign-android', 'version-bump', 'remote-page'])(
+        'requires %s to succeed even when optional macOS jobs fail',
+        (job) => {
+            const needs = {
+                build: success,
+                'build-cli-arm': success,
+                'sign-android': success,
+                'version-bump': success,
+                'remote-page': success,
+                'build-mac': { result: 'cancelled' },
+                'retry-mac': { result: 'failure' },
+            };
+            const run = (dependencies: object, cancelled = false) =>
+                condition('select-release', {
+                    github: { event_name: 'push' },
+                    needs: dependencies,
+                    cancelled: () => cancelled,
+                });
+            expect(run(needs)).toBe(true);
+            expect(run({ ...needs, [job]: { result: 'failure' } })).toBe(false);
+            expect(run({ ...needs, [job]: { result: 'skipped' } })).toBe(false);
+            expect(run(needs, true)).toBe(false);
+        },
+    );
+
+    test('publication permits two unsuccessful attestation attempts only after required jobs passed', () => {
+        const needs = {
+            'select-release': success,
+            attest: { result: 'failure' },
+            'retry-attest': { result: 'cancelled' },
+        };
+        expect(condition('create-release', { needs, cancelled: () => false })).toBe(true);
+        expect(condition('create-release', { needs, cancelled: () => true })).toBe(false);
+        expect(
+            condition('create-release', {
+                needs: { ...needs, 'select-release': { result: 'skipped' } },
+                cancelled: () => false,
+            }),
+        ).toBe(false);
+    });
+
+    test('only a successful macOS attempt contributes its artifact', () => {
+        const expression = stepNamed(build.jobs['select-release'], 'Select the completed macOS artifact').env
+            ?.MAC_ARTIFACT_ID;
+        if (!expression) throw new Error('The macOS artifact selection is missing');
+        const run = (first: string, retry: string) =>
+            evaluate(expression, {
+                needs: {
+                    'build-mac': { result: first, outputs: { 'artifact-id': '101' } },
+                    'retry-mac': { result: retry, outputs: { 'artifact-id': '102' } },
+                },
+            });
+        expect(run('success', 'skipped')).toBe('101');
+        expect(run('cancelled', 'success')).toBe('102');
+        expect(run('failure', 'failure')).toBe('');
+    });
+
+    test.each([
+        ['success', 'a', 'skipped', '', false],
+        ['failure', '', 'success', 'b', false],
+        ['failure', '', 'cancelled', '', true],
+        ['success', '', 'success', '', true],
+    ])('derives pending attestation from attempt results (%s, %s, %s, %s)', (first, a, retry, b, pending) => {
+        const expression = build.jobs['create-release'].env?.ATTEST_PENDING;
+        if (!expression) throw new Error('The pending attestation check is missing');
+        expect(
+            evaluate(expression, {
+                needs: {
+                    attest: { result: first, outputs: { 'attestation-id': a } },
+                    'retry-attest': { result: retry, outputs: { 'attestation-id': b } },
+                },
+            }),
+        ).toBe(pending);
+    });
+
+    test('a manual write requires a successful repair attestation from master', () => {
+        const run = (ref: string, result: string) =>
+            condition('complete-release', {
+                github: { event_name: 'workflow_dispatch', ref },
+                needs: { 'attest-repair': { result } },
+                cancelled: () => false,
+            });
+        expect(run('refs/heads/master', 'success')).toBe(true);
+        expect(run('refs/heads/master', 'failure')).toBe(false);
+        expect(run('refs/tags/v1.2.3', 'success')).toBe(false);
+    });
+});
 
 describe('Linux ARM release artifacts', () => {
     test.each(['', 'develop-'])('selects the intended files with prefix %s', (prefix) => {
@@ -312,8 +452,8 @@ describe('Dependabot workflow-only CI classification', () => {
 
 describe('Turbo workflow cache contracts', () => {
     test('partitions every matrix build cache and restores Turbo cache in the standalone validation jobs', () => {
-        const desktop = stepNamed(build.jobs.build, 'Setup build environment');
-        expect(desktop.with?.['turbo-cache-scope']).toBe('desktop-${{ matrix.platform }}-${{ matrix.variant }}');
+        const desktop = stepNamed(desktopAction, 'Setup build environment');
+        expect(desktop.with?.['turbo-cache-scope']).toBe('desktop-${{ inputs.platform }}-${{ inputs.variant }}');
 
         const codeql = stepNamed(codeqlWorkflow.jobs.analyze, 'Setup build environment');
         expect(codeql.with?.['turbo-cache-scope']).toBe('codeql-${{ matrix.language }}-${{ matrix.build-mode }}');
@@ -660,6 +800,8 @@ describe('release job: the version bump is idempotent', () => {
                         BUILT_SHA: builtSha,
                         NEW_VERSION: version,
                         BUMP_TYPE: 'patch',
+                        INVENTORY_SHA: 'c'.repeat(64),
+                        GITHUB_RUN_ATTEMPT: '1',
                     },
                 });
                 return fs.readFileSync(output, 'utf8').trim();
@@ -1099,7 +1241,7 @@ describe('CLI build Node version', () => {
         const { NODE_LICENSE_VERSION } =
             require('../scripts/build-notices') as typeof import('../scripts/build-notices');
         const pinned = (job: Job, name: string) => stepNamed(job, name).with?.['node-version'];
-        expect(pinned(build.jobs.build, 'Setup Node.js 26 for CLI builds')).toBe(NODE_LICENSE_VERSION);
+        expect(pinned(desktopAction, 'Setup Node.js 26 for CLI builds')).toBe(NODE_LICENSE_VERSION);
         expect(pinned(build.jobs['build-cli-arm'], 'Setup Node.js 26 for CLI build')).toBe(NODE_LICENSE_VERSION);
     });
 });

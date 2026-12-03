@@ -1,6 +1,7 @@
 import type * as electronModule from 'electron';
 import type { AppUpdater } from 'electron-updater';
 import type * as AutoUpdaterModule from '../../src/ts/shells/electron/AutoUpdater';
+import type * as releaseChecker from '../../src/ts/core/services/UpdateChecker';
 import type { UpdateCheckData } from '../../src/ts/core/types/stores';
 import type { CategoryLogger } from '../../src/ts/core/logger';
 import { invalid } from '../helpers/invalid';
@@ -20,6 +21,7 @@ const mockAutoUpdater: {
     allowPrerelease?: boolean;
     on: jest.Mock<void, [string, (...args: unknown[]) => void]>;
     checkForUpdates: jest.MockedFunction<AppUpdater['checkForUpdates']>;
+    setFeedURL: jest.MockedFunction<AppUpdater['setFeedURL']>;
     downloadUpdate: jest.Mock<Promise<void>, []>;
     quitAndInstall: jest.MockedFunction<AppUpdater['quitAndInstall']>;
 } = {
@@ -28,6 +30,7 @@ const mockAutoUpdater: {
     autoRunAppAfterInstall: false,
     on: jest.fn<void, [string, (...args: unknown[]) => void]>(),
     checkForUpdates: jest.fn(),
+    setFeedURL: jest.fn(),
     downloadUpdate: jest.fn<Promise<void>, []>(),
     quitAndInstall: jest.fn(),
 };
@@ -71,6 +74,11 @@ jest.mock('../../src/ts/core/settings', () => mockSettings);
 
 const mockHasBundledModel = jest.fn(async () => true);
 jest.mock('../../src/ts/core/services/visionVerifier', () => ({ hasBundledModel: mockHasBundledModel }));
+const mockCheckRelease: jest.MockedFunction<typeof releaseChecker.checkForUpdates> = jest.fn();
+jest.mock('../../src/ts/core/services/UpdateChecker', () => ({
+    ...jest.requireActual<typeof releaseChecker>('../../src/ts/core/services/UpdateChecker'),
+    checkForUpdates: mockCheckRelease,
+}));
 
 const mockQuitGuard = { bypassQuitGuard: jest.fn() };
 jest.mock('../../src/ts/shells/electron/windows/quitGuard', () => mockQuitGuard);
@@ -143,6 +151,65 @@ describe('AutoUpdater', () => {
             delete mockAutoUpdater.allowPrerelease;
             await autoUpdater.checkForUpdates();
             expect(mockAutoUpdater.allowPrerelease).toBeUndefined();
+        });
+
+        it.each([
+            ['darwin', 'arm64', 'latest-mac.yml'],
+            ['linux', 'arm64', 'latest-linux-arm64.yml'],
+            ['linux', 'x64', 'latest-linux.yml'],
+            ['win32', 'x64', 'latest.yml'],
+        ])('pins %s/%s beta updates to the tag with a usable manifest', async (platform, arch, manifest) => {
+            const { app } = jest.mocked(require('electron') as typeof electronModule);
+            app.getVersion.mockReturnValue('0.6.1-beta.0');
+            const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')!;
+            const archDescriptor = Object.getOwnPropertyDescriptor(process, 'arch')!;
+            Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+            Object.defineProperty(process, 'arch', { value: arch, configurable: true });
+            mockCheckRelease.mockResolvedValueOnce({
+                updateAvailable: true,
+                version: '0.7.0-beta.1',
+                isPrerelease: true,
+                downloadUrl: 'matching-manifest',
+                releaseDate: null,
+                releaseNotes: 'Beta notes',
+            });
+            mockAutoUpdater.checkForUpdates.mockResolvedValueOnce(
+                invalid({ updateInfo: { version: '0.7.0-beta.1', releaseDate: '2024-01-01' } }),
+            );
+            try {
+                await expect(autoUpdater.checkForUpdates()).resolves.toMatchObject({
+                    latestVersion: '0.7.0-beta.1',
+                    releaseNotes: 'Beta notes',
+                });
+            } finally {
+                Object.defineProperty(process, 'platform', platformDescriptor);
+                Object.defineProperty(process, 'arch', archDescriptor);
+            }
+            expect(mockCheckRelease).toHaveBeenCalledWith({
+                currentVersion: '0.6.1-beta.0',
+                isBetaChannel: true,
+                assetSuffix: manifest,
+            });
+            expect(mockAutoUpdater.setFeedURL).toHaveBeenCalledWith({
+                provider: 'generic',
+                url: 'https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v0.7.0-beta.1',
+            });
+        });
+
+        it('returns no beta update when no release has the required manifest', async () => {
+            const { app } = jest.mocked(require('electron') as typeof electronModule);
+            app.getVersion.mockReturnValue('0.6.1-beta.0');
+            mockCheckRelease.mockResolvedValueOnce({
+                updateAvailable: false,
+                version: null,
+                isPrerelease: false,
+                releaseNotes: '',
+                releaseDate: null,
+                downloadUrl: null,
+            });
+            await expect(autoUpdater.checkForUpdates()).resolves.toBeNull();
+            expect(mockAutoUpdater.setFeedURL).not.toHaveBeenCalled();
+            expect(mockAutoUpdater.checkForUpdates).not.toHaveBeenCalled();
         });
 
         it('a lite build (no bundled vision model) never takes prereleases', async () => {

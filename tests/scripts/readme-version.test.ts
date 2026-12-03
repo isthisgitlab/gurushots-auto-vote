@@ -34,11 +34,13 @@ const README = realPath.join(ROOT, 'README.md');
 const README_LV = realPath.join(ROOT, 'README.lv.md');
 const USAGE = realPath.join(ROOT, 'docs/usage.md');
 const USAGE_LV = realPath.join(ROOT, 'docs/usage.lv.md');
-const DL = 'https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download';
+const RELEASES = 'https://github.com/isthisgitlab/gurushots-auto-vote/releases';
+const download = (v: string) => `${RELEASES}/download/v${v}`;
 
 const guiSection = (v: string, label = 'Latest Version') =>
     [
         `**${label}: v${v}**`,
+        `[Release page](${RELEASES}/tag/v${v})`,
         `- GuruShotsAutoVote-v${v}-x64.exe`,
         `- GuruShotsAutoVote-v${v}-arm64.dmg`,
         `- GuruShotsAutoVote-v${v}-arm64.app.zip`,
@@ -50,13 +52,13 @@ const guiSection = (v: string, label = 'Latest Version') =>
         `- GuruShotsAutoVote-v${v}-arm64-lite.app.zip`,
         `- GuruShotsAutoVote-v${v}-x86_64-lite.AppImage`,
         `- GuruShotsAutoVote-v${v}-arm64-lite.AppImage`,
-        `${DL}/GuruShotsAutoVote-v${v}-lite.apk`,
-        `${DL}/GuruShotsAutoVote-v${v}-x64.exe`,
-        `${DL}/GuruShotsAutoVote-v${v}-arm64.dmg`,
-        `${DL}/GuruShotsAutoVote-v${v}-arm64.app.zip`,
-        `${DL}/GuruShotsAutoVote-v${v}-x86_64.AppImage`,
-        `${DL}/GuruShotsAutoVote-v${v}-arm64.AppImage`,
-        `${DL}/GuruShotsAutoVote-v${v}.apk`,
+        `${download(v)}/GuruShotsAutoVote-v${v}-lite.apk`,
+        `${download(v)}/GuruShotsAutoVote-v${v}-x64.exe`,
+        `${download(v)}/GuruShotsAutoVote-v${v}-arm64.dmg`,
+        `${download(v)}/GuruShotsAutoVote-v${v}-arm64.app.zip`,
+        `${download(v)}/GuruShotsAutoVote-v${v}-x86_64.AppImage`,
+        `${download(v)}/GuruShotsAutoVote-v${v}-arm64.AppImage`,
+        `${download(v)}/GuruShotsAutoVote-v${v}.apk`,
         `chmod +x GuruShotsAutoVote-v${v}-*.AppImage`,
         `./GuruShotsAutoVote-v${v}-*.AppImage`,
     ].join('\n');
@@ -64,10 +66,10 @@ const guiSection = (v: string, label = 'Latest Version') =>
 const cliSection = (v: string) =>
     [
         '## CLI Applications',
-        `${DL}/gurucli-v${v}-mac`,
-        `${DL}/gurucli-v${v}-linux-arm`,
-        `${DL}/gurucli-v${v}-linux`,
-        `${DL}/gurucli-v${v}-linux-arm-lite`,
+        `${download(v)}/gurucli-v${v}-mac`,
+        `${download(v)}/gurucli-v${v}-linux-arm`,
+        `${download(v)}/gurucli-v${v}-linux`,
+        `${download(v)}/gurucli-v${v}-linux-arm-lite`,
         `./gurucli-v${v}-[platform]`,
     ].join('\n');
 
@@ -160,9 +162,9 @@ describe('scripts/readme-version.ts', () => {
             // lite APK by the full one (its `-lite` reads like a prerelease tag).
             expect(mockFiles.get(README)).toContain('gurucli-v2.0.0-linux-arm');
             expect(mockFiles.get(README)).toContain('GuruShotsAutoVote-v2.0.0-lite.apk');
-            expect(out()).toContain('✓ README.md: 28 occurrence(s) updated to v2.0.0');
-            expect(out()).toContain('✓ README.lv.md: 28 occurrence(s) updated');
-            expect(out()).toContain('58 total replacement(s) for v2.0.0.');
+            expect(out()).toContain('✓ README.md: 40 occurrence(s) updated to v2.0.0');
+            expect(out()).toContain('✓ README.lv.md: 40 occurrence(s) updated');
+            expect(out()).toContain('82 total replacement(s) for v2.0.0.');
         });
 
         test('reports files already at the current version without writing', () => {

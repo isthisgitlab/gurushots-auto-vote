@@ -119,11 +119,11 @@
         "package:electron": "cross-env NODE_ENV=production electron-builder -c scripts/electron-builder.ts",
         "package:electron-linux": "cross-env NODE_ENV=production electron-builder -c scripts/electron-builder.ts --linux",
         "package:electron-linux-arm": "cross-env NODE_ENV=production electron-builder -c scripts/electron-builder.ts --linux --arm64",
-        "package:electron-mac": "cross-env NODE_ENV=production electron-builder -c scripts/electron-builder.ts --mac",
+        "package:electron-mac": "cross-env NODE_ENV=production electron-builder -c scripts/electron-builder.ts --mac --publish never",
         "package:electron-win": "cross-env NODE_ENV=production electron-builder -c scripts/electron-builder.ts --win",
         "package:electron-linux-lite": "cross-env NODE_ENV=production electron-builder -c scripts/electron-builder-lite.ts --linux",
         "package:electron-linux-arm-lite": "cross-env NODE_ENV=production electron-builder -c scripts/electron-builder-lite.ts --linux --arm64",
-        "package:electron-mac-lite": "cross-env NODE_ENV=production electron-builder -c scripts/electron-builder-lite.ts --mac",
+        "package:electron-mac-lite": "cross-env NODE_ENV=production electron-builder -c scripts/electron-builder-lite.ts --mac --publish never",
         "package:electron-win-lite": "cross-env NODE_ENV=production electron-builder -c scripts/electron-builder-lite.ts --win",
         "package:android-full": "pnpm exec cap sync android && cd android && ./gradlew assembleRelease",
         "package:android-lite": "pnpm exec cap sync android && cd android && ./gradlew assembleRelease",
@@ -158,7 +158,7 @@
     "engines": {
         "node": ">=26.12.1"
     },
-    "packageManager": "pnpm@12.25.1",
+    "packageManager": "pnpm@12.26.0",
     "dependencies": {
         "@capacitor/android": "^9.0.0",
         "@capacitor/core": "^9.0.0",

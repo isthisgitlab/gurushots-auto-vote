@@ -3,7 +3,11 @@ import { autoUpdater } from 'electron-updater';
 import * as logger from '../../core/logger';
 import * as metadata from '../../core/metadata';
 import * as settings from '../../core/settings';
-import { getReleasesUrl as releasesPageUrl } from '../../core/services/UpdateChecker';
+import {
+    checkForUpdates as checkRelease,
+    getReleaseDownloadBase,
+    getReleasesUrl as releasesPageUrl,
+} from '../../core/services/UpdateChecker';
 import { hasBundledModel } from '../../core/services/visionVerifier';
 import { bypassQuitGuard } from './windows/quitGuard';
 
@@ -79,6 +83,7 @@ class AutoUpdater {
     downloadProgress: DownloadProgress | null;
     isDownloading: boolean;
     isUpdateDownloaded: boolean;
+    private betaRelease: { version: string; releaseNotes: string } | null = null;
 
     constructor(mainWindow: BrowserWindow | null = null) {
         this.mainWindow = mainWindow;
@@ -180,7 +185,10 @@ class AutoUpdater {
         return {
             currentVersion: app.getVersion(),
             latestVersion: info.version,
-            releaseNotes: this.parseReleaseNotes(info.releaseNotes),
+            releaseNotes:
+                this.betaRelease?.version === info.version
+                    ? this.betaRelease.releaseNotes
+                    : this.parseReleaseNotes(info.releaseNotes),
             releaseDate: info.releaseDate,
             isPrerelease: info.version.includes('-'),
             files:
@@ -265,7 +273,11 @@ class AutoUpdater {
             // see scripts/electron-builder-lite.ts). On a prerelease the GitHub
             // provider swaps that channel for the prerelease one and then falls
             // back to latest*.yml, the full build, so lite stays on stable.
-            if (!(await hasBundledModel())) autoUpdater.allowPrerelease = false;
+            if (!(await hasBundledModel())) {
+                autoUpdater.allowPrerelease = false;
+            } else if (app.getVersion().includes('-beta.') && !(await this.configureBetaFeed())) {
+                return null;
+            }
 
             // Check for updates
             const result = await autoUpdater.checkForUpdates();
@@ -283,6 +295,19 @@ class AutoUpdater {
             // Don't throw - return null to indicate no update found
             return null;
         }
+    }
+
+    private async configureBetaFeed(): Promise<boolean> {
+        let assetSuffix = 'latest.yml';
+        if (process.platform === 'darwin') assetSuffix = 'latest-mac.yml';
+        if (process.platform === 'linux') {
+            assetSuffix = process.arch === 'arm64' ? 'latest-linux-arm64.yml' : 'latest-linux.yml';
+        }
+        const release = await checkRelease({ currentVersion: app.getVersion(), isBetaChannel: true, assetSuffix });
+        if (!release.updateAvailable) return false;
+        this.betaRelease = release;
+        autoUpdater.setFeedURL({ provider: 'generic', url: getReleaseDownloadBase(release.version) });
+        return true;
     }
 
     /**

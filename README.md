@@ -64,33 +64,33 @@ A phone paired through [Remote access](docs/usage.md#remote-access) is a remote 
 
 #### 🖥️ GUI (recommended for most users)
 
-| Platform          | Download                                                                                                                                                                 | Size    | Type                |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------------------- |
-| **Windows**       | [📥 GuruShotsAutoVote-v1.16.14-x64.exe](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-x64.exe)                 | ~270 MB | Portable Executable |
-| **macOS (DMG)**   | [📥 GuruShotsAutoVote-v1.16.14-arm64.dmg](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-arm64.dmg)             | ~310 MB | DMG Installer       |
-| **macOS (APP)**   | [📥 GuruShotsAutoVote-v1.16.14-arm64.app.zip](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-arm64.app.zip)     | ~335 MB | App Bundle (ZIP)    |
-| **Linux (x64)**   | [📥 GuruShotsAutoVote-v1.16.14-x86_64.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-x86_64.AppImage) | ~270 MB | AppImage            |
-| **Linux (ARM64)** | [📥 GuruShotsAutoVote-v1.16.14-arm64.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-arm64.AppImage)   | ~255 MB | AppImage            |
+| Platform          | Download                                                                                                                                                                   | Size    | Type                |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------- |
+| **Windows**       | [📥 GuruShotsAutoVote-v1.16.14-x64.exe](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-x64.exe)                 | ~270 MB | Portable Executable |
+| **macOS (DMG)**   | [📥 GuruShotsAutoVote-v1.16.14-arm64.dmg](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-arm64.dmg)             | ~310 MB | DMG Installer       |
+| **macOS (APP)**   | [📥 GuruShotsAutoVote-v1.16.14-arm64.app.zip](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-arm64.app.zip)     | ~335 MB | App Bundle (ZIP)    |
+| **Linux (x64)**   | [📥 GuruShotsAutoVote-v1.16.14-x86_64.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-x86_64.AppImage) | ~270 MB | AppImage            |
+| **Linux (ARM64)** | [📥 GuruShotsAutoVote-v1.16.14-arm64.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-arm64.AppImage)   | ~255 MB | AppImage            |
 
-> **macOS:** Apple Silicon (arm64) only — there is no Intel (x86_64) build. The **DMG** is the simplest install; the **APP** zip is an alternative if you'd rather drop the bundle in yourself.
+> **macOS:** Apple Silicon (arm64) only — there is no Intel (x86_64) build. The **DMG** is the simplest install; the **APP** zip is an alternative if you'd rather drop the bundle in yourself. If macOS downloads are pending, use the [latest stable release](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest).
 
 > **Why the downloads are large:** every build (GUI, Android, and CLI) ships a ~200 MB image-recognition model (Google SigLIP, 8-bit quantized) plus its runtime. Auto-submit uses it to check that a photo actually shows the challenge's subject — see [Visual check](docs/usage.md#auto-submit-missing-entries). It runs entirely on your device: nothing is downloaded on first use, no API key or account is needed, and no photo is uploaded anywhere. Don't want it? Take a [lite build](#-lite-builds-no-image-model) instead.
 
 #### 📱 Mobile (Android sideload — no Play Store)
 
-| Platform                     | Download                                                                                                                                         | Size    | Type       |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ---------- |
-| **Android (8.0+, sideload)** | [📥 GuruShotsAutoVote-v1.16.14.apk](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14.apk) | ~160 MB | Signed APK |
+| Platform                     | Download                                                                                                                                           | Size    | Type       |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---------- |
+| **Android (8.0+, sideload)** | [📥 GuruShotsAutoVote-v1.16.14.apk](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14.apk) | ~160 MB | Signed APK |
 
 The Android build is a Capacitor wrapper around the same React UI, plus a Kotlin plugin that runs voting cycles natively in the background via `AlarmManager` and a foreground service. Voting continues with the phone locked and the app swiped away from recents.
 
 #### 💻 CLI (for power users / automation)
 
-| Platform              | Download                                                                                                                                 | Size    | Type                |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------- |
-| **macOS CLI**         | [📥 gurucli-v1.16.14-mac](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/gurucli-v1.16.14-mac)             | ~375 MB | Terminal Executable |
-| **Linux CLI (x64)**   | [📥 gurucli-v1.16.14-linux](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/gurucli-v1.16.14-linux)         | ~355 MB | Terminal Executable |
-| **Linux CLI (ARM64)** | [📥 gurucli-v1.16.14-linux-arm](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/gurucli-v1.16.14-linux-arm) | ~350 MB | Terminal Executable |
+| Platform              | Download                                                                                                                                   | Size    | Type                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------------------- |
+| **macOS CLI**         | [📥 gurucli-v1.16.14-mac](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/gurucli-v1.16.14-mac)             | ~375 MB | Terminal Executable |
+| **Linux CLI (x64)**   | [📥 gurucli-v1.16.14-linux](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/gurucli-v1.16.14-linux)         | ~355 MB | Terminal Executable |
+| **Linux CLI (ARM64)** | [📥 gurucli-v1.16.14-linux-arm](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/gurucli-v1.16.14-linux-arm) | ~350 MB | Terminal Executable |
 
 > There is no Windows CLI build — on Windows, use the GUI app above.
 
@@ -98,17 +98,17 @@ The Android build is a Capacitor wrapper around the same React UI, plus a Kotlin
 
 Every download above also comes as a **lite** build without the image model and its runtime: the macOS DMG shrinks from ~310 MB to ~130 MB and the macOS CLI from ~375 MB to ~140 MB. Everything else works the same — auto-submit skips the [visual check](docs/usage.md#auto-submit-missing-entries) and ranks photos without it, and Snap turbos, which need the model, are played with Yes answers only when `snapYesWithoutModel` is on. A lite GUI or Android install is only offered lite updates (the lite desktop app skips pre-releases).
 
-| Platform                     | Download                                                                                                                                                                           |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Windows**                  | [📥 GuruShotsAutoVote-v1.16.14-x64-lite.exe](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-x64-lite.exe)                 |
-| **macOS (DMG)**              | [📥 GuruShotsAutoVote-v1.16.14-arm64-lite.dmg](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-arm64-lite.dmg)             |
-| **macOS (APP)**              | [📥 GuruShotsAutoVote-v1.16.14-arm64-lite.app.zip](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-arm64-lite.app.zip)     |
-| **Linux (x64)**              | [📥 GuruShotsAutoVote-v1.16.14-x86_64-lite.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-x86_64-lite.AppImage) |
-| **Linux (ARM64)**            | [📥 GuruShotsAutoVote-v1.16.14-arm64-lite.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-arm64-lite.AppImage)   |
-| **Android (8.0+, sideload)** | [📥 GuruShotsAutoVote-v1.16.14-lite.apk](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/GuruShotsAutoVote-v1.16.14-lite.apk)                         |
-| **macOS CLI**                | [📥 gurucli-v1.16.14-mac-lite](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/gurucli-v1.16.14-mac-lite)                                             |
-| **Linux CLI (x64)**          | [📥 gurucli-v1.16.14-linux-lite](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/gurucli-v1.16.14-linux-lite)                                         |
-| **Linux CLI (ARM64)**        | [📥 gurucli-v1.16.14-linux-arm-lite](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest/download/gurucli-v1.16.14-linux-arm-lite)                                 |
+| Platform                     | Download                                                                                                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Windows**                  | [📥 GuruShotsAutoVote-v1.16.14-x64-lite.exe](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-x64-lite.exe)                 |
+| **macOS (DMG)**              | [📥 GuruShotsAutoVote-v1.16.14-arm64-lite.dmg](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-arm64-lite.dmg)             |
+| **macOS (APP)**              | [📥 GuruShotsAutoVote-v1.16.14-arm64-lite.app.zip](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-arm64-lite.app.zip)     |
+| **Linux (x64)**              | [📥 GuruShotsAutoVote-v1.16.14-x86_64-lite.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-x86_64-lite.AppImage) |
+| **Linux (ARM64)**            | [📥 GuruShotsAutoVote-v1.16.14-arm64-lite.AppImage](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-arm64-lite.AppImage)   |
+| **Android (8.0+, sideload)** | [📥 GuruShotsAutoVote-v1.16.14-lite.apk](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/GuruShotsAutoVote-v1.16.14-lite.apk)                         |
+| **macOS CLI**                | [📥 gurucli-v1.16.14-mac-lite](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/gurucli-v1.16.14-mac-lite)                                             |
+| **Linux CLI (x64)**          | [📥 gurucli-v1.16.14-linux-lite](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/gurucli-v1.16.14-linux-lite)                                         |
+| **Linux CLI (ARM64)**        | [📥 gurucli-v1.16.14-linux-arm-lite](https://github.com/isthisgitlab/gurushots-auto-vote/releases/download/v1.16.14/gurucli-v1.16.14-linux-arm-lite)                                 |
 
 Prefer a specific version? Browse **[all releases](https://github.com/isthisgitlab/gurushots-auto-vote/releases)** or the **[latest release notes](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest)**.
 
@@ -175,7 +175,7 @@ The first time the CLI submits a photo, it unpacks its bundled image model and r
 
 The Android build is **not on Google Play** — install via direct APK download.
 
-1. On the phone, open the [latest release page](https://github.com/isthisgitlab/gurushots-auto-vote/releases/latest) and tap `GuruShotsAutoVote-v1.16.14.apk`.
+1. On the phone, open the [release page](https://github.com/isthisgitlab/gurushots-auto-vote/releases/tag/v1.16.14) and tap `GuruShotsAutoVote-v1.16.14.apk`.
 2. Your browser warns before downloading an APK — tap **Download anyway**.
 3. Tap the downloaded file from the notification shade.
 4. Android prompts **Install unknown apps** — grant it to whichever app you downloaded with (Chrome / Files / etc.), then tap **Install**.

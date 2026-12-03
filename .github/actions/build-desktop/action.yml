@@ -1,0 +1,165 @@
+name: Build Desktop Release
+description: Build and collect the desktop release for a platform and variant.
+inputs:
+    platform:
+        description: Desktop platform
+        required: true
+    variant:
+        description: Build variant
+        required: true
+    download-bumped:
+        description: Download the version-bump artifact before building
+        required: true
+    artifact-name:
+        description: Name of the uploaded workflow artifact
+        required: true
+    github-token:
+        description: Read token for release build downloads
+        required: true
+outputs:
+    artifact-id:
+        description: ID of the uploaded workflow artifact
+        value: ${{ steps.upload.outputs.artifact-id }}
+runs:
+    using: composite
+    steps:
+        - name: Setup build environment
+          uses: ./.github/actions/setup-build
+          with:
+              download-bumped: ${{ inputs.download-bumped }}
+              cache-vision-model: ${{ inputs.variant != 'lite' }}
+              turbo-cache-scope: desktop-${{ inputs.platform }}-${{ inputs.variant }}
+
+        - name: Install FFmpeg compiler and make on Windows
+          if: inputs.platform == 'win' && inputs.variant == 'full'
+          shell: pwsh
+          run: |
+              choco install mingw make -y --no-progress
+              'C:\tools\mingw64\bin' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+        - name: Run linter
+          if: inputs.variant != 'lite'
+          shell: bash
+          run: pnpm lint
+
+        - name: Build Electron app
+          if: inputs.variant != 'lite'
+          shell: bash
+          run: pnpm "build:$PLATFORM"
+          env:
+              PLATFORM: ${{ inputs.platform }}
+              GH_TOKEN: ${{ inputs.github-token }}
+              NODE_ENV: production
+
+        # Same app without the local vision model and its runtime, for users
+        # who don't want it (scripts/electron-builder-lite.ts → build/lite/).
+        - name: Build lite Electron app
+          if: inputs.platform != 'win' || inputs.variant == 'lite'
+          shell: bash
+          run: pnpm "build:$PLATFORM:lite"
+          env:
+              PLATFORM: ${{ inputs.platform }}
+              GH_TOKEN: ${{ inputs.github-token }}
+              NODE_ENV: production
+
+        - name: Zip macOS .app files with version
+          if: inputs.platform == 'mac'
+          shell: bash
+          run: |
+              set -euo pipefail
+              VERSION=$(node -p "require('./package.json').version")
+              for OUT in build build/lite; do
+                SUFFIX=$([ "$OUT" = build/lite ] && echo -lite || true)
+                APP="$OUT/mac-arm64/GuruShotsAutoVote.app"
+                ZIP="$OUT/GuruShotsAutoVote-v${VERSION}-arm64${SUFFIX}.app.zip"
+                if [ -d "$APP" ]; then
+                  # ditto, not zip: the bundle's frameworks are reached through symlinks
+                  # (Versions/Current and friends) and zip without -y dereferences them.
+                  ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+
+                  # Guard against dereferencing: it duplicates Electron Framework and
+                  # roughly triples the archive. Count the source bundle rather than hardcode
+                  # a total, so this catches a partial dereference too and survives an
+                  # Electron bump that changes the framework layout.
+                  EXPECTED=$(find "$APP" -type l | wc -l | tr -d ' ')
+                  CHECK=$(mktemp -d)
+                  ditto -x -k "$ZIP" "$CHECK"
+                  ACTUAL=$(find "$CHECK/$(basename "$APP")" -type l | wc -l | tr -d ' ')
+                  rm -rf "$CHECK"
+                  if [ "$ACTUAL" -ne "$EXPECTED" ]; then
+                    echo "::error::.app.zip kept $ACTUAL of $EXPECTED symlinks — the archiver dropped some"
+                    exit 1
+                  fi
+                fi
+              done
+
+        # Second setup-node ensures the exact Node the notices vendor the LICENSE of
+        # (NODE_LICENSE_VERSION in scripts/build-notices.ts) is on PATH for the SEA injection
+        # step: build-cli.ts embeds process.versions.node and refuses any other version.
+        # No `cache:` here — the composite already restored the pnpm cache earlier in this job.
+        - name: Setup Node.js 26 for CLI builds
+          if: inputs.platform != 'win'
+          uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+          with:
+              node-version: '26.12.1'
+
+        # Cache the official nodejs.org tarball that build-cli.ts pulls into
+        # .cache/node-binaries (see the build-cli-arm job for the rationale).
+        - name: Resolve Node version for CLI-binary cache key
+          if: inputs.platform != 'win'
+          id: node-ver
+          shell: bash
+          run: echo "v=$(node -p 'process.versions.node')" >> "$GITHUB_OUTPUT"
+
+        - name: Cache official Node binaries (CLI SEA)
+          if: inputs.platform != 'win'
+          uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: .cache/node-binaries/node-v*.tar.*
+              key: node-sea-${{ runner.os }}-${{ runner.arch }}-${{ steps.node-ver.outputs.v }}
+
+        - name: Build CLI app (macOS/Linux only)
+          if: inputs.platform != 'win'
+          shell: bash
+          run: pnpm "build:cli:$PLATFORM"
+          env:
+              PLATFORM: ${{ inputs.platform }}
+              GH_TOKEN: ${{ inputs.github-token }}
+
+        - name: Build lite CLI app (macOS/Linux only)
+          if: inputs.platform != 'win'
+          shell: bash
+          run: pnpm "build:cli:$PLATFORM:lite"
+          env:
+              PLATFORM: ${{ inputs.platform }}
+              GH_TOKEN: ${{ inputs.github-token }}
+
+        - name: Check CLI artifact size (macOS/Linux only)
+          if: inputs.platform != 'win'
+          shell: bash
+          run: pnpm size:cli
+
+        - name: Prepare macOS release assets
+          if: inputs.platform == 'mac'
+          shell: bash
+          run: node --import tsx scripts/mac-release-assets.ts
+
+        - name: Upload build artifacts
+          id: upload
+          uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+          with:
+              name: ${{ inputs.artifact-name }}
+              overwrite: ${{ inputs.platform == 'mac' }}
+              path: |
+                  build/*.dmg
+                  build/GuruShotsAutoVote-v*.app.zip
+                  build/*.exe
+                  build/*.AppImage
+                  build/latest*.yml
+                  build/lite/*.dmg
+                  build/lite/GuruShotsAutoVote-v*.app.zip
+                  build/lite/*.exe
+                  build/lite/*.AppImage
+                  build/lite/lite*.yml
+                  ${{ inputs.platform != 'win' && 'build/cli/' || '' }}
+              retention-days: 1
