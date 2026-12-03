@@ -26,7 +26,7 @@ The desktop app is built on Electron. Electron's license (MIT) and the license l
 Chromium components it contains ship with the app as LICENSE.electron.txt and
 LICENSES.chromium.html in its resources directory.
 
-3. npm packages (125)
+3. npm packages (124)
 ---------------------
 
 Shipped in the desktop app, the CLI binaries and the Android app, or compiled into their bundles.
@@ -282,7 +282,7 @@ asynckit 0.4.0
   License: MIT
   Copyright (c) 2016 Alex Indigo
 
-axios 1.21.1
+axios 1.22.0
   License: MIT
   Copyright (c) 2014-present Matt Zabriskie & Collaborators
 
@@ -502,10 +502,6 @@ protobufjs 7.6.6
   License: BSD-3-Clause
   Copyright (c) 2016, Daniel Wirtz
 
-proxy-from-env 2.1.0
-  License: MIT
-  Copyright (C) 2016-2018 Rob Wu <rob@robwu.nl>
-
 qrcode-generator 2.0.4
   License: MIT
   Copyright (c) 2009 Kazuhiko Arase
@@ -538,7 +534,7 @@ tailwindcss 4.3.5
   License: MIT
   Copyright (c) Tailwind Labs, Inc.
 
-tar 8.0.5
+tar 8.1.0
   License: BlueOak-1.0.0
   Copyright Isaac Z. Schlueter
 

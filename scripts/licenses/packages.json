@@ -472,11 +472,6 @@
         "texts": ["BSD-3-Clause-protobufjs"],
         "copyright": ["Copyright (c) 2016, Daniel Wirtz"]
     },
-    "proxy-from-env": {
-        "license": "MIT",
-        "texts": ["MIT"],
-        "copyright": ["Copyright (C) 2016-2018 Rob Wu <rob@robwu.nl>"]
-    },
     "qrcode-generator": {
         "license": "MIT",
         "texts": ["MIT"],
