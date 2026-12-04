@@ -166,6 +166,63 @@ beforeEach(() => {
     vision.rankVisually.mockImplementation(async (_c, ids, _e, want) => ids.slice(0, want));
 });
 
+describe('Auto-Join for Warming Colors', () => {
+    const palette = invalid<Challenge>({
+        id: 139387,
+        title: 'Warming Colors',
+        welcome_message:
+            'If you have photos with dominant shades of red, orange and yellow, now is the time to share them.',
+    });
+    const tank = photo('tank', ['War', 'Tank', 'Military']);
+    const warm = photo('sunset', ['Orange', 'Sunset']);
+    const autocompleteTags = new Map([['war', ['war']]]);
+    const searchTagAutocomplete: NonNullable<JoinDeps['searchTagAutocomplete']> = async (_token, term) =>
+        autocompleteTags.get(term) ?? [];
+
+    beforeEach(() => withSettings({ submitWithoutTagMatch: true }));
+
+    test.each([true, false])('joins with the confirmed warm photo (color tag indexed: %s)', async (indexed) => {
+        const photos = [tank, indexed ? warm : photo(warm.id, ['Sunset'])];
+        const deps = makeDeps(photos, { searchTagAutocomplete });
+        vision.rankVisually.mockImplementation(async (_challenge, ids, _eligible, want, options) => {
+            if (!ids.includes(warm.id)) return ids.slice(0, want);
+            options.onVisualEvidence?.(new Set([warm.id]));
+            return [warm.id];
+        });
+
+        expect((await performJoin(palette, 'tok', deps, 0)).status).toBe('joined');
+        expect(deps.submitToChallenge).toHaveBeenCalledWith(palette.id, [warm.id], 'tok');
+        expect(deps.getEligiblePhotos).toHaveBeenCalledWith(
+            palette.id,
+            'tok',
+            expect.objectContaining({ search: 'orange' }),
+        );
+    });
+
+    test.each([0, 100])(
+        'skips before submitting or unlocking when only the tank is available (cost %i)',
+        async (cost) => {
+            const deps = makeDeps([tank], { searchTagAutocomplete });
+
+            expect((await performJoin(palette, 'tok', deps, cost)).status).toBe('skipped-no-photo');
+            expect(deps.submitToChallenge).not.toHaveBeenCalled();
+            expect(deps.coinsUnlock).not.toHaveBeenCalled();
+        },
+    );
+
+    test.each(['chosen', 'manual', 'already paid'] as const)('a %s join can use an unconfirmed photo', async (mode) => {
+        if (mode === 'chosen') withSettings({ chosenPhotos: [tank.id] });
+        const cost = mode === 'already paid' ? 100 : 0;
+        const deps = makeDeps([tank], {
+            joinStateStore: makeStore(cost > 0 ? JSON.stringify({ [palette.id]: { unlockedAt: Date.now() } }) : null),
+        });
+
+        expect((await performJoin(palette, 'tok', deps, cost, { manual: mode === 'manual' })).status).toBe('joined');
+        expect(deps.submitToChallenge).toHaveBeenCalledWith(palette.id, [tank.id], 'tok');
+        expect(deps.coinsUnlock).not.toHaveBeenCalled();
+    });
+});
+
 describe('the chosen photo is the join photo', () => {
     test('1 chosen photo + 11 on-theme automatic ones: the chosen photo wins, even against a model that prefers another', async () => {
         withSettings({ chosenPhotos: ['car'], submitWithoutTagMatch: true });

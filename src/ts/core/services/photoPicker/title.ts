@@ -288,6 +288,9 @@ const FORMAT_STEMS = new Set(['hour', 'minute', 'pick', 'turbo', 'exposure', 'ex
 // any subject" and would lose its theme. For the same reason "the theme is
 // open to interpretation" does not count — that still names a theme.
 const OPEN_THEME_RE = /\b(?:open|free)[\s-]+theme\b|\btheme\s+is\s+open\b(?!\s+to\b)/i;
+const WARM_PALETTE_TITLE_RE = /^warm(?:ing)?\s+colou?rs$/i;
+const WARM_PALETTE_REQUEST_RE =
+    /^(?:if you have|share(?: your)?|show us)\s+photos\s+with\s+dominant\s+shades\s+of\s+red,\s*orange,?\s+(?:and|or)\s+yellow\b/;
 
 // A phrase inside straight or curly quotes, spaces allowed inside them
 // ("title of " Photographer of the Week ""). The phrase is untrusted API text,
@@ -342,6 +345,8 @@ const readChallengeTheme = (
     const subject = titleSubject(title, ignoreWords);
     if (/^(?:facing\s+the\s+camera|looking\s+(?:directly\s+)?(?:at|into)\s+the\s+camera)$/i.test(subject.trim()))
         return { kind: 'eye-contact', subjects: ['portrait', 'face', 'person'] };
+    if (WARM_PALETTE_TITLE_RE.test(subject.trim()) && WARM_PALETTE_REQUEST_RE.test(description.trim()))
+        return { kind: 'warm-palette', subjects: ['red', 'orange', 'yellow'] };
     const fromTitle = tokenise(subject, { ignoreWords, compounds: 'replace' });
     // A title of pure boilerplate ("Best of the Best") can still carry its
     // subject in the slug ("macro-insects4"), which buildThemeKeywords falls

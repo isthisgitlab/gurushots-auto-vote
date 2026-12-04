@@ -61,15 +61,14 @@ const baseDeps = (searchTagAutocomplete: TagDeps['searchTagAutocomplete']) => ({
 describe('tagResolver', () => {
     describe('isLexicalMatch', () => {
         test('accepts a tag that is the term modulo stemming', () => {
-            expect(isLexicalMatch('face', 'fac')).toBe(true);
+            expect(isLexicalMatch('faces', 'face')).toBe(true);
             expect(isLexicalMatch('flowers', 'flower')).toBe(true);
         });
         test('rejects a tag that merely shares an opening', () => {
-            // "staircase" vs "stair" is NOT lexical — it is four characters
-            // longer. It gets in via the semantic branch instead, which is the
-            // distinction the two guards exist to draw.
+            // A shared prefix is insufficient for lexical validation.
             expect(isLexicalMatch('staircase', 'stair')).toBe(false);
             expect(isLexicalMatch('factory', 'fac')).toBe(false);
+            expect(isLexicalMatch('war', 'warm')).toBe(false);
         });
         test('matches inside a multi-word tag', () => {
             expect(isLexicalMatch('flower bouquet', 'bouquet')).toBe(true);
@@ -88,6 +87,16 @@ describe('tagResolver', () => {
     });
 
     describe('resolveTermsToTags', () => {
+        test('does not resolve warm to the tag returned by the shortened war probe', async () => {
+            const ac = stubAutocomplete({ warm: [], war: ['war'] });
+            const challenge = {
+                title: 'Warming Colors',
+                welcome_message: 'If you have photos with dominant shades of red, orange and yellow, share them.',
+            };
+            await expect(resolveTermsToTags(['warm'], challenge, baseDeps(ac))).resolves.toEqual([]);
+            expect(ac).toHaveBeenLastCalledWith('tok', 'war', 'member-hash');
+        });
+
         test('resolves the Stairs case: "stair" -> "staircase" via the semantic branch', async () => {
             const ac = stubAutocomplete({ stair: ['staircase'] });
             const tags = await resolveTermsToTags(['stair'], { title: 'Stairs' }, baseDeps(ac));
@@ -105,10 +114,9 @@ describe('tagResolver', () => {
         });
 
         test('rejects same-prefix noise that is off theme', async () => {
-            // The live endpoint answers "fac" with exactly this list. "face" is
-            // the challenge's own word; the other two are a different industry.
-            const ac = stubAutocomplete({ fac: ['face', 'factory', 'manufacturing'] });
-            const tags = await resolveTermsToTags(['fac'], { title: 'Faces In Things' }, baseDeps(ac));
+            // The live endpoint answers "fac" with this list after a miss.
+            const ac = stubAutocomplete({ face: [], fac: ['face', 'factory', 'manufacturing'] });
+            const tags = await resolveTermsToTags(['face'], { title: 'Faces In Things' }, baseDeps(ac));
             expect(tags).toEqual(['face']);
         });
 

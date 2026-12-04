@@ -31,7 +31,7 @@
  * empty result as "no resolution available" and proceeds without it.
  */
 
-import { buildThemeKeywords, matches, stem, tokenise, SEMANTIC_MATCH_FLOOR } from './photoPicker';
+import { buildThemeKeywords, stem, tokenise, SEMANTIC_MATCH_FLOOR } from './photoPicker';
 import { MIN_AUTOCOMPLETE_CHARS } from '../settings/limits';
 import * as lexicon from './semantic/lexicon';
 
@@ -68,7 +68,7 @@ const isLexicalMatch = (tag: string, term: string): boolean => {
     // keepStopwords: a tag is the member's own vocabulary, not challenge
     // boilerplate — "body part" must keep both words.
     const tagStems = tokenise(tag, { keepStopwords: true, compounds: 'replace' });
-    if (tagStems.some((tagStem) => matches(tagStem, termStem))) return true;
+    if (tagStems.includes(termStem)) return true;
     if (!termStem.includes('-')) return false;
     return tagStems.join('') === termStem.replace(/-/g, '');
 };

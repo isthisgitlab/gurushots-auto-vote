@@ -33,6 +33,30 @@ const ROADS = {
     welcome_message: 'Show photos of the different kinds of roads found all around the world.',
 };
 
+describe('warm palette', () => {
+    const request = 'If you have photos with dominant shades of red, orange and yellow, share them.';
+    const challenge = { title: 'Warming Colors', welcome_message: `<p>${request}</p>` };
+
+    test('uses the requested colors for search and scoring', () => {
+        const colors = ['red', 'orange', 'yellow'];
+        expect(readChallengeTheme(challenge)).toEqual({ kind: 'warm-palette', subjects: colors });
+        expect(buildSearchTerms(challenge)).toEqual(colors);
+        expect(buildChallengeKeywords(challenge)).toEqual(colors);
+        expect(buildThemeKeywords(challenge)).toEqual(colors);
+        expect(buildSearchTerms(challenge, { mustIncludeTags: ['sunset'] })).toEqual(['sunset']);
+        expect(buildSearchTerms(challenge, { shouldIncludeTags: ['sunrise'] })).toEqual(['sunrise']);
+    });
+
+    test.each([
+        { title: 'Garden Colors', welcome_message: request },
+        { title: 'Warming Colors', welcome_message: `Open theme. ${request}` },
+        { title: 'Warm Colours', welcome_message: 'Share photos without dominant shades of red, orange and yellow.' },
+        { title: 'Warming Colors', welcome_message: 'Enjoy the challenge. Red and orange can make it fun.' },
+    ])('requires the title and an affirmative palette request ($title)', (candidate) => {
+        expect(readChallengeTheme(candidate).kind).not.toBe('warm-palette');
+    });
+});
+
 describe('Three Of A Kind', () => {
     const challenge = {
         title: 'Three Of A Kind',

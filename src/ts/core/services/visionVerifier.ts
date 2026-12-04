@@ -39,6 +39,7 @@ const MAX_IMAGES = 12;
 // "Exclusively for GuruShots" (-7.7) and "It's all About Balance" (-7.8) never
 // did, so those keep the tag order instead of an arbitrary visual one.
 const ABSTAIN_LOGIT = -6.5;
+const WARM_PALETTE_PROMPT = 'a photo dominated by warm colors such as red, orange or yellow';
 // SigLIP reads 64 text tokens; two sentences of a description fit well within.
 const MAX_DESCRIPTION_CHARS = 200;
 // GuruShots appends the same rewards/sign-off text to every description.
@@ -166,7 +167,9 @@ const descriptionLead = (message: string | undefined): string => {
  * not the picture, so it is never used alone.
  */
 const challengePrompts = (challenge: ChallengeText | null | undefined, ignoreWords: IgnoreWords = null): string[] => {
-    if (readChallengeTheme(challenge, ignoreWords).kind === 'eye-contact')
+    const theme = readChallengeTheme(challenge, ignoreWords);
+    if (theme.kind === 'warm-palette') return [WARM_PALETTE_PROMPT];
+    if (theme.kind === 'eye-contact')
         return ['a portrait with the subject looking directly at the viewer and making eye contact'];
     const subject = visualSubjectWords(challenge, ignoreWords);
     if (subject.length === 0) return [];
@@ -204,6 +207,7 @@ interface JointContext {
     inputs: ReadonlyMap<string, JointInput>;
     loadVotes: (ids: string[]) => Promise<Map<string, VoteStat>>;
     onBreakdown?: (breakdown: JointBreakdown) => void;
+    minimumFit?: number;
 }
 
 /**
@@ -215,7 +219,7 @@ interface JointContext {
  * @param scored - in tag/popularity order; the accepted photos keep that order
  * @returns null to abstain: no photo reaches ABSTAIN_LOGIT, so the model could not judge the theme
  */
-const splitByFit = (scored: Array<{ id: string; logits: number[] }>) => {
+const splitByFit = (scored: Array<{ id: string; logits: number[] }>, minimumFit = -Infinity) => {
     if (scored.length === 0) return null;
     const peak = Math.max(...scored.flatMap((item) => item.logits));
     if (peak < ABSTAIN_LOGIT) return null;
@@ -223,7 +227,7 @@ const splitByFit = (scored: Array<{ id: string; logits: number[] }>) => {
         id: item.id,
         fit: item.logits.reduce((sum, logit) => sum + logit, 0) / item.logits.length,
     }));
-    const floor = Math.max(...fits.map((item) => item.fit)) - OFF_THEME_MARGIN;
+    const floor = Math.max(minimumFit, Math.max(...fits.map((item) => item.fit)) - OFF_THEME_MARGIN);
     return {
         accepted: fits.filter((item) => item.fit >= floor),
         rejected: fits.filter((item) => item.fit < floor).sort((a, b) => b.fit - a.fit),
@@ -272,7 +276,7 @@ const orderByVisualFit = async (
     onAccepted?: (ids: Set<string>) => void,
     joint?: JointContext,
 ): Promise<string[] | null> => {
-    const split = splitByFit(scored);
+    const split = splitByFit(scored, joint?.minimumFit);
     if (!split) return null;
     const { accepted, rejected, floor } = split;
     onAccepted?.(new Set(accepted.map((item) => item.id)));
@@ -336,6 +340,8 @@ const rankVisually = async (
         let breakdown: JointBreakdown = {};
         const order = await orderByVisualFit(scored, onVisualEvidence, {
             inputs: jointInputs,
+            // A strong palette match must not make a weak candidate count as confirmed.
+            minimumFit: prompts[0] === WARM_PALETTE_PROMPT ? ABSTAIN_LOGIT : -Infinity,
             // A votes lookup that fails must not lose the vision split: the photos count as unknown.
             loadVotes: async (ids) => {
                 try {

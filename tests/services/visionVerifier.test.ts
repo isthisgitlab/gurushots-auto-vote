@@ -278,6 +278,23 @@ describe('rankVisually', () => {
     const ids = ['a', 'b', 'c'].map(hex);
     const eligible = ['a', 'b', 'c'].map(photo);
 
+    test('only confirms a palette candidate that individually clears the visual threshold', async () => {
+        // The middle score is inside the best photo's relative margin but below the absolute threshold.
+        logitsBy({ a: [-6.9], b: [-4.98], c: [-13.03] });
+        const challenge = {
+            title: 'Warming Colors',
+            welcome_message: 'If you have photos with dominant shades of red, orange and yellow, share them.',
+        };
+        const onVisualEvidence = jest.fn<void, [Set<string>]>();
+        expect(
+            await rankVisually(challenge, ids, eligible, 1, { logger: makeLogger(), onVisualEvidence, ...joint() }),
+        ).toEqual([hex('b')]);
+        expect(onVisualEvidence).toHaveBeenCalledWith(new Set([hex('b')]));
+        expect(mockClassifier).toHaveBeenCalledWith(expect.any(String), [
+            'a photo dominated by warm colors such as red, orange or yellow',
+        ]);
+    });
+
     test('recorded black and white portraits abstention can select no photo', async () => {
         const seeds = '0123456789ab'.split('');
         const pairs = [

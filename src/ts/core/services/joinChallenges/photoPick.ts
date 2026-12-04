@@ -13,11 +13,11 @@ import {
     resolveMissingChosen,
     resolveSemanticScores,
 } from '../autoFill';
-import { buildChosenCandidates, finalizePick, jointInputsOf } from '../photoPicker';
+import { buildChosenCandidates, finalizePick, jointInputsOf, readChallengeTheme } from '../photoPicker';
 import { createStatsBudget, createVotesLoader } from '../photoStats';
 import { rankVisually } from '../visionVerifier';
 import type { Challenge } from '../../types/gurushots';
-import type { PickerPhoto, TagOptions } from '../../types/photoPicker';
+import type { IgnoreWords, PickerPhoto, ScoredCandidate, TagOptions } from '../../types/photoPicker';
 import type { PhotoPoolBlock } from '../../types/stores';
 import { errorMessage } from '../../errorMessage';
 import { cat } from './shared';
@@ -121,21 +121,65 @@ const suggestedIdsFor = async (challenge: Challenge, token: string, deps: JoinDe
     }
 };
 
-/**
- * Pick a single eligible entry photo for a candidate, honoring the same
- * must/should tag rules and picker as auto-fill. Tags are resolved by the
- * challenge object (title-aware); submitWithoutTagMatch by title profile.
- *
- * The user's chosen photos come first: when any can be entered the shortlist is
- * the chosen block alone, so the visual re-rank can only choose between chosen
- * photos — or, when the user asked for their order, the first usable photo in the
- * list is taken and nothing re-ranks it. With none usable, Submit Only Chosen
- * Photos prevents a pick unless a manual join or a previously paid join bypasses it.
- * An automatic pick with no usable chosen photo can be deferred when fallback
- * is off and the visual check abstains.
- * GuruShots' suggested photos for this un-joined challenge rank above equally
- * theme-matched ones — a weak tiebreak the visual re-rank may still reorder.
- */
+const pickRankedJoinPhoto = async (
+    challenge: Challenge,
+    token: string,
+    deps: JoinDeps,
+    {
+        ranked,
+        scored,
+        eligible,
+        chosenSettings,
+        ignoreWords,
+        ignoreChosenOnly,
+        manual,
+        submitWithoutTagMatch,
+    }: {
+        ranked: string[];
+        scored: ScoredCandidate[];
+        eligible: PickerPhoto[];
+        chosenSettings: ReturnType<typeof resolveJoinChosen>;
+        ignoreWords: IgnoreWords;
+        ignoreChosenOnly: boolean;
+        manual: boolean;
+        submitWithoutTagMatch: boolean;
+    },
+): Promise<JoinPick> => {
+    // Chosen photos take priority. A single chosen photo or an ordered list needs no re-rank.
+    const chosenSet = new Set(chosenSettings.ids);
+    const chosenRanked = ranked.filter((id) => chosenSet.has(String(id)));
+    const hasChosen = chosenRanked.length > 0;
+    const shortlist = hasChosen ? chosenRanked : ranked;
+    if (chosenSettings.inOrder ? hasChosen : chosenRanked.length === 1) {
+        return { id: chosenRanked[0], reason: 'picked' };
+    }
+    const mustConfirmPalette =
+        !ignoreChosenOnly && !hasChosen && readChallengeTheme(challenge, ignoreWords).kind === 'warm-palette';
+    let confirmedIds: ReadonlySet<string> = new Set();
+    const [picked] = await (deps.rankVisually || rankVisually)(challenge, shortlist, eligible, 1, {
+        logger,
+        ignoreWords,
+        skipOnAbstain: mustConfirmPalette || (!submitWithoutTagMatch && !manual && !hasChosen),
+        ...(mustConfirmPalette && {
+            onVisualEvidence: (ids: Set<string>) => {
+                confirmedIds = ids;
+            },
+        }),
+        jointInputs: jointInputsOf(scored),
+        // The join has its own stats budget. Mock ids never reach the real cache.
+        loadVotes: createVotesLoader(scored, token, {
+            getImageData: deps.getImageData,
+            logger,
+            statsBudget: createStatsBudget(),
+            persist: settings.getSetting('mock') !== true,
+        }),
+    });
+    return picked && (!mustConfirmPalette || confirmedIds.has(picked))
+        ? { id: picked, reason: 'picked' }
+        : { id: null, reason: 'no-photo' };
+};
+
+/** Pick one eligible entry photo using the shared picker and the challenge's tag and chosen-photo rules. */
 const pickJoinPhoto = async (
     challenge: Challenge,
     token: string,
@@ -210,32 +254,16 @@ const pickJoinPhoto = async (
         return { id: null, reason: 'no-chosen' };
     }
     clearChosenSkip(challenge);
-    // The picker ranks the chosen photos first; when any can be entered the
-    // shortlist is those alone, so the re-rank can only choose between them.
-    const chosenSet = new Set(chosenSettings.ids);
-    const chosenRanked = ranked.filter((id) => chosenSet.has(String(id)));
-    const shortlist = chosenRanked.length > 0 ? chosenRanked : ranked;
-    // A single chosen photo has nothing to be re-ranked against, and one the user put in order is
-    // not re-ranked: the first usable photo in the list is the pick.
-    const useFirstChosen = chosenSettings.inOrder ? chosenRanked.length > 0 : chosenRanked.length === 1;
-    if (useFirstChosen) {
-        return { id: chosenRanked[0], reason: 'picked' };
-    }
-    const [picked] = await (deps.rankVisually || rankVisually)(challenge, shortlist, eligible, 1, {
-        logger,
+    return pickRankedJoinPhoto(challenge, token, deps, {
+        ranked,
+        scored,
+        eligible,
+        chosenSettings,
         ignoreWords,
-        skipOnAbstain: !submitWithoutTagMatch && !manual && chosenRanked.length === 0,
-        jointInputs: jointInputsOf(scored),
-        // The votes of the photos the model accepts, from this pick's own lookup budget so a join does not
-        // drain the voting pass's; mock ids never reach the real stats cache.
-        loadVotes: createVotesLoader(scored, token, {
-            getImageData: deps.getImageData,
-            logger,
-            statsBudget: createStatsBudget(),
-            persist: settings.getSetting('mock') !== true,
-        }),
+        ignoreChosenOnly,
+        manual,
+        submitWithoutTagMatch,
     });
-    return picked ? { id: picked, reason: 'picked' } : { id: null, reason: 'no-photo' };
 };
 
 export type { JoinPick };

@@ -86,7 +86,7 @@ const buildChallengeKeywords = (
     // "Turbo") against photo labels would only rank noise.
     const theme = readChallengeTheme(challenge, ignoreWords);
     if (theme.kind === 'open' || theme.kind === 'three-of-a-kind') return [];
-    if (theme.kind === 'eye-contact') return [...theme.subjects];
+    if (theme.kind === 'eye-contact' || theme.kind === 'warm-palette') return [...theme.subjects];
     // The WHOLE title, series prefix included — unlike buildThemeKeywords, which
     // pools its keywords into one vector and so must drop everything that is not
     // the subject. Here each keyword is matched on its own, so a series word is
@@ -161,7 +161,7 @@ const buildChallengeKeywords = (
 const buildThemeKeywords = (challenge: ChallengeText | null | undefined, ignoreWords: IgnoreWords = null): string[] => {
     const theme = readChallengeTheme(challenge, ignoreWords);
     if (theme.kind === 'open' || theme.kind === 'three-of-a-kind') return [];
-    if (theme.kind === 'eye-contact') return [...theme.subjects];
+    if (theme.kind === 'eye-contact' || theme.kind === 'warm-palette') return [...theme.subjects];
     const opts = { ignoreWords, compounds: 'replace' as const };
     // A negated subject must not become the theme (see parseNegation): pooling
     // "human" for "No Humans" pulls the vector straight at photos of people.
@@ -277,7 +277,8 @@ const buildSearchTerms = (challenge: ChallengeText | null | undefined, opts: Tag
     // and the client-side letter filter in pickPhotosForChallenge narrows it. A
     // non-letter title tokenises normally.
     const theme = readChallengeTheme(challenge, ignoreWords);
-    if (terms.length === 0 && theme.kind === 'eye-contact') return [...theme.subjects];
+    if (terms.length === 0 && (theme.kind === 'eye-contact' || theme.kind === 'warm-palette'))
+        return [...theme.subjects];
     if (
         terms.length === 0 &&
         !readChallengeLetter(challenge) &&

@@ -135,11 +135,14 @@ const resolveTagsForTerms = async (
 const THEMED_SEARCH_BUDGET_MS = 8000;
 const THEMED_SEARCH_MIN_BUDGET_MS = 1500;
 
-/**
- * One line saying how the challenge's theme was read, with the text it was
- * read from. The app keeps no copy of challenge descriptions, so these lines
- * are what a misread theme can be checked (and the rule measured) against.
- */
+const THEME_VERDICTS: Partial<Record<ChallengeTheme['kind'], string>> = {
+    'three-of-a-kind': 'requires exactly three subjects of the same kind. Choose a photo for this challenge',
+    'eye-contact': 'asks for direct eye contact',
+    'warm-palette': 'asks for dominant shades of red, orange, or yellow',
+    open: 'reads as an open theme, so its title and description are not matched against your photos',
+};
+
+/** Record how the theme was read alongside the description that informed it. */
 const describeTheme = (theme: ChallengeTheme, challenge: Challenge, ignoreWords: IgnoreWords): string => {
     const letter = readChallengeLetter(challenge);
     const upper = letter === null ? null : letter.toUpperCase();
@@ -152,16 +155,11 @@ const describeTheme = (theme: ChallengeTheme, challenge: Challenge, ignoreWords:
             : `is a letter challenge ("${upper}"), so only photos with a label starting with "${upper}" are ` +
               `considered (the whole library if none has one)${subjectNote}`;
     const verdict =
-        theme.kind === 'three-of-a-kind'
-            ? 'requires exactly three subjects of the same kind. Choose a photo for this challenge'
-            : theme.kind === 'eye-contact'
-              ? 'asks for direct eye contact'
-              : theme.kind === 'open'
-                ? 'reads as an open theme, so its title and description are not matched against your photos'
-                : theme.kind === 'subject'
-                  ? `has the subject ${theme.subjects.map((s) => `"${s}"`).join(', ')} (its description repeats it)`
-                  : (letterVerdict ??
-                    'has no subject its description confirms, so its title is searched head-noun first');
+        theme.kind === 'subject'
+            ? `has the subject ${theme.subjects.map((s) => `"${s}"`).join(', ')} (its description repeats it)`
+            : (THEME_VERDICTS[theme.kind] ??
+              letterVerdict ??
+              'has no subject its description confirms, so its title is searched head-noun first');
     // A description can rule a subject off-topic on its own. Only the
     // fixed concept names go in the line, never matched description text.
     const ruled = descriptionExclusions(challenge, ignoreWords);

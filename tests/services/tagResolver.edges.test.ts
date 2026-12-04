@@ -42,6 +42,14 @@ test('lexicon unavailable → no challenge vector → only lexical matches survi
     expect(lexicon.cosine).not.toHaveBeenCalled();
 });
 
+test('lexicon unavailable rejects a tag equal to the shortened probe alone', async () => {
+    lexicon.isAvailable.mockResolvedValue(false);
+    const d = deps([]);
+    d.searchTagAutocomplete.mockResolvedValueOnce([]).mockResolvedValueOnce(['war']);
+    await expect(resolveTermsToTags(['warm'], challenge, d)).resolves.toEqual([]);
+    expect(d.searchTagAutocomplete).toHaveBeenLastCalledWith('tok', 'war', 'm');
+});
+
 test('a tag with no tokens is not scored', async () => {
     await expect(resolveTermsToTags(['stair'], challenge, deps(['!!!']))).resolves.toEqual([]);
     expect(lexicon.cosine).not.toHaveBeenCalled();

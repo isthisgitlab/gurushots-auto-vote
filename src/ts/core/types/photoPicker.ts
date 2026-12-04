@@ -28,13 +28,11 @@ export interface Negation {
 }
 
 /**
- * What a challenge's title and description say about its theme (readChallengeTheme):
- * open (no subject to match), a subject the description confirms, an explicit
- * eye-contact theme, three-of-a-kind (requires a deliberate choice), or unconfirmed.
+ * How the shared picker interprets the challenge's title and description.
  */
 export interface ChallengeTheme {
-    kind: 'open' | 'subject' | 'eye-contact' | 'three-of-a-kind' | 'unconfirmed';
-    /** Confirmed title stems, or derived portrait label stems for eye contact; otherwise empty. */
+    kind: 'open' | 'subject' | 'eye-contact' | 'warm-palette' | 'three-of-a-kind' | 'unconfirmed';
+    /** Confirmed title stems or labels derived from an explicit theme. */
     subjects: readonly string[];
 }
 

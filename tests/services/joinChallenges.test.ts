@@ -52,6 +52,9 @@ jest.mock('../../src/ts/core/services/autoFill', () => ({
     resolveSemanticScores: jest.fn(async () => null),
 }));
 jest.mock('../../src/ts/core/services/photoPicker', () => ({
+    ...jest.requireActual<typeof import('../../src/ts/core/services/photoPicker')>(
+        '../../src/ts/core/services/photoPicker',
+    ),
     buildChosenCandidates: jest.fn(() => ({ scored: [], chosenIds: null, orderedIds: [] })),
     finalizePick: jest.fn(() => ['imgA']),
     jointInputsOf: jest.fn(() => new Map()),
