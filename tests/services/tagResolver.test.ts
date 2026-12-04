@@ -81,12 +81,28 @@ describe('tagResolver', () => {
             expect(isLexicalMatch('close up', 'close-up')).toBe(true);
             expect(isLexicalMatch('close-up', 'close-up')).toBe(true);
             expect(isLexicalMatch('closeup', 'close-up')).toBe(true);
+            expect(isLexicalMatch('close-up', 'closeup')).toBe(true);
+            expect(isLexicalMatch('close up', 'closeup')).toBe(true);
             expect(isLexicalMatch('close', 'close-up')).toBe(false);
             expect(isLexicalMatch('closes', 'close-up')).toBe(false);
         });
     });
 
     describe('resolveTermsToTags', () => {
+        test('resolves a joined tag to its hyphenated spelling without a theme vector', async () => {
+            const ac = stubAutocomplete({ closeup: [], closeu: [], close: ['close-up', 'close'] });
+            await expect(resolveTermsToTags(['closeup'], { title: '10 Hours' }, baseDeps(ac))).resolves.toEqual([
+                'close-up',
+            ]);
+        });
+
+        test('resolves a spaced tag to its hyphenated spelling without a theme vector', async () => {
+            const ac = stubAutocomplete({ 'close up': ['close-up', 'close'] });
+            await expect(resolveTermsToTags(['close up'], { title: '10 Hours' }, baseDeps(ac))).resolves.toEqual([
+                'close-up',
+            ]);
+        });
+
         test('does not resolve warm to the tag returned by the shortened war probe', async () => {
             const ac = stubAutocomplete({ warm: [], war: ['war'] });
             const challenge = {

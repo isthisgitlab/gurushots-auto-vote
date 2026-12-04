@@ -9,6 +9,7 @@ import { STOPWORDS } from './stopwords';
 import { SERIES_SEPARATOR_RE, parseNegation } from './titleNegation';
 import * as lexicon from '../semantic/lexicon';
 import { finiteOr } from '../../numbers';
+import { htmlToText } from '../../format/htmlToText';
 
 import type { ChallengeText, ChallengeTheme, IgnoreWords } from '../../types/photoPicker';
 
@@ -289,8 +290,18 @@ const FORMAT_STEMS = new Set(['hour', 'minute', 'pick', 'turbo', 'exposure', 'ex
 // open to interpretation" does not count — that still names a theme.
 const OPEN_THEME_RE = /\b(?:open|free)[\s-]+theme\b|\btheme\s+is\s+open\b(?!\s+to\b)/i;
 const WARM_PALETTE_TITLE_RE = /^warm(?:ing)?\s+colou?rs$/i;
+// HTML breaks become em dashes in the plain-text description.
 const WARM_PALETTE_REQUEST_RE =
-    /^(?:if you have|share(?: your)?|show us)\s+photos\s+with\s+dominant\s+shades\s+of\s+red,\s*orange,?\s+(?:and|or)\s+yellow\b/;
+    /(?:^|—)\s*(?:(if[\s—]+you[\s—]+have)|(?:please[\s—]+)?(?:share|show[\s—]+us|submit|enter)(?:[\s—]+your)?(?:[\s—]+best)?)[\s—]+photos[\s—]+with[\s—]+dominant[\s—]+shades[\s—]+of[\s—]+red,[\s—]*orange,?[\s—]+(?:and|or)[\s—]+yellow\b(.*)$/;
+const WARM_PALETTE_INVITATION_RE = /^\s*[,—][\s—]*(?:now is the time to )?(?:please )?(?:share|show|submit|enter)\b/;
+
+const asksForWarmPalette = (description: string): boolean =>
+    htmlToText(description)
+        .split(/[.!?]+/)
+        .some((sentence) => {
+            const request = sentence.trim().match(WARM_PALETTE_REQUEST_RE);
+            return request !== null && (!request[1] || WARM_PALETTE_INVITATION_RE.test(request[2]));
+        });
 
 // A phrase inside straight or curly quotes, spaces allowed inside them
 // ("title of " Photographer of the Week ""). The phrase is untrusted API text,
@@ -333,19 +344,14 @@ const readChallengeTheme = (
     const title = typeof challenge?.title === 'string' ? challenge.title.slice(0, MAX_TOKENISE_CHARS) : '';
     if (title.trim() === '' || readChallengeLetter(challenge) || parseNegation(title, ignoreWords).active)
         return UNCONFIRMED;
-    const message = challenge?.welcome_message;
-    const description =
-        typeof message === 'string'
-            ? message
-                  .slice(0, MAX_TOKENISE_CHARS)
-                  .replace(/<[^>]*>/g, ' ')
-                  .toLowerCase()
-            : '';
+    const message =
+        typeof challenge?.welcome_message === 'string' ? challenge.welcome_message.slice(0, MAX_TOKENISE_CHARS) : '';
+    const description = message.replace(/<[^>]*>/g, ' ').toLowerCase();
     if (OPEN_THEME_RE.test(title) || OPEN_THEME_RE.test(description)) return OPEN;
     const subject = titleSubject(title, ignoreWords);
     if (/^(?:facing\s+the\s+camera|looking\s+(?:directly\s+)?(?:at|into)\s+the\s+camera)$/i.test(subject.trim()))
         return { kind: 'eye-contact', subjects: ['portrait', 'face', 'person'] };
-    if (WARM_PALETTE_TITLE_RE.test(subject.trim()) && WARM_PALETTE_REQUEST_RE.test(description.trim()))
+    if (WARM_PALETTE_TITLE_RE.test(subject.trim()) && asksForWarmPalette(message.toLowerCase()))
         return { kind: 'warm-palette', subjects: ['red', 'orange', 'yellow'] };
     const fromTitle = tokenise(subject, { ignoreWords, compounds: 'replace' });
     // A title of pure boilerplate ("Best of the Best") can still carry its

@@ -185,17 +185,32 @@ const toLogit = (score: number | undefined): number => {
     return Math.log(p / (1 - p));
 };
 
-const scoreCandidates = (candidates: Array<{ id: string; url: string | null }>, prompts: string[]) =>
+const scorablePhotos = (ids: string[], eligible: PickerPhoto[], allowPartial: boolean) => {
+    const byId = new Map(eligible.map((photo) => [String(photo.id), photo]));
+    const candidates: Array<{ id: string; url: string }> = [];
+    for (const id of ids) {
+        const url = entryPhotoUrl(byId.get(String(id)), { size: 256, fit: true });
+        if (url) candidates.push({ id, url });
+        else if (!allowPartial) return [];
+    }
+    return candidates;
+};
+
+const scoreCandidates = (candidates: Array<{ id: string; url: string }>, prompts: string[], allowPartial: boolean) =>
     withClassifier(async (classifier) => {
         const scored: Array<{ id: string; logits: number[] }> = [];
         for (const { id, url } of candidates) {
-            // The caller checked that every candidate has a URL.
-            const results = await classifier(url as string, prompts);
-            const logits = prompts.map((prompt) => toLogit(results?.find?.((r) => r.label === prompt)?.score));
-            if (!logits.every(Number.isFinite)) return null;
-            scored.push({ id, logits });
+            try {
+                const results = await classifier(url, prompts);
+                const logits = prompts.map((prompt) => toLogit(results?.find?.((r) => r.label === prompt)?.score));
+                if (logits.every(Number.isFinite)) scored.push({ id, logits });
+                else if (!allowPartial) return null;
+            } catch (error) {
+                if (!allowPartial) throw error;
+                // A failed thumbnail leaves the other palette scores usable.
+            }
         }
-        return scored;
+        return scored.length > 0 ? scored : null;
     });
 
 /**
@@ -285,6 +300,11 @@ const orderByVisualFit = async (
     return [...acceptedIds, ...rejected.map((item) => item.id)];
 };
 
+const visualOrderMessage = (original: string[], picked: string[], challengeTag: string): string =>
+    picked.some((id, index) => id !== original[index])
+        ? `Visual check re-ranked picks for ${challengeTag}: ${original.map(oneLine).join(', ')} → ${picked.map(oneLine).join(', ')}`
+        : `Visual check kept pick order for ${challengeTag}: no replacement ranked higher`;
+
 /**
  * Re-rank the head of a tag-ranked shortlist by what the photos show.
  *
@@ -320,28 +340,27 @@ const rankVisually = async (
     // lexicon's table — load it before reading the title. Never rejects.
     await lexicon.isAvailable();
     const prompts = challengePrompts(challenge, ignoreWords);
+    const warmPalette = prompts[0] === WARM_PALETTE_PROMPT;
+    const requirePaletteMatch = warmPalette && skipOnAbstain;
     const log = logger.withCategory('autoSubmit');
-    const keepOriginal = (reason: string, detail: unknown = null) => {
-        log.info(`Visual check ${reason} for ${logger.challengeTag(challenge)}; kept tag order`, detail);
-        return original;
+    const fallback = (reason: string, detail: unknown = null, skip = requirePaletteMatch) => {
+        const outcome = skip ? '. No photo selected.' : '; kept tag order';
+        log.info(`Visual check ${reason} for ${logger.challengeTag(challenge)}${outcome}`, detail);
+        return skip ? [] : original;
     };
-    if (prompts.length === 0 || rankedIds.length === 0) return keepOriginal('skipped: no visual subject or candidates');
-    const byId = new Map(eligible.map((photo) => [String(photo.id), photo]));
+    if (prompts.length === 0 || rankedIds.length === 0) return fallback('skipped: no visual subject or candidates');
     const shortlist = rankedIds.slice(0, Math.max(MAX_IMAGES, wantCount));
-    const candidates = shortlist.map((id) => ({
-        id,
-        url: entryPhotoUrl(byId.get(String(id)), { size: 256, fit: true }),
-    }));
-    if (candidates.some((item) => !item.url)) return keepOriginal('skipped: candidate photo URL unavailable');
+    const candidates = scorablePhotos(shortlist, eligible, warmPalette);
+    if (candidates.length === 0) return fallback('skipped: candidate photo URL unavailable');
     try {
-        if (!(await hasBundledModel())) return keepOriginal('skipped: model unavailable');
-        const scored = await scoreCandidates(candidates, prompts);
-        if (!scored) return keepOriginal('found invalid model scores');
+        if (!(await hasBundledModel())) return fallback('skipped: model unavailable');
+        const scored = await scoreCandidates(candidates, prompts, warmPalette);
+        if (!scored) return fallback('found invalid model scores');
         let breakdown: JointBreakdown = {};
         const order = await orderByVisualFit(scored, onVisualEvidence, {
             inputs: jointInputs,
             // A strong palette match must not make a weak candidate count as confirmed.
-            minimumFit: prompts[0] === WARM_PALETTE_PROMPT ? ABSTAIN_LOGIT : -Infinity,
+            minimumFit: warmPalette ? ABSTAIN_LOGIT : -Infinity,
             // A votes lookup that fails must not lose the vision split: the photos count as unknown.
             loadVotes: async (ids) => {
                 try {
@@ -359,24 +378,16 @@ const rankVisually = async (
             },
         });
         const detail = { prompts, scores: scored };
-        if (order === null) {
-            if (!skipOnAbstain) return keepOriginal('abstained', detail);
-            log.info(`Visual check abstained for ${logger.challengeTag(challenge)}. No photo selected.`, detail);
-            return [];
-        }
+        if (order === null) return fallback('abstained', detail, skipOnAbstain);
         const picked = [...order, ...rankedIds.slice(shortlist.length)].slice(0, wantCount);
-        const changed = picked.some((id, index) => id !== original[index]);
-        const outcome = changed
-            ? `re-ranked picks for ${logger.challengeTag(challenge)}: ${original.map(oneLine).join(', ')} → ${picked.map(oneLine).join(', ')}`
-            : `kept pick order for ${logger.challengeTag(challenge)}: no replacement ranked higher`;
-        log.info(`Visual check ${outcome}`, { ...detail, joint: breakdown });
+        log.info(visualOrderMessage(original, picked, logger.challengeTag(challenge)), { ...detail, joint: breakdown });
         return picked;
     } catch (error) {
         log.warning(
             `Visual check unavailable for ${logger.challengeTag(challenge)}: ${errorMessage(error) || error}`,
             null,
         );
-        return original;
+        return requirePaletteMatch ? [] : original;
     }
 };
 

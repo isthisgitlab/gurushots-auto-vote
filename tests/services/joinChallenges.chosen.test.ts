@@ -92,6 +92,7 @@ import type * as entryAgeStoreModule from '../../src/ts/core/entryAgeStore';
 import type { PhotoPoolView } from '../../src/ts/core/settings';
 import type { Challenge } from '../../src/ts/core/types/gurushots';
 import type { PickerPhoto } from '../../src/ts/core/types/photoPicker';
+import { platform } from '../../src/ts/core/platform/port';
 import type { RawJsonStore } from '../../src/ts/core/types/stores';
 import type { JoinDeps } from '../../src/ts/core/services/joinChallenges';
 const { performJoin, runJoinPass, joinChallengeSingle, resolveJoinSetting, inFlight } =
@@ -175,6 +176,7 @@ describe('Auto-Join for Warming Colors', () => {
     });
     const tank = photo('tank', ['War', 'Tank', 'Military']);
     const warm = photo('sunset', ['Orange', 'Sunset']);
+    const taggedTank = { ...tank, labels: ['Red', 'Tank'] };
     const autocompleteTags = new Map([['war', ['war']]]);
     const searchTagAutocomplete: NonNullable<JoinDeps['searchTagAutocomplete']> = async (_token, term) =>
         autocompleteTags.get(term) ?? [];
@@ -207,6 +209,60 @@ describe('Auto-Join for Warming Colors', () => {
             expect((await performJoin(palette, 'tok', deps, cost)).status).toBe('skipped-no-photo');
             expect(deps.submitToChallenge).not.toHaveBeenCalled();
             expect(deps.coinsUnlock).not.toHaveBeenCalled();
+            expect(lines.info).toContain(
+                `challenge ${palette.id}: Auto-Join skipped. No photo showed confirmed warm colors. Choose a photo in Discover Challenges.`,
+            );
+        },
+    );
+
+    test('checks the untagged sunset with the real verifier after the tagged tank fails', async () => {
+        const tankId = 'a'.repeat(32);
+        const sunsetId = 'b'.repeat(32);
+        const owner = 'f'.repeat(32);
+        const photos: PickerPhoto[] = [
+            { ...taggedTank, id: tankId, member_id: owner },
+            { ...warm, id: sunsetId, member_id: owner, labels: ['Sunset'] },
+        ];
+        const classifier = jest.fn(async (url: string, prompts: string[]) =>
+            prompts.map((label) => ({ label, score: url.includes(sunsetId) ? 0.01 : 0.00001 })),
+        );
+        const verifier = jest.requireActual<typeof visionModule>('../../src/ts/core/services/visionVerifier');
+        const model = platform().assets.visionModel;
+        const bundled = jest.spyOn(model, 'bundled').mockResolvedValue(true);
+        const transformers = jest
+            .spyOn(model, 'loadTransformers')
+            .mockResolvedValue(invalid({ env: {}, pipeline: async () => classifier }));
+        verifier.__resetForTests();
+        try {
+            const deps = makeDeps(photos, { rankVisually: verifier.rankVisually });
+            expect((await performJoin(palette, 'tok', deps, 0)).imageId).toBe(sunsetId);
+            expect(deps.submitToChallenge).toHaveBeenCalledWith(palette.id, [sunsetId], 'tok');
+            expect(classifier.mock.calls.map(([url]) => url)).toEqual([
+                expect.stringContaining(tankId),
+                expect.stringContaining(sunsetId),
+            ]);
+        } finally {
+            verifier.__resetForTests();
+            bundled.mockRestore();
+            transformers.mockRestore();
+        }
+    });
+
+    test.each(['no new photo', 'unreadable walk', 'explicit tags'] as const)(
+        'skips after an unconfirmed tag hit with %s',
+        async (mode) => {
+            const getEligiblePhotos = jest.fn(
+                async (_id: string | number, _token: string, opts: { search?: string }) => {
+                    if (!opts.search && mode === 'unreadable walk') throw new Error('library unavailable');
+                    return [taggedTank];
+                },
+            );
+            if (mode === 'explicit tags') settings.getEffectiveTagSetting.mockReturnValue(['red']);
+            const deps = makeDeps([taggedTank], { getEligiblePhotos });
+
+            expect((await performJoin(palette, 'tok', deps, 0)).status).toBe('skipped-no-photo');
+            expect(deps.submitToChallenge).not.toHaveBeenCalled();
+            expect(getEligiblePhotos.mock.calls.some(([, , opts]) => !opts.search)).toBe(mode !== 'explicit tags');
         },
     );
 

@@ -13,7 +13,13 @@ import {
     resolveMissingChosen,
     resolveSemanticScores,
 } from '../autoFill';
-import { buildChosenCandidates, finalizePick, jointInputsOf, readChallengeTheme } from '../photoPicker';
+import {
+    buildChosenCandidates,
+    buildSearchTerms,
+    finalizePick,
+    jointInputsOf,
+    readChallengeTheme,
+} from '../photoPicker';
 import { createStatsBudget, createVotesLoader } from '../photoStats';
 import { rankVisually } from '../visionVerifier';
 import type { Challenge } from '../../types/gurushots';
@@ -49,6 +55,7 @@ const loadJoinCandidates = async (
     token: string,
     deps: JoinDeps,
     tagOpts: TagOptions,
+    unfilteredOnly = false,
 ): Promise<{ eligible: PickerPhoto[]; walkedUnfiltered: boolean } | null> => {
     const trace = { walkedUnfiltered: false, readFailed: false };
     try {
@@ -61,6 +68,7 @@ const loadJoinCandidates = async (
             // has to be too.
             searchTagAutocomplete: deps.searchTagAutocomplete,
             getCurrentMemberProfile: deps.getCurrentMemberProfile,
+            unfilteredOnly,
             trace,
         });
         if (trace.readFailed) {
@@ -131,7 +139,7 @@ const pickRankedJoinPhoto = async (
         eligible,
         chosenSettings,
         ignoreWords,
-        ignoreChosenOnly,
+        requirePaletteMatch,
         manual,
         submitWithoutTagMatch,
     }: {
@@ -140,7 +148,7 @@ const pickRankedJoinPhoto = async (
         eligible: PickerPhoto[];
         chosenSettings: ReturnType<typeof resolveJoinChosen>;
         ignoreWords: IgnoreWords;
-        ignoreChosenOnly: boolean;
+        requirePaletteMatch: boolean;
         manual: boolean;
         submitWithoutTagMatch: boolean;
     },
@@ -153,8 +161,7 @@ const pickRankedJoinPhoto = async (
     if (chosenSettings.inOrder ? hasChosen : chosenRanked.length === 1) {
         return { id: chosenRanked[0], reason: 'picked' };
     }
-    const mustConfirmPalette =
-        !ignoreChosenOnly && !hasChosen && readChallengeTheme(challenge, ignoreWords).kind === 'warm-palette';
+    const mustConfirmPalette = requirePaletteMatch && !hasChosen;
     let confirmedIds: ReadonlySet<string> = new Set();
     const [picked] = await (deps.rankVisually || rankVisually)(challenge, shortlist, eligible, 1, {
         logger,
@@ -177,6 +184,65 @@ const pickRankedJoinPhoto = async (
     return picked && (!mustConfirmPalette || confirmedIds.has(picked))
         ? { id: picked, reason: 'picked' }
         : { id: null, reason: 'no-photo' };
+};
+
+const joinCandidatePicker = (
+    challenge: Challenge,
+    token: string,
+    deps: JoinDeps,
+    {
+        tagOpts,
+        chosenSettings,
+        enforceOnly,
+        submitWithoutTagMatch,
+        requirePaletteMatch,
+        manual,
+        suggestedIds,
+        checkedIds,
+    }: {
+        tagOpts: TagOptions & { ignoreWords: IgnoreWords };
+        chosenSettings: ReturnType<typeof resolveJoinChosen>;
+        enforceOnly: boolean;
+        submitWithoutTagMatch: boolean;
+        requirePaletteMatch: boolean;
+        manual: boolean;
+        suggestedIds: ReadonlySet<string>;
+        checkedIds: Set<string>;
+    },
+) => {
+    const { ignoreWords } = tagOpts;
+    const chosen =
+        chosenSettings.ids.length > 0
+            ? { ids: chosenSettings.ids, only: enforceOnly, inOrder: chosenSettings.inOrder }
+            : null;
+    return async (eligible: PickerPhoto[]): Promise<JoinPick> => {
+        const semanticScores = await resolveSemanticScores(challenge, eligible, { ignoreWords });
+        const { scored, chosenIds, orderedIds } = buildChosenCandidates(challenge, eligible, {
+            ...tagOpts,
+            submitWithoutTagMatch,
+            semanticScores,
+            suggestedIds,
+            chosen,
+        });
+        const ranked = finalizePick(scored, VISUAL_SHORTLIST, chosenIds, chosen?.inOrder ? orderedIds : null);
+        if (ranked.length === 0) {
+            if (!enforceOnly) return { id: null, reason: 'no-photo' };
+            logChosenSkipOnce(logger, challenge, 'join', 'none-usable');
+            return { id: null, reason: 'no-chosen' };
+        }
+        clearChosenSkip(challenge);
+        for (const id of ranked) checkedIds.add(id);
+        return pickRankedJoinPhoto(challenge, token, deps, {
+            ranked,
+            scored,
+            eligible,
+            chosenSettings,
+            ignoreWords,
+            requirePaletteMatch,
+            manual,
+            submitWithoutTagMatch,
+        });
+    };
 };
 
 /** Pick one eligible entry photo using the shared picker and the challenge's tag and chosen-photo rules. */
@@ -206,11 +272,12 @@ const pickJoinPhoto = async (
         return { id: null, reason: pool.block };
     }
 
-    const loaded = await loadJoinCandidates(challenge, token, deps, {
+    const tagOpts = {
         mustIncludeTags,
         shouldIncludeTags,
         ignoreWords,
-    });
+    };
+    const loaded = await loadJoinCandidates(challenge, token, deps, tagOpts);
     if (loaded === null) return { id: null, reason: 'unreadable' };
     // A chosen photo the themed search missed may still be in the library.
     const missed = await resolveMissingChosen({
@@ -224,46 +291,36 @@ const pickJoinPhoto = async (
         deps: { getEligiblePhotosWalk: deps.getEligiblePhotosWalk, logger },
         label: 'join',
     });
-    const eligible = [...loaded.eligible, ...missed];
-    const semanticScores = await resolveSemanticScores(challenge, eligible, { ignoreWords });
     // Suggestions exist only for an un-joined challenge, which is the only kind
     // a join pick sees; auto-fill of already-joined challenges gets none.
     const suggestedIds = await suggestedIdsFor(challenge, token, deps);
-    // A shortlist, not one photo, so the visual re-rank a fill applies can
-    // promote an on-theme alternative here too. The scored entries are kept:
-    // the re-rank weighs their tier values together with the model's fit and the votes.
-    // The candidates are library photo records, the shape the picker ranks.
-    const chosen =
-        chosenSettings.ids.length > 0
-            ? { ids: chosenSettings.ids, only: enforceOnly, inOrder: chosenSettings.inOrder }
-            : null;
-    const { scored, chosenIds, orderedIds } = buildChosenCandidates(challenge, eligible as PickerPhoto[], {
-        mustIncludeTags,
-        shouldIncludeTags,
-        submitWithoutTagMatch,
-        semanticScores,
-        ignoreWords,
-        suggestedIds,
-        chosen,
-    });
-    const ranked = finalizePick(scored, VISUAL_SHORTLIST, chosenIds, chosen?.inOrder ? orderedIds : null);
-    if (ranked.length === 0) {
-        if (!enforceOnly) return { id: null, reason: 'no-photo' };
-        // With Submit Only the pool held nothing but chosen photos.
-        logChosenSkipOnce(logger, challenge, 'join', 'none-usable');
-        return { id: null, reason: 'no-chosen' };
-    }
-    clearChosenSkip(challenge);
-    return pickRankedJoinPhoto(challenge, token, deps, {
-        ranked,
-        scored,
-        eligible,
+    const requirePaletteMatch = !ignoreChosenOnly && readChallengeTheme(challenge, ignoreWords).kind === 'warm-palette';
+    const checkedIds = new Set<string>();
+    const pickFrom = joinCandidatePicker(challenge, token, deps, {
+        tagOpts,
         chosenSettings,
-        ignoreWords,
-        ignoreChosenOnly,
-        manual,
+        enforceOnly,
         submitWithoutTagMatch,
+        requirePaletteMatch,
+        manual,
+        suggestedIds,
+        checkedIds,
     });
+
+    const first = await pickFrom([...loaded.eligible, ...missed]);
+    if (!requirePaletteMatch || first.reason !== 'no-photo') return first;
+    if (!loaded.walkedUnfiltered && buildSearchTerms(null, tagOpts).length === 0) {
+        const walked = await loadJoinCandidates(challenge, token, deps, tagOpts, true);
+        if (walked) {
+            const second = await pickFrom(walked.eligible.filter((photo) => !checkedIds.has(String(photo.id))));
+            if (second.id) return second;
+        }
+    }
+    cat().info(
+        `${logger.challengeTag(challenge)}: Auto-Join skipped. No photo showed confirmed warm colors. Choose a photo in Discover Challenges.`,
+        null,
+    );
+    return first;
 };
 
 export type { JoinPick };

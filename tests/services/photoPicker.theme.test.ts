@@ -48,9 +48,25 @@ describe('warm palette', () => {
     });
 
     test.each([
+        `Welcome, photographers! ${request}`,
+        `Welcome, photographers<br>${request}`,
+        `&nbsp;${request}`,
+        'Please share your best photos with dominant shades of red, orange, and yellow.',
+        'Share photos with dominant shades of red,<br>orange and yellow.',
+        'Share<br>photos with dominant shades of red, orange and yellow.',
+        'If you have photos with dominant shades of red, orange and yellow — share them.',
+    ])('accepts an affirmative request in %s', (welcome_message) => {
+        expect(readChallengeTheme({ ...challenge, welcome_message }).kind).toBe('warm-palette');
+    });
+
+    test.each([
         { title: 'Garden Colors', welcome_message: request },
         { title: 'Warming Colors', welcome_message: `Open theme. ${request}` },
         { title: 'Warm Colours', welcome_message: 'Share photos without dominant shades of red, orange and yellow.' },
+        {
+            title: 'Warm Colours',
+            welcome_message: 'If you have photos with dominant shades of red, orange and yellow, do not submit them.',
+        },
         { title: 'Warming Colors', welcome_message: 'Enjoy the challenge. Red and orange can make it fun.' },
     ])('requires the title and an affirmative palette request ($title)', (candidate) => {
         expect(readChallengeTheme(candidate).kind).not.toBe('warm-palette');

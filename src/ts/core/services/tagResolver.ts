@@ -57,20 +57,20 @@ const MAX_RESOLVED_TAGS = 3;
  * lexicon to confirm it would reject perfectly good tags whenever a word is
  * out of vocabulary.
  *
- * A compound term ("close-up") is additionally matched by its joined stems:
- * the tag's stems joined must equal the term stem joined ("closeup"), which
+ * A compound is additionally matched by its joined stems: the tag's stems
+ * joined must equal the term stem joined ("closeup"), which
  * accepts the spellings "close up", "close-up" and "closeup" — with the
  * lexicon unloaded too, where the compound merge cannot run. The tags "close"
  * and "closes" are rejected.
  */
 const isLexicalMatch = (tag: string, term: string): boolean => {
-    const termStem = stem(term);
+    const termStem = stem(term).replace(/[\s-]/g, '');
     // keepStopwords: a tag is the member's own vocabulary, not challenge
     // boilerplate — "body part" must keep both words.
-    const tagStems = tokenise(tag, { keepStopwords: true, compounds: 'replace' });
-    if (tagStems.includes(termStem)) return true;
-    if (!termStem.includes('-')) return false;
-    return tagStems.join('') === termStem.replace(/-/g, '');
+    const tagStems = tokenise(tag, { keepStopwords: true, compounds: 'replace' }).map((part) =>
+        part.replaceAll('-', ''),
+    );
+    return tagStems.includes(termStem) || (tagStems.length > 1 && tagStems.join('') === termStem);
 };
 
 /**

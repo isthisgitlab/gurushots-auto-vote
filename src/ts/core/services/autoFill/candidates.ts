@@ -233,11 +233,13 @@ const fetchCandidatesForChallenge = async (
         getCurrentMemberProfile,
         usage = 'submit',
         excludeIds = null,
+        unfilteredOnly = false,
         trace,
     }: Pick<RankDeps, 'getEligiblePhotos' | 'searchTagAutocomplete' | 'getCurrentMemberProfile' | 'logger'> & {
         logLabel?: string;
         usage?: string;
         excludeIds?: Set<string> | null;
+        unfilteredOnly?: boolean;
         trace?: { walkedUnfiltered: boolean; readFailed?: boolean; truncated?: boolean };
     },
 ): Promise<PickerPhoto[]> => {
@@ -253,7 +255,7 @@ const fetchCandidatesForChallenge = async (
     // here, so this one await covers the scoring that follows too. Never
     // rejects: an unavailable asset resolves false and ordering stays positional.
     await lexicon.isAvailable();
-    const terms = buildSearchTerms(challenge, tagOpts);
+    const terms = unfilteredOnly ? [] : buildSearchTerms(challenge, tagOpts);
     // A letter challenge ("Begins With L") yields no search terms on purpose —
     // the library is fetched unfiltered and narrowed client-side by the letter
     // tag filter in pickPhotosForChallenge. Leave a breadcrumb so a "wrong photo"

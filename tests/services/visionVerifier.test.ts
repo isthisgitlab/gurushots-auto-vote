@@ -277,23 +277,68 @@ describe('orderByVisualFit', () => {
 describe('rankVisually', () => {
     const ids = ['a', 'b', 'c'].map(hex);
     const eligible = ['a', 'b', 'c'].map(photo);
+    const palette = {
+        title: 'Warming Colors',
+        welcome_message: 'If you have photos with dominant shades of red, orange and yellow, share them.',
+    };
 
-    test('only confirms a palette candidate that individually clears the visual threshold', async () => {
-        // The middle score is inside the best photo's relative margin but below the absolute threshold.
-        logitsBy({ a: [-6.9], b: [-4.98], c: [-13.03] });
-        const challenge = {
-            title: 'Warming Colors',
-            welcome_message: 'If you have photos with dominant shades of red, orange and yellow, share them.',
-        };
+    test.each([
+        [-6.9, -4.98],
+        [-7, -4],
+    ])('confirms the strong palette match and rejects %f beside %f', async (weak, strong) => {
+        // The first case needs the absolute threshold to reject the weaker photo.
+        logitsBy({ a: [weak], b: [strong], c: [-13.03] });
         const onVisualEvidence = jest.fn<void, [Set<string>]>();
         expect(
-            await rankVisually(challenge, ids, eligible, 1, { logger: makeLogger(), onVisualEvidence, ...joint() }),
+            await rankVisually(palette, ids, eligible, 1, { logger: makeLogger(), onVisualEvidence, ...joint() }),
         ).toEqual([hex('b')]);
         expect(onVisualEvidence).toHaveBeenCalledWith(new Set([hex('b')]));
         expect(mockClassifier).toHaveBeenCalledWith(expect.any(String), [
             'a photo dominated by warm colors such as red, orange or yellow',
         ]);
     });
+
+    test('keeps a confirmed palette photo when another thumbnail cannot be read', async () => {
+        logitsBy({ b: [-4.98] });
+        mockClassifier.mockRejectedValueOnce(new Error('thumbnail unavailable'));
+        const onVisualEvidence = jest.fn<void, [Set<string>]>();
+        expect(
+            await rankVisually(palette, [...ids.slice(0, 2), 'bad-id'], [...eligible, { id: 'bad-id' }], 1, {
+                logger: makeLogger(),
+                onVisualEvidence,
+                skipOnAbstain: true,
+                ...joint(),
+            }),
+        ).toEqual([hex('b')]);
+        expect(onVisualEvidence).toHaveBeenCalledWith(new Set([hex('b')]));
+        expect(mockClassifier).toHaveBeenCalledTimes(2);
+    });
+
+    test('keeps tag order on a thumbnail failure for an ordinary theme', async () => {
+        mockClassifier.mockRejectedValueOnce(new Error('thumbnail unavailable'));
+        const logger = makeLogger();
+        expect(await rankVisually(LEAVES, ids, eligible, 1, { logger, ...joint() })).toEqual([hex('a')]);
+        expect(logger.scoped.warning).toHaveBeenCalledWith(expect.stringContaining('thumbnail unavailable'), null);
+    });
+
+    test.each(['missing photo URLs', 'invalid scores', 'missing model', 'broken model'] as const)(
+        'requires a confirmed palette photo when the verifier has %s',
+        async (failure) => {
+            const logger = makeLogger();
+            const photos = failure === 'missing photo URLs' ? ids.map((id) => ({ id })) : eligible;
+            if (failure === 'invalid scores') mockClassifier.mockResolvedValue([]);
+            if (failure === 'missing model') fs.existsSync.mockReturnValue(false);
+            if (failure === 'broken model')
+                mockTransformers.pipeline.mockRejectedValueOnce(new Error('model unavailable'));
+            expect(await rankVisually(palette, ids, photos, 1, { logger, skipOnAbstain: true, ...joint() })).toEqual(
+                [],
+            );
+            expect(logger.scoped.info).not.toHaveBeenCalledWith(
+                expect.stringContaining('kept tag order'),
+                expect.anything(),
+            );
+        },
+    );
 
     test('recorded black and white portraits abstention can select no photo', async () => {
         const seeds = '0123456789ab'.split('');
