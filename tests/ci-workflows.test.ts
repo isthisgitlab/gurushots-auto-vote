@@ -95,6 +95,13 @@ test.each([
 
 describe('optional release attempts', () => {
     const success = { result: 'success', outputs: {} };
+    const requiredBuilds = {
+        build: success,
+        'build-cli-arm': success,
+        'sign-android': success,
+        'version-bump': success,
+        'remote-page': success,
+    };
     const evaluate = (expression: string, context: object): unknown => {
         const source = expression.replace(/^\$\{\{\s*|\s*\}\}$/g, '').replace(/\.([a-z]+(?:-[a-z]+)+)/g, '["$1"]');
         return vm.runInNewContext(source, context);
@@ -119,6 +126,7 @@ describe('optional release attempts', () => {
         expect(run('failure', '')).toBe(true);
         expect(run('cancelled', '')).toBe(true);
         expect(run('success', '')).toBe(true);
+        expect(run('skipped', '')).toBe(false);
         expect(run('failure', '', true)).toBe(false);
     });
 
@@ -139,11 +147,7 @@ describe('optional release attempts', () => {
         'requires %s to succeed even when optional macOS jobs fail',
         (job) => {
             const needs = {
-                build: success,
-                'build-cli-arm': success,
-                'sign-android': success,
-                'version-bump': success,
-                'remote-page': success,
+                ...requiredBuilds,
                 'build-mac': { result: 'cancelled' },
                 'retry-mac': { result: 'failure' },
             };
@@ -159,6 +163,28 @@ describe('optional release attempts', () => {
             expect(run(needs, true)).toBe(false);
         },
     );
+
+    test('attestation runs after successful release selection even when the macOS retry was skipped', () => {
+        const github = { event_name: 'push' };
+        const selected = condition('select-release', {
+            github,
+            needs: { ...requiredBuilds, 'build-mac': success, 'retry-mac': { result: 'skipped' } },
+            cancelled: () => false,
+        });
+        expect(selected).toBe(true);
+        // The local evaluator runs only the written expression. This status check suppresses GitHub's implicit success().
+        expect(build.jobs.attest.if).toContain('!cancelled()');
+        const run = (selection: string, cancelled = false) =>
+            condition('attest', {
+                github,
+                needs: { 'select-release': { result: selection } },
+                cancelled: () => cancelled,
+            });
+        expect(run('success')).toBe(true);
+        expect(run('failure')).toBe(false);
+        expect(run('skipped')).toBe(false);
+        expect(run('success', true)).toBe(false);
+    });
 
     test('publication permits two unsuccessful attestation attempts only after required jobs passed', () => {
         const needs = {

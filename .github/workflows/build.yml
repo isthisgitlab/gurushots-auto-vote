@@ -305,6 +305,7 @@ jobs:
         needs: [version-bump, build-mac]
         if: >-
             !cancelled() && github.event_name == 'push' && needs.version-bump.result == 'success' &&
+            needs.build-mac.result != 'skipped' &&
             (needs.build-mac.result != 'success' || needs.build-mac.outputs.artifact-id == '')
         runs-on: macos-26
         timeout-minutes: 45
@@ -617,7 +618,7 @@ jobs:
         needs: [build, build-cli-arm, sign-android, version-bump, remote-page, select-release]
         runs-on: ubuntu-latest
         timeout-minutes: 10
-        if: github.event_name == 'push'
+        if: ${{ !cancelled() && needs.select-release.result == 'success' }}
         continue-on-error: true
         # id-token: write lets the attestation step request a Sigstore OIDC token
         # to sign with; attestations: write lets it store the signed attestation
@@ -679,6 +680,7 @@ jobs:
         needs: [version-bump, select-release, attest]
         if: >-
             !cancelled() && needs.select-release.result == 'success' &&
+            needs.attest.result != 'skipped' &&
             (needs.attest.result != 'success' || needs.attest.outputs.attestation-id == '')
         runs-on: ubuntu-latest
         timeout-minutes: 10
