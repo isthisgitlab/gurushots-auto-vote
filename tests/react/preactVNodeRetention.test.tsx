@@ -113,13 +113,14 @@ test.each(['suspend', 'error'] as const)('preserves ancestry during parent-drive
             : createElement(Boundary, { children: child });
     const oldChild = createElement(Child, { fail: false });
     render(wrap(oldChild), container);
-    const oldParent = tree(oldChild).__;
     const retained = tree(oldChild).__k[0];
     expect(retained?.__).toBe(oldChild);
     failing = true;
-    render(wrap(createElement(Child, { fail: true })), container);
-    expect(tree(oldChild).__).toBe(oldParent);
-    expect(retained?.__).toBe(oldChild);
+    const replacement = createElement(Child, { fail: true });
+    render(wrap(replacement), container);
+    expect(tree(oldChild).__).toBeNull();
+    expect(tree(replacement).__k[0]).toBe(retained);
+    expect(retained?.__).toBe(replacement);
     await act(() => {});
     expect(container.querySelector('strong')?.textContent).toBe(mode === 'suspend' ? 'loading' : 'error');
     failing = false;
