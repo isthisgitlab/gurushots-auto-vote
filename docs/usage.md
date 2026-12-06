@@ -129,10 +129,10 @@ Settings are shared with the GUI: a `set-setting` from the CLI is picked up by t
 > Replace `[platform]` below with `mac`, `linux`, or `linux-arm`.
 
 ```bash
-./gurucli-v1.16.15-[platform] set-global-default exposure 80
-./gurucli-v1.16.15-[platform] set-setting onlyBoost true --challenge=12345
-./gurucli-v1.16.15-[platform] list-settings --challenge=12345
-./gurucli-v1.16.15-[platform] logs --error --lines=50
+./gurucli-v1.16.16-[platform] set-global-default exposure 80
+./gurucli-v1.16.16-[platform] set-setting onlyBoost true --challenge=12345
+./gurucli-v1.16.16-[platform] list-settings --challenge=12345
+./gurucli-v1.16.16-[platform] logs --error --lines=50
 ```
 
 ## ⚙️ How Voting Works
