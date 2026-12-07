@@ -70,6 +70,60 @@ jacoco {
     toolVersion = rootProject.ext.jacocoVersion
 }
 
+def jacocoFilterSources = configurations.detachedConfiguration(
+    dependencies.create("org.jacoco:org.jacoco.core:${rootProject.ext.jacocoVersion}:sources")
+)
+jacocoFilterSources.transitive = false
+def jacocoFilterPatch = file('jacoco-kotlin-25/filters.patch.json')
+def jacocoFilterSourceDir = layout.buildDirectory.dir('jacoco-kotlin-25/sources')
+def jacocoVerificationMode = gradle.startParameter.dependencyVerificationMode
+def prepareJacocoKotlinFilters = tasks.register('prepareJacocoKotlinFilters') {
+    inputs.files(jacocoFilterSources)
+    inputs.file(jacocoFilterPatch)
+    inputs.property('dependencyVerificationMode', jacocoVerificationMode.toString())
+    outputs.dir(jacocoFilterSourceDir)
+    doFirst {
+        if (jacocoVerificationMode != org.gradle.api.artifacts.verification.DependencyVerificationMode.STRICT ||
+            !rootProject.file('gradle/verification-metadata.xml').isFile() ||
+            !gradle.startParameter.writeDependencyVerifications.isEmpty()) {
+            throw new GradleException('JaCoCo source preparation requires strict dependency verification')
+        }
+    }
+    doLast {
+        def patch = new groovy.json.JsonSlurper().parse(jacocoFilterPatch)
+        if (patch.base != "org.jacoco:org.jacoco.core:${rootProject.ext.jacocoVersion}:sources") {
+            throw new GradleException('JaCoCo patch version does not match the configured analyzer')
+        }
+        def filterPath = 'org/jacoco/core/internal/analysis/filter/'
+        def outputDir = jacocoFilterSourceDir.get().asFile
+        delete outputDir
+        patch.changes.groupBy { it.file }.each { name, changes ->
+            def sources = zipTree(jacocoFilterSources.singleFile).matching { include filterPath + name }.files
+            if (sources.size() != 1) throw new GradleException("Missing JaCoCo source: $name")
+            def text = sources.first().getText('UTF-8')
+            changes.each { change ->
+                def before = change.before.join('')
+                def after = change.after.join('')
+                def offset = text.indexOf(before)
+                if (offset < 0 || text.indexOf(before, offset + 1) >= 0) {
+                    throw new GradleException("JaCoCo patch mismatch: $name")
+                }
+                text = text.substring(0, offset) + after + text.substring(offset + before.length())
+            }
+            def target = new File(outputDir, filterPath + name)
+            target.parentFile.mkdirs()
+            target.setText(text, 'UTF-8')
+        }
+    }
+}
+def compileJacocoKotlinFilters = tasks.register('compileJacocoKotlinFilters', JavaCompile) {
+    dependsOn prepareJacocoKotlinFilters
+    source jacocoFilterSourceDir
+    classpath = configurations.jacocoAnt
+    destinationDirectory = layout.buildDirectory.dir('jacoco-kotlin-25/classes')
+    options.release = 8
+}
+
 // JVM unit-test coverage report (XML for Coveralls, HTML for humans) and the
 // 100% gate that fails the build on any uncovered code:
 //   ./gradlew testDebugUnitTest jacocoTestReport jacocoTestCoverageVerification
@@ -79,6 +133,7 @@ jacoco {
 def configureJacocoInputs = { task ->
     def unitTests = tasks.named('testDebugUnitTest', Test)
     task.dependsOn unitTests
+    task.jacocoClasspath = files(compileJacocoKotlinFilters, configurations.jacocoAnt)
     task.group = 'verification'
 
     def generated = [
@@ -120,6 +175,8 @@ tasks.register('jacocoTestCoverageVerification', JacocoCoverageVerification) {
         }
     }
 }
+
+apply from: 'jacoco-kotlin-25-regression.gradle'
 
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')

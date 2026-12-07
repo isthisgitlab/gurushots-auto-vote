@@ -46,6 +46,7 @@
         "build:site:css": "tailwindcss -i ./scripts/site/site.css -o ./dist-site/styles.css --minify",
         "build:android": "pnpm run turbo run package:android-full",
         "build:android:lite": "pnpm run turbo run package:android-lite",
+        "android:checksums": "bash scripts/android-verification-metadata.sh --checksums",
         "android:open": "pnpm exec cap open android",
         "build:linux": "pnpm run turbo run package:electron-linux",
         "build:linux-arm": "pnpm run turbo run package:electron-linux-arm",

@@ -1,0 +1,79 @@
+import groovy.xml.XmlSlurper
+
+def patchedAnalysis = tasks.named('jacocoTestReport', JacocoReport).map { it.jacocoClasspath }
+def configureFixtureInputs = { task, analysis ->
+    def unitTests = tasks.named('testDebugUnitTest', Test)
+    def fixtureClasses = tasks.named('compileDebugUnitTestKotlin').flatMap { it.destinationDirectory }.map {
+        fileTree(it) {
+            include '**/Kotlin25CoverageFixtures.class', '**/Kotlin25CoverageFixtures$*.class'
+        }
+    }
+    task.dependsOn unitTests
+    task.classDirectories.setFrom(fixtureClasses)
+    task.executionData(unitTests.get())
+    task.jacocoClasspath = files(analysis)
+}
+
+def fixtureReport = { name, analysis ->
+    tasks.register(name, JacocoReport) {
+        configureFixtureInputs(it, analysis)
+        reports {
+            xml.required = true
+            xml.outputLocation = layout.buildDirectory.file("reports/jacoco/${name}.xml")
+            html.required = false
+            csv.required = false
+        }
+    }
+}
+def stock = fixtureReport('jacocoKotlin25StockFixtures', configurations.jacocoAnt)
+def patched = fixtureReport('jacocoKotlin25PatchedFixtures', patchedAnalysis)
+
+def regression = tasks.register('jacocoKotlin25Regression') {
+    group = 'verification'
+    dependsOn stock, patched
+    doLast {
+        def slurper = new XmlSlurper(false, false, true)
+        slurper.setFeature('http://apache.org/xml/features/nonvalidating/load-external-dtd', false)
+        def stockXml = slurper.parse(stock.get().reports.xml.outputLocation.get().asFile)
+        def patchedXml = slurper.parse(patched.get().reports.xml.outputLocation.get().asFile)
+        def fixture = 'com/isthisgitlab/gurushotsautovote/Kotlin25CoverageFixtures'
+        def branchCounts = { xml, className, methodName ->
+            def method = xml.'package'.'class'.find { it.@name.text() == className }.method.find {
+                it.@name.text() == methodName
+            }
+            def counter = method.counter.find { it.@type.text() == 'BRANCH' }
+            assert counter.size() == 1: "Missing branch counter for ${className}.${methodName}"
+            [missed: counter.@missed.text().toInteger(), covered: counter.@covered.text().toInteger()]
+        }
+        // The coroutine filter removes both targets of the generated state switch.
+        [[fixture, 'exhaustive', 0], [fixture + '$hoistedCoroutine$1', 'invokeSuspend', 1]].each { owner, method, coveredGenerated ->
+            def stockBranches = branchCounts(stockXml, owner, method)
+            def patchedBranches = branchCounts(patchedXml, owner, method)
+            assert stockBranches.missed == 2
+            assert patchedBranches.missed == 1
+            assert patchedBranches.covered == stockBranches.covered - coveredGenerated
+        }
+        [[fixture, 'explicitDefault'], [fixture + '$multipleCoroutineStates$1', 'invokeSuspend']].each { owner, method ->
+            def stockBranches = branchCounts(stockXml, owner, method)
+            assert stockBranches.missed > 0
+            assert branchCounts(patchedXml, owner, method) == stockBranches
+        }
+    }
+}
+tasks.named('jacocoTestCoverageVerification') {
+    dependsOn regression
+}
+
+// Run separately to confirm the deliberate application-branch misses still fail the gate.
+tasks.register('jacocoKotlin25FixtureCoverageVerification', JacocoCoverageVerification) {
+    configureFixtureInputs(it, patchedAnalysis)
+    violationRules {
+        rule {
+            limit {
+                counter = 'BRANCH'
+                value = 'MISSEDCOUNT'
+                maximum = 0
+            }
+        }
+    }
+}

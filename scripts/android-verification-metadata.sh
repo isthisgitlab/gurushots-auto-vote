@@ -21,6 +21,41 @@
 
 set -euo pipefail
 
+if [ "${1:-}" = "--checksums" ]; then
+    shift
+    if [ "$#" -eq 0 ]; then
+        printf 'Pass one or more Maven artifact URLs.\n' >&2
+        exit 1
+    fi
+    for url in "$@"; do
+        if [[ ! "$url" =~ ^https://(repo\.maven\.apache\.org/maven2|dl\.google\.com/dl/android/maven2)/[a-zA-Z0-9_+./-]+$ ]] ||
+            [[ "${url#https://}" == *//* || "$url" == *'/../'* || "$url" == *'/./'* || "$url" == */ ]]; then
+            printf 'Use an HTTPS artifact URL from Maven Central or Google Maven.\n' >&2
+            exit 1
+        fi
+        artifact=$(mktemp)
+        trap 'rm -f "$artifact"' EXIT
+        status=$(curl --disable --silent --show-error --fail --proto '=https' --output "$artifact" --write-out '%{http_code}' "$url")
+        if [ "$status" != 200 ]; then
+            printf 'HTTP %s while fetching %s\n' "$status" "$url" >&2
+            exit 1
+        fi
+        publisher=$(curl --disable --silent --show-error --fail --proto '=https' --write-out '\n%{http_code}' "$url.sha1")
+        status=${publisher##*$'\n'}
+        publisher=${publisher%$'\n'*}
+        actual=$(shasum -a 1 "$artifact")
+        if [ "$status" != 200 ] || [ "${actual%% *}" != "$(printf '%s' "$publisher" | tr '[:upper:]' '[:lower:]')" ]; then
+            printf 'Could not verify the publisher checksum for %s\n' "$url" >&2
+            exit 1
+        fi
+        actual=$(shasum -a 256 "$artifact")
+        printf '%s\t%s\n' "$url" "${actual%% *}"
+        rm -f "$artifact"
+        trap - EXIT
+    done
+    exit 0
+fi
+
 TASKS=(testDebugUnitTest jacocoTestReport jacocoTestCoverageVerification assembleRelease lint)
 # A tag, not a digest: the image only supplies a JDK and a shell; what is verified is the downloaded artifacts.
 CONTAINER_IMAGE="eclipse-temurin:21-jdk"
