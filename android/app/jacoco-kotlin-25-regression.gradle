@@ -53,6 +53,19 @@ def regression = tasks.register('jacocoKotlin25Regression') {
             assert patchedBranches.missed == 1
             assert patchedBranches.covered == stockBranches.covered - coveredGenerated
         }
+        def missedBranchesOnLine = { xml, lineNumber ->
+            def source = xml.'package'.sourcefile.find { it.@name.text() == 'Kotlin25CoverageFixturesTest.kt' }
+            def line = source.line.find { it.@nr.text().toInteger() == lineNumber }
+            assert line.size() == 1: "Missing fixture source line ${lineNumber}"
+            line.@mb.text().toInteger()
+        }
+        // The when and coroutine start on lines 11 and 16. Their real if branches follow on lines 12 and 17.
+        [11, 16].each { line ->
+            assert missedBranchesOnLine(stockXml, line) == 1
+            assert missedBranchesOnLine(patchedXml, line) == 0
+            assert missedBranchesOnLine(stockXml, line + 1) == 1
+            assert missedBranchesOnLine(patchedXml, line + 1) == 1
+        }
         [[fixture, 'explicitDefault'], [fixture + '$multipleCoroutineStates$1', 'invokeSuspend']].each { owner, method ->
             def stockBranches = branchCounts(stockXml, owner, method)
             assert stockBranches.missed > 0

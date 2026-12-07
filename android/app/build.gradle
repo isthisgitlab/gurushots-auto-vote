@@ -77,15 +77,17 @@ jacocoFilterSources.transitive = false
 def jacocoFilterPatch = file('jacoco-kotlin-25/filters.patch.json')
 def jacocoFilterSourceDir = layout.buildDirectory.dir('jacoco-kotlin-25/sources')
 def jacocoVerificationMode = gradle.startParameter.dependencyVerificationMode
+def writesVerificationMetadata = !gradle.startParameter.writeDependencyVerifications.isEmpty()
 def prepareJacocoKotlinFilters = tasks.register('prepareJacocoKotlinFilters') {
     inputs.files(jacocoFilterSources)
     inputs.file(jacocoFilterPatch)
+    inputs.file(rootProject.file('gradle/verification-metadata.xml'))
     inputs.property('dependencyVerificationMode', jacocoVerificationMode.toString())
+    inputs.property('writesVerificationMetadata', writesVerificationMetadata)
     outputs.dir(jacocoFilterSourceDir)
     doFirst {
         if (jacocoVerificationMode != org.gradle.api.artifacts.verification.DependencyVerificationMode.STRICT ||
-            !rootProject.file('gradle/verification-metadata.xml').isFile() ||
-            !gradle.startParameter.writeDependencyVerifications.isEmpty()) {
+            writesVerificationMetadata) {
             throw new GradleException('JaCoCo source preparation requires strict dependency verification')
         }
     }
