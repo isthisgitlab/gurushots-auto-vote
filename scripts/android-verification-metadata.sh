@@ -33,24 +33,34 @@ if [ "${1:-}" = "--checksums" ]; then
             printf 'Use an HTTPS artifact URL from Maven Central or Google Maven.\n' >&2
             exit 1
         fi
-        artifact=$(mktemp)
-        trap 'rm -f "$artifact"' EXIT
+        downloads=$(mktemp -d)
+        artifact=$downloads/artifact
+        checksum=$downloads/checksum
+        trap 'rm -f "$artifact" "$checksum"; rmdir "$downloads"' EXIT
         status=$(curl --disable --silent --show-error --fail --proto '=https' --output "$artifact" --write-out '%{http_code}' "$url")
         if [ "$status" != 200 ]; then
             printf 'HTTP %s while fetching %s\n' "$status" "$url" >&2
             exit 1
         fi
-        publisher=$(curl --disable --silent --show-error --fail --proto '=https' --write-out '\n%{http_code}' "$url.sha1")
-        status=${publisher##*$'\n'}
-        publisher=${publisher%$'\n'*}
+        status=$(curl --disable --silent --show-error --fail --proto '=https' --output "$checksum" --write-out '%{http_code}' "$url.sha1")
+        # A successful read with this delimiter means the sidecar contains a NUL byte.
+        if IFS= read -r -d '' publisher < "$checksum"; then
+            publisher=''
+        fi
+        if [[ "$publisher" == *$'\n' ]]; then
+            publisher=${publisher%$'\n'}
+            publisher=${publisher%$'\r'}
+        fi
         actual=$(shasum -a 1 "$artifact")
-        if [ "$status" != 200 ] || [ "${actual%% *}" != "$(printf '%s' "$publisher" | tr '[:upper:]' '[:lower:]')" ]; then
+        if [ "$status" != 200 ] || [ "${#publisher}" -ne 40 ] ||
+            [ "${actual%% *}" != "$(printf '%s' "$publisher" | tr '[:upper:]' '[:lower:]')" ]; then
             printf 'Could not verify the publisher checksum for %s\n' "$url" >&2
             exit 1
         fi
         actual=$(shasum -a 256 "$artifact")
         printf '%s\t%s\n' "$url" "${actual%% *}"
-        rm -f "$artifact"
+        rm -f "$artifact" "$checksum"
+        rmdir "$downloads"
         trap - EXIT
     done
     exit 0

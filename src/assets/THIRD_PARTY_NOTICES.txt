@@ -423,7 +423,7 @@ https-proxy-agent 5.0.1
   License: MIT
   Copyright (c) Nathan Rajlich
 
-js-yaml 4.3.2
+js-yaml 4.3.3
   License: MIT
   Copyright (C) 2011-2015 by Vitaly Puzrin
 
@@ -534,7 +534,7 @@ tailwindcss 4.3.5
   License: MIT
   Copyright (c) Tailwind Labs, Inc.
 
-tar 8.1.3
+tar 8.1.4
   License: BlueOak-1.0.0
   Copyright Isaac Z. Schlueter
 
