@@ -13,6 +13,8 @@ import {
     parseNegation,
     readChallengeTheme,
     withoutLetterPhrases,
+    excludedSubjectOf,
+    photoShowsExcluded,
 } from './photoPicker/title';
 import {
     buildChallengeKeywords,
@@ -60,6 +62,8 @@ export {
     withoutLetterPhrases,
     parseNegation,
     descriptionExclusions,
+    excludedSubjectOf,
+    photoShowsExcluded,
     readChallengeTheme,
     stripTags,
     labelWordStems,

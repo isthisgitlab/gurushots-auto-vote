@@ -40,6 +40,16 @@ jest.mock(
     { virtual: true },
 );
 jest.mock('../../src/ts/core/voting/cancellation', () => ({ isCancelled: jest.fn(() => false) }));
+jest.mock('../../src/ts/core/services/semantic/assets', () => {
+    const fs = jest.requireActual<typeof import('node:fs')>('node:fs');
+    const path = jest.requireActual<typeof import('node:path')>('node:path');
+    return {
+        ASSET_NAME: 'semantic-vectors.json',
+        loadLexiconAsset: async (): Promise<unknown> =>
+            JSON.parse(fs.readFileSync(path.join(__dirname, '../../src/assets/semantic-vectors.json'), 'utf8')),
+        __resetForTests: () => {},
+    };
+});
 jest.mock('../../src/ts/core/services/autoFill', () => ({
     // The join's chosen-photos helpers are reached through this facade; they are the real ones.
     ...jest.requireActual<typeof import('../../src/ts/core/services/autoFill/chosenPhotos')>(
@@ -239,6 +249,27 @@ beforeEach(() => {
 });
 
 describe('performJoin — ordering & idempotency', () => {
+    test('joins with a stronger photo after a weak themed search hit', async () => {
+        const realPicker = jest.requireActual<typeof import('../../src/ts/core/services/photoPicker')>(
+            '../../src/ts/core/services/photoPicker',
+        );
+        const realCandidates = jest.requireActual<typeof import('../../src/ts/core/services/autoFill/candidates')>(
+            '../../src/ts/core/services/autoFill/candidates',
+        );
+        const autoFill = jest.mocked(require('../../src/ts/core/services/autoFill') as typeof autoFillModule);
+        autoFill.fetchCandidatesForChallenge.mockImplementationOnce(realCandidates.fetchCandidatesForChallenge);
+        photoPicker.buildChosenCandidates.mockImplementationOnce(realPicker.buildChosenCandidates);
+        photoPicker.finalizePick.mockImplementationOnce(realPicker.finalizePick);
+        const weak = { id: 'weak', labels: ['Portrait'], permission: { allowed: true, message: null } };
+        const strong = { id: 'strong', labels: ['Flight'], permission: { allowed: true, message: null } };
+        const getEligiblePhotos = double<'getEligiblePhotos'>(async (_id, _token, options) =>
+            options?.search ? [weak] : [weak, strong],
+        );
+        const deps = makeDeps({ getEligiblePhotos, rankVisually: abstainingRank() });
+        expect((await performJoin(invalid({ id: 1, title: 'Flight' }), 'tok', deps, 0)).status).toBe('joined');
+        expect(deps.submitToChallenge).toHaveBeenCalledWith(1, ['strong'], 'tok');
+    });
+
     test.each([
         ['Sea', 'Beach', 'Animal', 'Person'],
         ['Sea', 'Parliament', 'Architecture'],

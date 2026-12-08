@@ -122,7 +122,7 @@ const makeLibrary = (library: PickerPhoto[]) =>
             : library,
     );
 
-const eleven = Array.from({ length: 11 }, (_, i) => photo(`auto-${i}`, ['Pink']));
+const eleven = Array.from({ length: 11 }, (_, i) => photo(`auto-${i}`, ['Pink', 'Flower']));
 const CAR = photo('car', ['Car']);
 
 const challenge = (id: number | string = 1) => invalid<Challenge>({ id, title: 'Pink Flowers', url: 'pink-flowers1' });
@@ -176,7 +176,7 @@ describe('Auto-Join for Warming Colors', () => {
     });
     const tank = photo('tank', ['War', 'Tank', 'Military']);
     const warm = photo('sunset', ['Orange', 'Sunset']);
-    const taggedTank = { ...tank, labels: ['Red', 'Tank'] };
+    const taggedTank = { ...tank, labels: ['Red', 'Tank', 'Warming Colors'] };
     const autocompleteTags = new Map([['war', ['war']]]);
     const searchTagAutocomplete: NonNullable<JoinDeps['searchTagAutocomplete']> = async (_token, term) =>
         autocompleteTags.get(term) ?? [];
@@ -327,13 +327,26 @@ describe('the chosen photo is the join photo', () => {
         expect(lines.debug.some((m) => m.includes('join: could not look for your chosen photos: down'))).toBe(true);
     });
 
-    test('an unreadable photo list is a no-photo skip', async () => {
-        withSettings({ chosenPhotos: ['car'] });
-        const deps = makeDeps(undefined, { getEligiblePhotos: jest.fn(async () => []) });
-        deps.getEligiblePhotosWalk = invalid(jest.fn(async () => ({ items: [], truncated: false, nextStart: 0 })));
-        const res = await performJoin(challenge(), 'tok', deps, 0);
-        expect(res).toEqual({ status: 'skipped-no-photo', charged: 0 });
-    });
+    test.each([true, false])(
+        'skips the join when the library is empty or unreadable (unreadable: %s)',
+        async (unreadable) => {
+            withSettings({ chosenPhotos: ['car'] });
+            const getEligiblePhotos = jest.fn<
+                ReturnType<JoinDeps['getEligiblePhotos']>,
+                Parameters<JoinDeps['getEligiblePhotos']>
+            >(async (_id, _token, options) => {
+                if (options?.search) return unreadable ? [photo('weak', ['Pink'])] : [];
+                if (unreadable && options?.readState) options.readState.firstPageFailed = true;
+                return [];
+            });
+            const deps = makeDeps(undefined, { getEligiblePhotos });
+            deps.getEligiblePhotosWalk = invalid(jest.fn(async () => ({ items: [], truncated: false, nextStart: 0 })));
+            const res = await performJoin(challenge(), 'tok', deps, 0);
+            expect(res).toEqual({ status: 'skipped-no-photo', charged: 0 });
+            expect(deps.submitToChallenge).not.toHaveBeenCalled();
+            expect(lines.warning.some((message) => message.includes('its first page failed'))).toBe(unreadable);
+        },
+    );
 });
 
 describe('the chosen photos in the order they were picked, on a join', () => {

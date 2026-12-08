@@ -80,6 +80,286 @@ describe('fetchCandidatesForChallenge — tag resolution', () => {
     beforeEach(() => __resetMemberIdCache());
     afterEach(() => jest.restoreAllMocks());
 
+    test.each([
+        ['Summer', 'Winter'],
+        ['Winter', 'Summer'],
+        ['Indoor', 'Outdoor'],
+        ['Outdoor', 'Indoor'],
+        ['Cat', 'Dog'],
+        ['Dog', 'Cat'],
+        ['Sunrise', 'Sunset'],
+        ['Sunset', 'Sunrise'],
+        ['Spring', 'Autumn'],
+        ['Autumn', 'Spring'],
+        ['Red', 'Blue'],
+        ['Blue', 'Red'],
+        ['Male', 'Female'],
+        ['Female', 'Male'],
+    ])('%s does not accept the contrasting label %s', async (subject, label) => {
+        jest.spyOn(lexicon, 'relatedSearchTerms').mockReturnValue([]);
+        const getEligiblePhotos = jest.fn(
+            async (_id: string | number, _token: string, options: EligibleOptions = {}) =>
+                options.search ? [allowed('weak', [label])] : [allowed('strong', [subject])],
+        );
+        const result = await fetchCandidatesForChallenge(
+            invalid({ id: 'contrast', title: subject }),
+            'tok',
+            {},
+            {
+                getEligiblePhotos,
+                logger: makeLogger().logger,
+            },
+        );
+        expect(getEligiblePhotos.mock.calls.some(([, , options]) => !options?.search)).toBe(true);
+        expect(result.map((photo) => photo.id)).toEqual(expect.arrayContaining(['weak', 'strong']));
+    });
+
+    test.each([
+        ['Fox', 'Fox'],
+        ['Red Panda', 'Fox'],
+    ])('partial labels %s and %s cannot establish the complete subject', async (first, second) => {
+        jest.spyOn(lexicon, 'relatedSearchTerms').mockReturnValue([]);
+        const getEligiblePhotos = jest.fn(
+            async (_id: string | number, _token: string, options: EligibleOptions = {}) =>
+                options.search ? [allowed('weak', [first, second])] : [allowed('strong', ['Red Fox'])],
+        );
+        const result = await fetchCandidatesForChallenge(
+            invalid({ id: 'fox', title: 'Red Fox' }),
+            'tok',
+            {},
+            {
+                getEligiblePhotos,
+                logger: makeLogger().logger,
+            },
+        );
+        expect(getEligiblePhotos.mock.calls.some(([, , options]) => !options?.search)).toBe(true);
+        expect(result.map((photo) => photo.id)).toEqual(expect.arrayContaining(['weak', 'strong']));
+    });
+
+    test('an excluded strong photo cannot qualify an eligible weak photo', async () => {
+        jest.spyOn(lexicon, 'relatedSearchTerms').mockReturnValue([]);
+        const getEligiblePhotos = jest.fn(
+            async (_id: string | number, _token: string, options: EligibleOptions = {}) =>
+                options.search ? [allowed('excluded', ['Flight']), allowed('weak', ['Portrait'])] : [],
+        );
+        await fetchCandidatesForChallenge(
+            invalid({ id: 'flight', title: 'Flight' }),
+            'tok',
+            {},
+            {
+                getEligiblePhotos,
+                logger: makeLogger().logger,
+                excludeIds: new Set(['excluded']),
+            },
+        );
+        expect(getEligiblePhotos.mock.calls.some(([, , options]) => !options?.search)).toBe(true);
+    });
+
+    test('a subject label cannot override the challenge description’s exclusion', async () => {
+        jest.spyOn(lexicon, 'relatedSearchTerms').mockReturnValue([]);
+        const getEligiblePhotos = jest.fn(
+            async (_id: string | number, _token: string, options: EligibleOptions = {}) =>
+                options.search ? [allowed('with-person', ['Cat', 'Person'])] : [allowed('cat', ['Cat'])],
+        );
+        const result = await fetchCandidatesForChallenge(
+            invalid({ id: 'cat', title: 'Cats', welcome_message: 'Show photos of cats, no people.' }),
+            'tok',
+            {},
+            { getEligiblePhotos, logger: makeLogger().logger },
+        );
+        expect(result.map((photo) => photo.id)).toEqual(['cat', 'with-person']);
+    });
+
+    test.each([{ labels: ['Red Fox'] }, { labels: ['Fox', 'Red'] }])(
+        'exact labels $labels qualify without semantic vectors',
+        async ({ labels }) => {
+            jest.spyOn(lexicon, 'isAvailable').mockResolvedValue(false);
+            jest.spyOn(lexicon, 'embed').mockReturnValue(null);
+            jest.spyOn(lexicon, 'relatedSearchTerms').mockReturnValue([]);
+            const getEligiblePhotos = jest.fn(
+                async (_id: string | number, _token: string, options: EligibleOptions = {}) =>
+                    options.search ? [allowed('strong', labels)] : [],
+            );
+            const result = await fetchCandidatesForChallenge(
+                invalid({ id: 'fox', title: 'Red Fox' }),
+                'tok',
+                {},
+                {
+                    getEligiblePhotos,
+                    logger: makeLogger().logger,
+                },
+            );
+            expect(result.map((photo) => photo.id)).toEqual(['strong']);
+            expect(getEligiblePhotos.mock.calls.some(([, , options]) => !options?.search)).toBe(false);
+        },
+    );
+
+    test.each([
+        ['Facing the Camera', 'Share photos where the subject is looking at the camera.', 'Portrait'],
+        ['Warm Colors', 'Share photos with dominant shades of red, orange, and yellow.', 'Red'],
+    ])('%s cues alone do not stop the search', async (title, welcome_message, label) => {
+        jest.spyOn(lexicon, 'relatedSearchTerms').mockReturnValue([]);
+        const getEligiblePhotos = jest.fn(
+            async (_id: string | number, _token: string, options: EligibleOptions = {}) =>
+                options.search ? [allowed('cue', [label])] : [allowed('other', ['Person'])],
+        );
+        await fetchCandidatesForChallenge(
+            invalid({
+                id: 'visual',
+                title,
+                welcome_message,
+            }),
+            'tok',
+            {},
+            { getEligiblePhotos, logger: makeLogger().logger },
+        );
+        expect(getEligiblePhotos.mock.calls.some(([, , options]) => !options?.search)).toBe(true);
+    });
+
+    test.each(['empty', 'failed'])('a previously %s query may be retried with the remaining budget', async (first) => {
+        jest.spyOn(lexicon, 'relatedSearchTerms').mockReturnValue([]);
+        const clock = jest.spyOn(Date, 'now').mockReturnValue(0);
+        let searches = 0;
+        const getEligiblePhotos = jest.fn(
+            async (_id: string | number, _token: string, options: EligibleOptions = {}) => {
+                if (options.search === 'flight') {
+                    searches++;
+                    clock.mockReturnValue(1000);
+                    if (searches > 1) return [allowed('strong', ['Flight'])];
+                    if (first === 'failed') throw new Error('search unavailable');
+                }
+                return [];
+            },
+        );
+        const result = await fetchCandidatesForChallenge(
+            invalid({ id: 'flight', title: 'Flight' }),
+            'tok',
+            {},
+            {
+                getEligiblePhotos,
+                logger: makeLogger().logger,
+                searchTagAutocomplete: jest.fn(async () => ['flight']),
+                getCurrentMemberProfile: jest.fn(async () => ({ id: 'member-hash', userName: 'guru' })),
+            },
+        );
+        const calls = getEligiblePhotos.mock.calls.filter(([, , options]) => options?.search === 'flight');
+        expect(calls).toHaveLength(2);
+        expect(calls[1][2]?.budgetMs).toBe(7000);
+        expect(result.map((photo) => photo.id)).toEqual(['strong']);
+    });
+
+    test('skips successful repeated tags before the resolver cap', async () => {
+        jest.spyOn(lexicon, 'relatedSearchTerms').mockReturnValue(['flight one', 'flight two']);
+        const getEligiblePhotos = jest.fn(
+            async (_id: string | number, _token: string, options: EligibleOptions = {}) => {
+                if (options.search === 'flight fresh') return [allowed('strong', ['Flight'])];
+                if (options.search) return [allowed('weak', ['Portrait'])];
+                return [];
+            },
+        );
+        const result = await fetchCandidatesForChallenge(
+            invalid({ id: 'flight', title: 'Flight' }),
+            'tok',
+            {},
+            {
+                getEligiblePhotos,
+                logger: makeLogger().logger,
+                searchTagAutocomplete: jest.fn(async () => ['flight', 'flight one', 'flight two', 'flight fresh']),
+                getCurrentMemberProfile: jest.fn(async () => ({ id: 'member-hash', userName: 'guru' })),
+            },
+        );
+        expect(getEligiblePhotos.mock.calls.some(([, , options]) => options?.search === 'flight fresh')).toBe(true);
+        expect(result.map((photo) => photo.id)).toEqual(expect.arrayContaining(['weak', 'strong']));
+    });
+
+    test.each([
+        { source: 'title', mustIncludeTags: [], resolves: false },
+        { source: 'explicit tags', mustIncludeTags: ['flight'], resolves: true },
+    ])(
+        'resolution for $source after the themed budget is exhausted is $resolves',
+        async ({ mustIncludeTags, resolves }) => {
+            jest.spyOn(lexicon, 'relatedSearchTerms').mockReturnValue([]);
+            const clock = jest.spyOn(Date, 'now').mockReturnValue(0);
+            const getEligiblePhotos = jest.fn(
+                async (_id: string | number, _token: string, options: EligibleOptions = {}) => {
+                    if (options.search === 'flight deck') return [allowed('resolved', ['Flight'])];
+                    if (options.search) clock.mockReturnValue(7000);
+                    return options.search ? [] : [allowed('library', ['Flight'])];
+                },
+            );
+            const getCurrentMemberProfile = jest.fn(async () => ({ id: 'member-hash', userName: 'guru' }));
+            const searchTagAutocomplete = jest.fn(async () => ['flight deck']);
+            const result = await fetchCandidatesForChallenge(
+                invalid({ id: 'flight', title: 'Flight' }),
+                'tok',
+                { mustIncludeTags },
+                {
+                    getEligiblePhotos,
+                    logger: makeLogger().logger,
+                    getCurrentMemberProfile,
+                    searchTagAutocomplete,
+                },
+            );
+            expect(getCurrentMemberProfile).toHaveBeenCalledTimes(Number(resolves));
+            expect(searchTagAutocomplete).toHaveBeenCalledTimes(Number(resolves));
+            expect(getEligiblePhotos.mock.calls.some(([, , options]) => !options?.search)).toBe(!resolves);
+            expect(result.map((photo) => photo.id)).toEqual([resolves ? 'resolved' : 'library']);
+        },
+    );
+
+    test('weak related and resolved hits reach the vote-ordered library walk', async () => {
+        jest.spyOn(lexicon, 'relatedSearchTerms').mockReturnValue(['airfield']);
+        const getEligiblePhotos = jest.fn(
+            async (_id: string | number, _token: string, options: EligibleOptions = {}) => {
+                if (options.search === 'airfield') return [allowed('related', ['Portrait'])];
+                if (options.search === 'flight deck') return [allowed('resolved', ['Furniture'])];
+                return options.search ? [] : [allowed('library', ['Flight'])];
+            },
+        );
+        const result = await fetchCandidatesForChallenge(
+            invalid({ id: 'flight', title: 'Flight' }),
+            'tok',
+            {},
+            {
+                getEligiblePhotos,
+                logger: makeLogger().logger,
+                searchTagAutocomplete: jest.fn(async () => ['flight deck']),
+                getCurrentMemberProfile: jest.fn(async () => ({ id: 'member-hash', userName: 'guru' })),
+            },
+        );
+        expect(getEligiblePhotos.mock.calls.map(([, , options]) => options?.search)).toEqual([
+            'flight',
+            'airfield',
+            'flight deck',
+            undefined,
+        ]);
+        expect(result.map((photo) => photo.id)).toEqual(['library', 'related', 'resolved']);
+    });
+
+    test('continues past weak title results to a stronger related photo', async () => {
+        jest.spyOn(lexicon, 'relatedSearchTerms').mockReturnValue([]);
+        const getEligiblePhotos = jest.fn(
+            async (_id: string | number, _token: string, options: EligibleOptions = {}) => {
+                if (options.search === 'flight') return [allowed('weak', ['Portrait'])];
+                if (options.search === 'flight deck') return [allowed('strong', ['Flight'])];
+                return [];
+            },
+        );
+        const result = await fetchCandidatesForChallenge(
+            invalid({ id: 'flight', title: 'Flight' }),
+            'tok',
+            {},
+            {
+                getEligiblePhotos,
+                logger: makeLogger().logger,
+                searchTagAutocomplete: jest.fn(async () => ['flight deck']),
+                getCurrentMemberProfile: jest.fn(async () => ({ id: 'member-hash', userName: 'guru' })),
+            },
+        );
+        expect(getEligiblePhotos.mock.calls.some(([, , options]) => options?.search === 'flight deck')).toBe(true);
+        expect(result.map((photo) => photo.id)).toEqual(expect.arrayContaining(['weak', 'strong']));
+    });
+
     test('resolves "stair" to the library tag "staircase" and returns on-theme photos', async () => {
         jest.spyOn(lexicon, 'relatedSearchTerms').mockReturnValue([]);
         const getEligiblePhotos = makeGetEligiblePhotos();

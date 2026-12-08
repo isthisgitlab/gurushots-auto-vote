@@ -73,7 +73,7 @@ const makeChallenge = ({
     swaps,
     maxSubmits = 4,
     closeIn = 600,
-    title = 'Pink In Nature',
+    title = 'Pink',
 }: {
     entries?: unknown[];
     swaps?: unknown[];
@@ -84,7 +84,7 @@ const makeChallenge = ({
     buildChallenge({
         id: 'c1',
         title,
-        url: 'pink-in-nature23',
+        url: 'pink23',
         max_photo_submits: maxSubmits,
         close_time: NOW + closeIn,
         member: { ranking: { entries, swaps } },
@@ -1319,15 +1319,16 @@ describe('chosen photos in the order they were picked', () => {
     const picked = ['car', 'pink', 'both'];
 
     test('are entered in list order, however the scorer would rank them; the top-up still follows the scorer', async () => {
+        const challenge = () => makeChallenge({ title: 'Pink In Nature' });
         const deps = makeDeps({ library: library(), settings: { chosen: ['car', 'pink'], inOrder: true } });
         // Three free slots: the two chosen photos, then the best of the rest by the scorer.
-        expect(await fillChallengeNow(makeChallenge(), 'tok', 'all', deps)).toEqual(
+        expect(await fillChallengeNow(challenge(), 'tok', 'all', deps)).toEqual(
             expect.objectContaining({ success: true }),
         );
         expect(submittedIds(deps)).toEqual([['car', 'pink', 'both']]);
 
         const ranked = makeDeps({ library: library(), settings: { chosen: ['car', 'pink'] } });
-        expect(await fillChallengeNow(makeChallenge(), 'tok', 'all', ranked)).toEqual(
+        expect(await fillChallengeNow(challenge(), 'tok', 'all', ranked)).toEqual(
             expect.objectContaining({ success: true }),
         );
         // Setting off: exactly as before — the scorer orders the chosen block.

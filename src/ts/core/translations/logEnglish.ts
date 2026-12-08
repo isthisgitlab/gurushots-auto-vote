@@ -195,7 +195,7 @@ export const logMessages = {
     m3f9fdcb52d97: 'Migrated scalar {0} {1} to {2}',
     m3faab6e5b6cb: 'All {0} challenges processed successfully',
     m403be3834f59:
-        '{0}: tag search found nothing for {1} — {2} (as word stems) and related tags returned no eligible photo, so the whole library is ranked semantically; popularity breaks ties. {3}',
+        '{0}: tag search found nothing for {1} — {2} (as word stems) and related tags returned no eligible photo with matching labels. Checking your photo library. {3}',
     m40c52dc4c476: 'Cleared skip version setting',
     m4163dd5ba681: 'startForegroundService failed',
     m41663698bea9: 'Auto-update not supported - use browser download',

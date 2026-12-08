@@ -12,8 +12,11 @@ import type { RankDeps } from '../../types/autoFill';
  * those counts as empty, so the caller falls back rather than returning photos
  * the fill would filter away anyway.
  */
+const isEligible = (p: PickerPhoto, excludeIds?: Set<string> | null) =>
+    Boolean(p && p.permission && p.permission.allowed === true && p.id && !excludeIds?.has(String(p.id)));
+
 const hasEligible = (list: PickerPhoto[], excludeIds?: Set<string> | null) =>
-    list.some((p) => p && p.permission && p.permission.allowed === true && p.id && !excludeIds?.has(String(p.id)));
+    list.some((p) => isEligible(p, excludeIds));
 
 /** Dedupe a photo list by raw id, first occurrence winning. */
 const dedupById = (photos: PickerPhoto[]): PickerPhoto[] => [
@@ -81,4 +84,4 @@ const readUnfilteredLibrary = async (
     return dedupById([...byDefault, ...byVotes]);
 };
 
-export { hasEligible, dedupById, readUnfilteredLibrary };
+export { isEligible, hasEligible, dedupById, readUnfilteredLibrary };

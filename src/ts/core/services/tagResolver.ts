@@ -123,6 +123,7 @@ const resolveTermsToTags = async (
         logger?: FillLogger;
         logLabel?: string;
         ignoreWords?: IgnoreWords;
+        skipTags?: ReadonlySet<string>;
     },
 ): Promise<Array<string>> => {
     const { token, memberId, searchTagAutocomplete, logger, logLabel = 'autoSubmit', ignoreWords = null } = deps || {};
@@ -188,7 +189,8 @@ const resolveTermsToTags = async (
         const { term, probe, items } = chain;
         let acceptedHere = 0;
         for (const tag of items) {
-            if (typeof tag !== 'string' || tag === '' || seen.has(tag)) continue;
+            if (typeof tag !== 'string' || tag === '' || seen.has(tag) || deps.skipTags?.has(tag.trim().toLowerCase()))
+                continue;
 
             const lexical = isLexicalMatch(tag, term);
             const bucket = lexical ? null : themeBucketOf(challengeVec, tag);

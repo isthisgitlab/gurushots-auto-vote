@@ -294,7 +294,7 @@ describe('Latvian log messages', () => {
                     ['stair', 'step'],
                     'Review the selected photo; the existing labels did not identify a themed match.',
                 ),
-                'bibliotēku sarindos semantiski',
+                'Pārbaudām tavu foto bibliotēku',
             ] as const,
             [START_FRESH_BLOCKED, '„sākt no jauna” netiek piedāvāts'] as const,
         ]) {

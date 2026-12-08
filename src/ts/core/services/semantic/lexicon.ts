@@ -157,25 +157,50 @@ const MAX_RELATED_SEARCH_TERMS = 6;
 const GENERIC_SEARCH_FLOOR = 0.76;
 // Distributional vectors put contrasting labels in similar contexts. Those
 // labels must not become tag-search substitutes for one another.
-const CONTRASTING_SEARCH_TERMS = new Map([
-    ['indoor', ['outdoor']],
-    ['outdoor', ['indoor']],
-    ['dry', ['wet']],
-    ['wet', ['dry']],
-    ['small', ['large', 'larger']],
-    ['large', ['small']],
-    ['larger', ['small']],
-    ['up', ['down']],
-    ['down', ['up']],
-    ['north', ['south', 'east', 'west']],
-    ['south', ['north', 'east', 'west']],
-    ['east', ['north', 'south', 'west']],
-    ['west', ['north', 'south', 'east']],
-    ['horizontal', ['vertical']],
-    ['vertical', ['horizontal']],
-    ['above', ['below']],
-    ['below', ['above']],
-]);
+const CONTRASTING_SEARCH_TERMS = new Map<string, string[]>(
+    (
+        [
+            ['indoor', ['outdoor']],
+            ['outdoor', ['indoor']],
+            ['dry', ['wet']],
+            ['wet', ['dry']],
+            ['small', ['large', 'larger']],
+            ['large', ['small']],
+            ['larger', ['small']],
+            ['up', ['down']],
+            ['down', ['up']],
+            ['north', ['south', 'east', 'west']],
+            ['south', ['north', 'east', 'west']],
+            ['east', ['north', 'south', 'west']],
+            ['west', ['north', 'south', 'east']],
+            ['horizontal', ['vertical']],
+            ['vertical', ['horizontal']],
+            ['above', ['below']],
+            ['below', ['above']],
+            ['summer', ['winter']],
+            ['winter', ['summer']],
+            ['cat', ['dog']],
+            ['dog', ['cat']],
+            ['sunrise', ['sunset']],
+            ['sunset', ['sunrise']],
+            ['spring', ['autumn']],
+            ['autumn', ['spring']],
+            ['red', ['blue']],
+            ['blue', ['red']],
+            ['male', ['female']],
+            ['female', ['male']],
+        ] satisfies [string, string[]][]
+    ).map(([word, opposites]) => [stemToken(word), opposites.map(stemToken)]),
+);
+
+const relatedSearchWord = (subject: string, label: string): boolean => {
+    const subjectStem = stemToken(subject);
+    const labelStem = stemToken(label);
+    if (CONTRASTING_SEARCH_TERMS.get(subjectStem)?.includes(labelStem)) return false;
+    const subjectVector = embed([subject]);
+    const labelVector = embed([label]);
+    return subjectVector !== null && labelVector !== null && cosine(subjectVector, labelVector) >= GENERIC_SEARCH_FLOOR;
+};
 
 const nearestSearchTerms = (term: string): string[] => {
     const query = embed([term]);
@@ -281,6 +306,7 @@ export {
     hasVector,
     compoundOf,
     relatedSearchTerms,
+    relatedSearchWord,
     cosine,
     concreteness,
     buildTable,

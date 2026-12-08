@@ -201,7 +201,7 @@ export const logMessages = {
     m3f9fdcb52d97: 'Skalārā vērtība {0} {1} pārvērsta par {2}',
     m3faab6e5b6cb: 'Veiksmīgi apstrādāti visi izaicinājumi: {0}',
     m403be3834f59:
-        '{0}: tagu meklēšana {1} neko neatrada — {2} (pēc vārdu celmiem) un saistītie tagi nedeva neko piemērotu, tāpēc bibliotēku sarindos semantiski; vienādus izšķir popularitāte. {3}',
+        '{0}: Izaicinājumam {1} neatradām nevienu atļautu foto ar atbilstošiem tagiem, meklējot pēc {2} (vārdu celmiem) un saistītajiem tagiem. Pārbaudām tavu foto bibliotēku. {3}',
     m40c52dc4c476: 'Notīrīts izlaižamās versijas uzstādījums',
     m4163dd5ba681: 'startForegroundService neizdevās',
     m41663698bea9: 'Automātiskā atjaunināšana netiek atbalstīta — lejupielādē pārlūkā',

@@ -51,13 +51,13 @@ const makeChallenge = (overrides: object = {}) =>
         ...overrides,
     });
 
-const photo = (id: string, votes: number) => ({
+const photo = (id: string, votes: number, labels: string[] = []) => ({
     id,
     member_id: 'mem1',
     votes,
     views: votes,
     upload_date: NOW() - votes,
-    labels: [],
+    labels,
     permission: { allowed: true, message: null },
 });
 
@@ -309,7 +309,10 @@ describe('previewSwap and the Chosen Photos settings', () => {
     const library = () => [photo('entered', 900), photo('old', 700), photo('fresh', 10)];
 
     test('a chosen photo the themed search misses is found through the strategy library walk', async () => {
-        const strategy = stubStrategy({ library: library() });
+        const strategy = stubStrategy({
+            challenge: makeChallenge({ title: 'Clouds' }),
+            library: [photo('entered', 900), photo('old', 700), photo('fresh', 10, ['Clouds'])],
+        });
         strategy.getEligiblePhotosWalk.mockResolvedValue({ items: [photo('car', 1)], truncated: false, nextStart: 1 });
         const result = await previewSwap(555, 'old', 'tok', {
             strategy,

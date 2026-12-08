@@ -7,6 +7,7 @@
 import {
     buildSearchTerms,
     buildThemeKeywords,
+    buildThemeAlternatives,
     compoundSpellings,
     readChallengeLetter,
     descriptionExclusions,
@@ -14,12 +15,17 @@ import {
     readChallengeTheme,
     stem,
     stripTags,
+    tokenise,
+    labelStemGroups,
+    labelWordStems,
+    excludedSubjectOf,
+    photoShowsExcluded,
 } from '../photoPicker';
 import { getSemanticScores } from '../semantic';
 import * as lexicon from '../semantic/lexicon';
 import { resolveTermsToTags } from '../tagResolver';
 import { resolveMemberId } from './memberIdentity';
-import { dedupById, hasEligible, readUnfilteredLibrary } from './unfilteredLibrary';
+import { dedupById, isEligible, readUnfilteredLibrary } from './unfilteredLibrary';
 
 import type { Challenge } from '../../types/gurushots';
 import type { ChallengeTheme, IgnoreWords, PickerPhoto, SemanticScore, TagOptions } from '../../types/photoPicker';
@@ -42,6 +48,46 @@ const isPhysicalSeating = (photo: PickerPhoto): boolean => {
             !(civic && head === 'chair' && words.length === 1)
         );
     });
+};
+
+const LITERAL_LABEL_THEMES = new Set<ChallengeTheme['kind']>(['eye-contact', 'warm-palette']);
+
+const themeEvidenceFor = (challenge: Challenge, theme: ChallengeTheme, ignoreWords: IgnoreWords) => {
+    const literalOnly = LITERAL_LABEL_THEMES.has(theme.kind);
+    const alternatives = literalOnly
+        ? [tokenise(challenge.title, { compounds: 'replace', ignoreWords, keepStopwords: true })]
+        : buildThemeAlternatives(challenge, ignoreWords);
+    const excluded = excludedSubjectOf(challenge, ignoreWords);
+    return (photo: PickerPhoto): boolean => {
+        if (excluded && photoShowsExcluded(labelWordStems(photo), excluded)) return false;
+        if (theme.kind === 'seating') return isPhysicalSeating(photo);
+        const labels = labelStemGroups(photo);
+        const hasExactLabel = labels.some((label) =>
+            alternatives.some((subject) => label.join(' ') === subject.join(' ')),
+        );
+        if (hasExactLabel) return true;
+        // Broad cues such as "Portrait" or "Red" are search hints for a visual theme.
+        if (literalOnly) return false;
+        // Tags such as "Pink" and "Flower" can describe the same subject separately.
+        // Only whole single-word labels contribute to this exact coverage check.
+        const singleWordLabels = labels.filter((label) => label.length === 1).map(([word]) => word);
+        return alternatives.some(
+            (subject) =>
+                (subject.length === 1 &&
+                    singleWordLabels.some((label) => lexicon.relatedSearchWord(subject[0], label))) ||
+                (subject.length > 1 && subject.every((word) => singleWordLabels.includes(word))),
+        );
+    };
+};
+
+const hasSearchHit = (
+    photos: PickerPhoto[],
+    excludeIds: Set<string> | null,
+    matchesTheme: ((photo: PickerPhoto) => boolean) | null,
+) => photos.some((photo) => isEligible(photo, excludeIds) && (!matchesTheme || matchesTheme(photo)));
+
+const recordSuccessfulQuery = (queries: Set<string>, term: string, items: PickerPhoto[]) => {
+    if (items.length > 0) queries.add(term.trim().toLowerCase());
 };
 
 /**
@@ -82,7 +128,7 @@ const resolveSemanticScores = async (
 const formatTagSearchFallbackMessage = (label: string, tag: string, terms: string[], next: string): string =>
     `${label}: tag search found nothing for ${tag} — ` +
     `${terms.map((t) => `"${t}"`).join(' or ')} (as word stems) and related tags ` +
-    `returned no eligible photo, so the whole library is ranked semantically; popularity breaks ties. ${next}`;
+    `returned no eligible photo with matching labels. Checking your photo library. ${next}`;
 
 /**
  * The user's ignore-words list for this challenge, or null.
@@ -119,6 +165,7 @@ const resolveTagsForTerms = async (
         logger: FillLogger;
         logLabel: string;
         ignoreWords?: IgnoreWords;
+        skipTags?: ReadonlySet<string>;
     },
 ): Promise<Array<string>> => {
     const { token, searchTagAutocomplete, getCurrentMemberProfile, logger, logLabel } = opts;
@@ -133,6 +180,7 @@ const resolveTagsForTerms = async (
             logger,
             logLabel,
             ignoreWords: opts.ignoreWords || null,
+            skipTags: opts.skipTags,
         });
     } catch (error) {
         logger
@@ -332,6 +380,7 @@ const fetchCandidatesForChallenge = async (
     // second copy of it.
     // A caller that asked about truncation gets every read of this fetch tracked in one place.
     const readState = trace?.truncated === undefined ? null : { firstPageFailed: false, truncated: false };
+    const successfulQueries = new Set<string>();
     const searchUnion = async (searchTerms: string[]): Promise<PickerPhoto[]> => {
         // Run the per-term searches concurrently — they're independent reads and
         // serialising them would add a round-trip of latency per extra term to
@@ -379,6 +428,7 @@ const fetchCandidatesForChallenge = async (
             }
             const items = result.value;
             if (Array.isArray(items)) {
+                recordSuccessfulQuery(successfulQueries, searchTerms[i], items);
                 // First occurrence wins; dedupe follows term order. The same photo
                 // carries the same permission regardless of which search surfaced
                 // it (permission is a function of challenge + photo, not the query).
@@ -399,11 +449,7 @@ const fetchCandidatesForChallenge = async (
     let resolvedUnion: PickerPhoto[] = [];
     if (terms.length > 0) {
         const fromUserTags = buildSearchTerms(null, tagOpts).length > 0;
-        const hasSearchHit = (photos: PickerPhoto[]) =>
-            hasEligible(
-                theme.kind === 'seating' && !fromUserTags ? photos.filter(isPhysicalSeating) : photos,
-                excludeIds,
-            );
+        const matchesTheme = fromUserTags ? null : themeEvidenceFor(challenge, theme, ignoreWords);
         // A compound term ("close-up") is also searched under its two derived
         // spellings ("close up", "closeup"), so a library that spells the
         // subject differently is still found. The spellings ride ONLY on this
@@ -413,12 +459,12 @@ const fetchCandidatesForChallenge = async (
         const spellings = Array.from(new Set(terms.flatMap((term) => compoundSpellings(term))));
         union = await searchUnion([...terms, ...spellings]);
         relatedUnion = await searchUnion(fromUserTags ? [] : lexicon.relatedSearchTerms(terms));
-        if (hasSearchHit([...union, ...relatedUnion])) {
+        if (hasSearchHit([...union, ...relatedUnion], excludeIds, matchesTheme)) {
             return dedupById([...union, ...relatedUnion]);
         }
 
-        // Exact and related tag searches found nothing. Before giving up on the
-        // theme entirely, ask the member's own vocabulary what these terms are
+        // Exact and related searches found no match with enough evidence.
+        // Ask the member's own vocabulary what these terms are
         // actually called: get_photos_private matches a tag EXACTLY, so a
         // "Stairs" challenge searching "stair" misses a library full of
         // "staircase". search_autocomplete matches inside a tag and answers
@@ -426,24 +472,28 @@ const fetchCandidatesForChallenge = async (
         //
         // This is strictly a repair of the miss path — title searches above
         // already included related concepts, but can still miss library-specific tags.
-        const resolved = await resolveTagsForTerms(terms, challenge, {
-            token,
-            searchTagAutocomplete,
-            getCurrentMemberProfile,
-            logger,
-            logLabel,
-            ignoreWords,
-        });
+        const resolved =
+            fromUserTags || THEMED_SEARCH_BUDGET_MS - (Date.now() - themedPhaseStartedAt) >= THEMED_SEARCH_MIN_BUDGET_MS
+                ? await resolveTagsForTerms(terms, challenge, {
+                      token,
+                      searchTagAutocomplete,
+                      getCurrentMemberProfile,
+                      logger,
+                      logLabel,
+                      ignoreWords,
+                      skipTags: fromUserTags ? undefined : successfulQueries,
+                  })
+                : [];
         if (resolved.length > 0) {
             resolvedUnion = await searchUnion(resolved);
-            if (hasSearchHit(resolvedUnion)) {
+            if (hasSearchHit(resolvedUnion, excludeIds, matchesTheme)) {
                 logger
                     .withCategory(logLabel)
                     .info(
                         `${logLabel}: resolved theme (${terms.join(', ')}) to library tag(s) ${resolved.map((t) => `"${t}"`).join(', ')} for ${logger.challengeTag(challenge)} — ${resolvedUnion.length} on-theme candidate(s)`,
                         null,
                     );
-                return resolvedUnion;
+                return fromUserTags ? resolvedUnion : dedupById([...union, ...relatedUnion, ...resolvedUnion]);
             }
         }
         // Server tag searches missed. The full library still gets semantic

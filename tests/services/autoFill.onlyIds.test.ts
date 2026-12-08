@@ -69,8 +69,8 @@ const makeChallenge = ({
 } = {}) =>
     buildChallenge({
         id: 'c1',
-        title: 'Pink In Nature',
-        url: 'pink-in-nature23',
+        title: 'Pink',
+        url: 'pink23',
         max_photo_submits: maxSubmits,
         close_time: NOW + closeIn,
         member: { ranking: { entries, swaps } },

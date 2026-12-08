@@ -85,8 +85,8 @@ const library = (): PickerPhoto[] =>
 const makeChallenge = (entries: unknown[] = [{ id: 'existing' }], swaps?: unknown[]) =>
     buildChallenge({
         id: 'c1',
-        title: 'Pink In Nature',
-        url: 'pink-in-nature23',
+        title: 'Pink',
+        url: 'pink23',
         max_photo_submits: 4,
         member: { ranking: { entries, swaps } },
     });
@@ -690,7 +690,7 @@ describe('suggestFillPhotos', () => {
             const standout = photo('standout', ['Pink', 'Nature'], { upload_date: 1 });
             const others = Array.from({ length: 7 }, (_, i) => photo(`q${i}`, ['Pink'], { upload_date: 9000 - i }));
             const deps = makeDeps({ getImageData, photos: [standout, ...others] });
-            await suggestFillPhotos(makeChallenge(), 'tok-suggest', deps);
+            await suggestFillPhotos({ ...makeChallenge(), title: 'Pink In Nature' }, 'tok-suggest', deps);
             type Options = {
                 loadVotes: (ids: string[]) => Promise<Map<string, { votes: number; statsKnown: boolean }>>;
             };

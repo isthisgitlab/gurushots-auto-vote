@@ -1336,7 +1336,7 @@ describe('maybeAutoFillChallenge — staggered auto-fill', () => {
     });
 
     test('a themed hit that is not swapped out still returns early — no unfiltered walk', async () => {
-        const challenge = makeChallenge({ entries: [{ id: 'e1' }], swaps: [{ id: 'swapped' }] });
+        const challenge = makeChallenge({ title: 'Pink', entries: [{ id: 'e1' }], swaps: [{ id: 'swapped' }] });
         const submitToChallenge = jest
             .fn<ReturnType<SubmitToChallenge>, Parameters<SubmitToChallenge>>()
             .mockResolvedValue({ ok: true, raw: { success: true } });
@@ -3589,7 +3589,7 @@ describe('fetchCandidatesForChallenge — theme-narrowed fetch', () => {
         const lexicon = require('../../src/ts/core/services/semantic/lexicon') as typeof lexiconModule;
         const related = jest.spyOn(lexicon, 'relatedSearchTerms').mockReturnValue(['church', 'altar']);
         const getEligiblePhotos = jest.fn(async (_id: string | number, _tok: string, opts: EligibleOptions) =>
-            opts.search === 'church' ? [allowedPhoto('church', ['Church'])] : [],
+            opts.search === 'church' ? [allowedPhoto('church', ['Religion'])] : [],
         );
         const out = await fetchCandidatesForChallenge(
             invalid({ id: 'c1', title: 'History vs Religion' }),
@@ -3722,18 +3722,24 @@ describe('fetchCandidatesForChallenge — theme-narrowed fetch', () => {
         expect(getEligiblePhotos).toHaveBeenCalledWith('c1', 'tok', { paginate: true, logLabel: 'autoSubmit' });
     });
 
-    test('goes straight to the unfiltered fetch when no terms are derivable', async () => {
-        const getEligiblePhotos = jest.fn(async () => [allowedPhoto('x')]);
-        const out = await fetchCandidatesForChallenge(
-            invalid({ id: 'c1' }), // no title, no tags → no search terms
-            'tok',
-            {},
-            { getEligiblePhotos, logger: makeLogger() },
-        );
-        expect(out.map((p) => p.id)).toEqual(['x']);
-        expect(getEligiblePhotos).toHaveBeenCalledTimes(1);
-        expect(getEligiblePhotos).toHaveBeenCalledWith('c1', 'tok', { paginate: true, logLabel: 'autoSubmit' });
-    });
+    test.each([
+        { title: undefined, unfilteredOnly: false },
+        { title: 'Cats', unfilteredOnly: true },
+    ])(
+        'goes straight to the unfiltered fetch for $title with unfilteredOnly=$unfilteredOnly',
+        async ({ title, unfilteredOnly }) => {
+            const getEligiblePhotos = jest.fn(async () => [allowedPhoto('x')]);
+            const out = await fetchCandidatesForChallenge(
+                invalid({ id: 'c1', title }),
+                'tok',
+                {},
+                { getEligiblePhotos, logger: makeLogger(), unfilteredOnly },
+            );
+            expect(out.map((p) => p.id)).toEqual(['x']);
+            expect(getEligiblePhotos).toHaveBeenCalledTimes(1);
+            expect(getEligiblePhotos).toHaveBeenCalledWith('c1', 'tok', { paginate: true, logLabel: 'autoSubmit' });
+        },
+    );
 
     test('tolerates a single search term throwing (other terms still contribute)', async () => {
         const getEligiblePhotos = jest.fn(async (_id: string | number, _tok: string, opts: EligibleOptions) => {
