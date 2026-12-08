@@ -1,7 +1,7 @@
 /**
  * electron-builder config for the lite desktop build (`build:<os>:lite`): the
  * full build config (scripts/electron-builder.ts, package.json's `build` block
- * plus the local "-dirty" marker) without the local vision model and its inference
+ * plus the local build suffix) without the local vision model and its inference
  * runtime (services/visionVerifier.ts), for users who don't want either.
  * visionVerifier sees no bundled model and keeps the tag order.
  *

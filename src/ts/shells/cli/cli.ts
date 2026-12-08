@@ -85,7 +85,7 @@ const main = async () => {
         reportSettingsRecovery();
         showUnofficialNotice();
         // Debug, not info: a release CLI's stdout stays as it is (piped JSON stays valid);
-        // a dirty build's debug.log gets the line.
+        // a local build's debug.log gets the line.
         logger.withCategory('ui').debug(`Running ${logger.getAppName()} v${displayVersion()}`);
         logger.withCategory('api').debug('main: Command is:', command);
 

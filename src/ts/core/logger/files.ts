@@ -58,7 +58,7 @@ const getCurrentDate = () => {
 
 /**
  * Today's debug log, computed on every call so a session that runs past midnight rolls over to the next day's file.
- * Only a dirty build writes it (debugLog.ts).
+ * Only a local build writes it (debugLog.ts).
  */
 const debugLogPath = (): string => path.join(logsDir, `debug-${getCurrentDate()}.log`);
 

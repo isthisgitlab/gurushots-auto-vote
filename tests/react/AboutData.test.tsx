@@ -65,7 +65,7 @@ describe('version line', () => {
 
     afterEach(() => {
         mockTranslator.t.mockImplementation(defaultTranslate);
-        Reflect.deleteProperty(globalThis, '__GS_DIRTY__');
+        Reflect.deleteProperty(globalThis, '__GS_BUILD_SUFFIX__');
     });
 
     const renderVersion = () => {
@@ -76,13 +76,13 @@ describe('version line', () => {
     };
 
     test('shows the app version under the heading', () => {
-        Object.assign(globalThis, { __GS_DIRTY__: false });
+        Object.assign(globalThis, { __GS_BUILD_SUFFIX__: '' });
         renderVersion();
         expect(screen.getByText(`Version: ${version}`)).toBeTruthy();
     });
 
     test('reads -dirty after the version on a dirty build', () => {
-        Object.assign(globalThis, { __GS_DIRTY__: true });
+        Object.assign(globalThis, { __GS_BUILD_SUFFIX__: '-dirty' });
         renderVersion();
         expect(screen.getByText(`Version: ${version}-dirty`)).toBeTruthy();
     });

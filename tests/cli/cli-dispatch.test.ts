@@ -296,12 +296,12 @@ describe('startup', () => {
     });
 
     test('reads -dirty after the version on a dirty build', async () => {
-        Object.assign(globalThis, { __GS_DIRTY__: true });
+        Object.assign(globalThis, { __GS_BUILD_SUFFIX__: '-dirty' });
         try {
             const m = await run(['status']);
             expect(m.msgs('debug')).toContain(`Running gurushots-auto-vote-dev v${pkg.version}-dirty`);
         } finally {
-            Reflect.deleteProperty(globalThis, '__GS_DIRTY__');
+            Reflect.deleteProperty(globalThis, '__GS_BUILD_SUFFIX__');
         }
     });
 

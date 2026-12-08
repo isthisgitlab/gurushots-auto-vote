@@ -253,11 +253,11 @@ describe('desktop startup marks the app as running', () => {
     ])(
         'names the running build through the log catalog and the About panel (dirty build: %s)',
         async (dirty, suffix) => {
-            Object.assign(globalThis, { __GS_DIRTY__: dirty });
+            Object.assign(globalThis, { __GS_BUILD_SUFFIX__: dirty ? '-dirty' : '' });
             try {
                 await onReady();
             } finally {
-                Reflect.deleteProperty(globalThis, '__GS_DIRTY__');
+                Reflect.deleteProperty(globalThis, '__GS_BUILD_SUFFIX__');
             }
             const version = `${(require('../../package.json') as typeof import('../../package.json')).version}${suffix}`;
             // The catalog entry reads 'Running {0} v{1}'.

@@ -350,7 +350,7 @@ describe('Capacitor bridge', () => {
         });
 
         test('on a dirty build the checker and the update info still carry the clean version', async () => {
-            Object.assign(globalThis, { __GS_DIRTY__: true });
+            Object.assign(globalThis, { __GS_BUILD_SUFFIX__: '-dirty' });
             try {
                 updateChecker.checkForUpdates.mockResolvedValue(available);
                 const res = await api.checkForUpdates();
@@ -361,7 +361,7 @@ describe('Capacitor bridge', () => {
                 });
                 expect(res).toMatchObject({ updateInfo: { currentVersion: pkg.version } });
             } finally {
-                Reflect.deleteProperty(globalThis, '__GS_DIRTY__');
+                Reflect.deleteProperty(globalThis, '__GS_BUILD_SUFFIX__');
             }
         });
 

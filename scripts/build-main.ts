@@ -20,6 +20,7 @@
  * Usage: node --import tsx scripts/build-main.ts [--watch]
  */
 
+import { resolveBuildSuffix } from './lib/build-suffix';
 import fs from 'node:fs';
 import path from 'node:path';
 import { build, context } from 'esbuild';
@@ -41,8 +42,7 @@ const OPTIONS: BuildOptions = {
     format: 'cjs',
     packages: 'external',
     sourcemap: 'linked',
-    // A build made outside GitHub Actions reads as -dirty (core/buildInfo.ts).
-    define: { __GS_DIRTY__: JSON.stringify(!process.env.GITHUB_ACTIONS) },
+    define: { __GS_BUILD_SUFFIX__: JSON.stringify(resolveBuildSuffix()) },
     logLevel: 'info',
 };
 

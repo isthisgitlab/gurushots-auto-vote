@@ -161,6 +161,8 @@ const createNodePaths = (): PlatformPaths => {
         isPackaged,
         isElectronPackaged: () => isElectron() && isPackaged(),
         isSourceCode,
+        sourceBuildSuffix: () =>
+            (require('./buildSuffix') as typeof import('./buildSuffix')).localBuildSuffix(appPaths().appPath()),
         // The packaged-Electron branch of the vision model's location
         // (visionVerifier getModelLocation): from source, the resources are the
         // app root's own (src/assets, .cache).

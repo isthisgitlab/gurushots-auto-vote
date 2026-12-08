@@ -766,10 +766,10 @@ describe('debug log (dirty builds)', () => {
 
     beforeEach(() => {
         jest.setSystemTime(new Date(`${DAY}T12:00:00Z`));
-        Object.assign(g, { __GS_DIRTY__: true });
+        Object.assign(g, { __GS_BUILD_SUFFIX__: '-dirty' });
     });
     afterEach(() => {
-        Reflect.deleteProperty(g, '__GS_DIRTY__');
+        Reflect.deleteProperty(g, '__GS_BUILD_SUFFIX__');
     });
 
     const debugWrites = (fs: ReturnType<typeof makeFs>) =>
@@ -797,8 +797,16 @@ describe('debug log (dirty builds)', () => {
         expect(debugText(fs)[0]).toBe(`[${DAY}T12:00:00.000Z] [log:WARN:general] [GUI] ${long}\n`);
     });
 
+    test.each(['-local', '-dirty'])('enables the debug log for %s builds', (suffix) => {
+        Object.assign(g, { __GS_BUILD_SUFFIX__: suffix });
+        const { logger, fs } = loadLogger();
+        logger.info('x');
+        expect(logger.debugLogEnabled()).toBe(true);
+        expect(debugWrites(fs)).toHaveLength(1);
+    });
+
     test('a clean build writes no debug file', () => {
-        Object.assign(g, { __GS_DIRTY__: false });
+        Object.assign(g, { __GS_BUILD_SUFFIX__: '' });
         const { logger, fs } = loadLogger();
         logger.info('x');
         logger.error('y');
@@ -819,7 +827,7 @@ describe('debug log (dirty builds)', () => {
         ['GitHub Actions made it', false, true, false],
         ['the test runner made it', true, false, false],
     ])('without a baked-in flag the environment decides: %s', (_name, isTest, isGithubActions, dirty) => {
-        Reflect.deleteProperty(g, '__GS_DIRTY__');
+        Reflect.deleteProperty(g, '__GS_BUILD_SUFFIX__');
         const runtime = makeRuntime({ isTest: jest.fn(() => isTest), isGithubActions: jest.fn(() => isGithubActions) });
         const { logger, fs } = loadLogger({ runtime });
         logger.info('x');
@@ -975,7 +983,7 @@ describe('debug log (dirty builds)', () => {
     });
 
     test('a clean packaged build drops the gated calls entirely', () => {
-        Object.assign(g, { __GS_DIRTY__: false });
+        Object.assign(g, { __GS_BUILD_SUFFIX__: '' });
         const { logger, fs } = loadLogger({ sourceCode: false });
         logger.debug('d');
         logger.api('a');

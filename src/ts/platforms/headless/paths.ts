@@ -72,6 +72,7 @@ const createHeadlessPaths = (): PlatformPaths => ({
     isPackaged: () => false,
     isElectronPackaged: () => false,
     isSourceCode: () => true,
+    sourceBuildSuffix: null,
     resourcesPath: () => {
         throw new Error('headless has no app-root path');
     },

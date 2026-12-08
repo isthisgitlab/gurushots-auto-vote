@@ -1,5 +1,6 @@
 {
     "$schema": "https://turbo.build/schema.json",
+    "globalEnv": ["GS_BUILD_SUFFIX"],
     "globalDependencies": ["package.json", "pnpm-lock.yaml", ".nvmrc", ".turbo/build-context.json"],
     "tasks": {
         "bundle:renderer-full": {

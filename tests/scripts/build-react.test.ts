@@ -352,21 +352,21 @@ describe('scripts/build-react.ts', () => {
         });
 
         test.each([
-            [undefined, 'true'],
-            ['', 'true'],
-            ['true', 'false'],
-        ])('bakes the dirty flag into every bundle (GITHUB_ACTIONS=%p gives %s)', async (githubActions, expected) => {
-            const saved = process.env.GITHUB_ACTIONS;
-            if (githubActions === undefined) delete process.env.GITHUB_ACTIONS;
-            else process.env.GITHUB_ACTIONS = githubActions;
+            ['-dirty', '"-dirty"'],
+            ['-local', '"-local"'],
+            ['', '""'],
+        ])('bakes the build suffix into every bundle (GS_BUILD_SUFFIX=%p gives %s)', async (suffix, expected) => {
+            const saved = process.env.GS_BUILD_SUFFIX;
+            if (suffix === undefined) delete process.env.GS_BUILD_SUFFIX;
+            else process.env.GS_BUILD_SUFFIX = suffix;
             try {
                 await run([], 'production');
             } finally {
-                if (saved === undefined) delete process.env.GITHUB_ACTIONS;
-                else process.env.GITHUB_ACTIONS = saved;
+                if (saved === undefined) delete process.env.GS_BUILD_SUFFIX;
+                else process.env.GS_BUILD_SUFFIX = saved;
             }
             expect(esbuild.build).toHaveBeenCalledTimes(ENTRY_NAMES.length);
-            expect(esbuild.build.mock.calls.map(([opts]) => opts.define!.__GS_DIRTY__)).toEqual(
+            expect(esbuild.build.mock.calls.map(([opts]) => opts.define!.__GS_BUILD_SUFFIX__)).toEqual(
                 ENTRY_NAMES.map(() => expected),
             );
         });

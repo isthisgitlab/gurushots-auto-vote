@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 // The scripts' platform installs before any app module loads.
+import { resolveBuildSuffix } from './lib/build-suffix';
 import './lib/platform';
 
 import { build } from 'esbuild';
@@ -17,10 +18,6 @@ import { prepareVideoDecoder } from './build-video-decoder';
 import { CLI_DIR, ROOT } from './lib/build-paths';
 
 const { version } = packageJson;
-
-// A build made outside GitHub Actions is "-dirty" (core/buildInfo.ts): the version it prints and its file name both
-// read this, at build time, so the two always agree.
-const isLocalBuild = () => !process.env.GITHUB_ACTIONS;
 
 // Node SEA fuse sentinel — required by postject so Node knows where to find the embedded blob.
 const SEA_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
@@ -72,7 +69,7 @@ async function bundleCli() {
         sourcemap: false,
         define: {
             'process.env.NODE_ENV': '"production"',
-            __GS_DIRTY__: JSON.stringify(isLocalBuild()),
+            __GS_BUILD_SUFFIX__: JSON.stringify(resolveBuildSuffix()),
         },
     });
     console.log('✅ CLI bundled');
@@ -359,7 +356,7 @@ const packageCli = async (args: string[], lite: boolean): Promise<void> => {
     if (platformArg && targets.length === 0) throw new Error(`Unknown platform: ${platformArg}`);
     const hostNode = await getOfficialNodeBinary(process.platform, process.arch);
     const seaBlobPath = generateSeaBlob(hostNode, { lite });
-    const versionTag = isLocalBuild() ? `v${version}-dirty` : `v${version}`;
+    const versionTag = `v${version}${resolveBuildSuffix()}`;
     for (const target of targets) {
         const output = `${target.output.replace(`v${version}`, versionTag)}${lite ? '-lite' : ''}`;
         await buildPlatform({ ...target, output }, seaBlobPath);

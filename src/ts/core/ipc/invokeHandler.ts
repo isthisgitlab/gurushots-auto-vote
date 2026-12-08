@@ -33,7 +33,7 @@ const isThenable = (value: unknown): value is PromiseLike<unknown> =>
  * untrusted by construction; each handler validates its own at runtime, so the
  * call site does not claim their types.
  *
- * A dirty build records the call, its reply or its failure in the debug log
+ * A local build records the call, its reply or its failure in the debug log
  * (debugLog.ts); the reply or the throw reaches the caller unchanged, a
  * synchronous throw still synchronous.
  * @param channel - the channel the renderer invoked

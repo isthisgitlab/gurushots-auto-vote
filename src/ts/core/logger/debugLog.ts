@@ -1,5 +1,5 @@
 /**
- * The debug log of a dirty build (core/buildInfo.ts): `logs/debug-<date>.log`, with everything the app does at its
+ * The debug log of a local build (core/buildInfo.ts): `logs/debug-<date>.log`, with everything the app does at its
  * edges written down as it is — IPC calls, API requests and responses with their headers, errors, and a copy of
  * every log entry. Nothing is redacted or cut short; only terminal control is escaped (see writeDebug). A release
  * build writes no such file.
@@ -8,7 +8,7 @@
  */
 
 import * as fs from 'node:fs';
-import { isDirtyBuild } from '../buildInfo';
+import { isLocalBuild } from '../buildInfo';
 import { errorMessage } from '../errorMessage';
 import { escapeTerminalUnsafe, stripTerminalControl } from '../format/logSafe';
 import { writeConsole } from './consoleSink';
@@ -18,9 +18,9 @@ import { debugLogPath, logsDir } from './files';
 import type { LogLevel } from './types';
 
 /**
- * Whether the debug log is being written: a dirty build with a logs directory.
+ * Whether the debug log is being written: a local build with a logs directory.
  */
-const debugLogEnabled = (): boolean => logsDir !== '' && isDirtyBuild();
+const debugLogEnabled = (): boolean => logsDir !== '' && isLocalBuild();
 
 /**
  * The kind of a mirrored log entry.

@@ -12,6 +12,7 @@ const fs = {
     writeFileSync: jest.fn<void, [string, string]>(),
 };
 
+jest.mock('../../scripts/lib/build-suffix', () => ({ resolveBuildSuffix: jest.fn(() => '-local') }));
 jest.mock('node:child_process', () => childProcess);
 jest.mock('node:fs', () => fs);
 
@@ -100,7 +101,7 @@ describe('scripts/run-turbo.ts', () => {
                 'bundle:renderer-full',
                 '--dry=json',
             ],
-            expect.objectContaining({ stdio: 'inherit' }),
+            expect.objectContaining({ stdio: 'inherit', env: expect.objectContaining({ GS_BUILD_SUFFIX: '-local' }) }),
         );
 
         mockedChildProcess.spawnSync.mockReturnValue(spawnResult(null));

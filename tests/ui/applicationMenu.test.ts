@@ -295,10 +295,10 @@ describe('Help → About', () => {
 });
 
 describe('Help → About on a dirty build', () => {
-    afterEach(() => Reflect.deleteProperty(globalThis, '__GS_DIRTY__'));
+    afterEach(() => Reflect.deleteProperty(globalThis, '__GS_BUILD_SUFFIX__'));
 
     it('reads -dirty after the version', () => {
-        Object.assign(globalThis, { __GS_DIRTY__: true });
+        Object.assign(globalThis, { __GS_BUILD_SUFFIX__: '-dirty' });
         menuModule.createApplicationMenu();
         helpItem('menu.about').click!();
 

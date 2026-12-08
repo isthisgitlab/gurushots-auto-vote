@@ -18,7 +18,7 @@ const isDevelopment = () =>
 
 const isTest = () => process.env.NODE_ENV === 'test';
 
-// Set by GitHub Actions on every runner; the same truthiness test the build scripts use for the dirty flag.
+// Set by GitHub Actions on every runner; the same truthiness test the build scripts use for the local build check.
 const isGithubActions = () => Boolean(process.env.GITHUB_ACTIONS);
 
 const getEnvSnapshot = () => ({

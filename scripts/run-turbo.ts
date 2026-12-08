@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { runIfMain } from './lib/run-if-main';
+import { resolveBuildSuffix } from './lib/build-suffix';
 
 const ROOT = path.join(__dirname, '..');
 const CONTEXT_PATH = path.join(ROOT, '.turbo', 'build-context.json');
@@ -43,7 +44,11 @@ const writeBuildContext = (): void => {
 const runTurbo = (args: string[]): number => {
     writeBuildContext();
     const turboBin = path.join(ROOT, 'node_modules', 'turbo', 'bin', 'turbo');
-    const result = spawnSync(process.execPath, [turboBin, ...args], { cwd: ROOT, env: process.env, stdio: 'inherit' });
+    const result = spawnSync(process.execPath, [turboBin, ...args], {
+        cwd: ROOT,
+        env: { ...process.env, GS_BUILD_SUFFIX: resolveBuildSuffix() },
+        stdio: 'inherit',
+    });
     if (result.error) throw result.error;
     return result.status ?? 1;
 };

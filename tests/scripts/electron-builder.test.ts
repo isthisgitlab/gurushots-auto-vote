@@ -30,11 +30,11 @@ const packagedFiles = [
     },
 ];
 
-// The config reads GITHUB_ACTIONS once, when it loads, so each case loads a fresh copy under its own value.
-const configFor = (githubActions: string | undefined) => {
-    const saved = process.env.GITHUB_ACTIONS;
-    if (githubActions === undefined) delete process.env.GITHUB_ACTIONS;
-    else process.env.GITHUB_ACTIONS = githubActions;
+// The config reads GS_BUILD_SUFFIX once, when it loads, so each case loads a fresh copy under its own value.
+const configFor = (suffix: string | undefined) => {
+    const saved = process.env.GS_BUILD_SUFFIX;
+    if (suffix === undefined) delete process.env.GS_BUILD_SUFFIX;
+    else process.env.GS_BUILD_SUFFIX = suffix;
     try {
         let config!: (typeof import('../../scripts/electron-builder'))['default'];
         jest.isolateModules(() => {
@@ -43,14 +43,14 @@ const configFor = (githubActions: string | undefined) => {
         });
         return config;
     } finally {
-        if (saved === undefined) delete process.env.GITHUB_ACTIONS;
-        else process.env.GITHUB_ACTIONS = saved;
+        if (saved === undefined) delete process.env.GS_BUILD_SUFFIX;
+        else process.env.GS_BUILD_SUFFIX = saved;
     }
 };
 
 describe('scripts/electron-builder.ts', () => {
     describe('outside GitHub Actions (a local build)', () => {
-        const local = configFor(undefined);
+        const local = configFor('-dirty');
 
         test('puts "-dirty" after the version in every installer name', () => {
             expect(local.mac.artifactName).toBe('GuruShotsAutoVote-v${version}-dirty-${arch}.${ext}');
@@ -96,7 +96,7 @@ describe('scripts/electron-builder.ts', () => {
     });
 
     describe('on GitHub Actions (a release build)', () => {
-        const release = configFor('true');
+        const release = configFor('');
 
         test('keeps package metadata aligned with package.json while using the isolated assembly mapping', () => {
             expect({ ...release, files: build.files }).toEqual(build);
@@ -111,4 +111,12 @@ describe('scripts/electron-builder.ts', () => {
             expect(release.mac).not.toHaveProperty('bundleVersion');
         });
     });
+});
+
+test('uses the clean local suffix in installer names and the macOS version', () => {
+    const config = configFor('-local');
+    expect(config.mac.artifactName).toContain('-local-');
+    expect(config.win.artifactName).toContain('-local-');
+    expect(config.linux.artifactName).toContain('-local-');
+    expect(config.mac.bundleShortVersion).toBe(`${version}-local`);
 });

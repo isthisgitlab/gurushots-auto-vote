@@ -43,7 +43,7 @@ const routeLogFile = (level: LogLevel, category: string): string => {
  *
  * Emits to ring buffer, disk (when fs is available), console, and the
  * GUI IPC fan-out (when wired). Sanitizes data for disk; sends raw to
- * the GUI which renders it. A dirty build also copies the entry, as it was passed
+ * the GUI which renders it. A local build also copies the entry, as it was passed
  * in, to the debug log (debugLog.ts), whatever happens to the other sinks.
  * @param icon - prefixed unless the message already leads with one
  */

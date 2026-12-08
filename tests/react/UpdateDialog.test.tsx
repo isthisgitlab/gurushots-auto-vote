@@ -111,7 +111,7 @@ describe('UpdateProvider + UpdateDialog', () => {
     });
 
     it('shows the running version with -dirty on a dirty build, while the update info keeps the clean one', async () => {
-        Object.assign(globalThis, { __GS_DIRTY__: true });
+        Object.assign(globalThis, { __GS_BUILD_SUFFIX__: '-dirty' });
         try {
             renderDialog();
             await emit('onUpdateAvailable', INFO);
@@ -119,7 +119,7 @@ describe('UpdateProvider + UpdateDialog', () => {
             expect(screen.getByText('1.1.0')).toBeTruthy();
             expect(ctx.updateInfo?.currentVersion).toBe('1.0.0');
         } finally {
-            Reflect.deleteProperty(globalThis, '__GS_DIRTY__');
+            Reflect.deleteProperty(globalThis, '__GS_BUILD_SUFFIX__');
         }
     });
 

@@ -35,7 +35,7 @@ const { ENDPOINTS } = require('../../src/ts/core/api/constants') as typeof const
 const URL = 'https://api.gurushots.com/edge';
 // An endpoint whose body the normal log leaves out (api-client's BODY_UNLOGGED_URLS).
 const PROFILE_URL = ENDPOINTS.currentMemberProfile;
-const g = globalThis as typeof globalThis & { __GS_DIRTY__?: boolean };
+const g = globalThis as typeof globalThis & { __GS_BUILD_SUFFIX__?: string };
 
 describe('with the real logger', () => {
     const MARKER = 'BODY-MARKER-4242';
@@ -95,11 +95,11 @@ describe('with the real logger', () => {
     let logSpy: jest.SpiedFunction<typeof console.log>;
     beforeEach(() => {
         logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
-        Object.assign(g, { __GS_DIRTY__: true });
+        Object.assign(g, { __GS_BUILD_SUFFIX__: '-dirty' });
     });
     afterEach(() => {
         logSpy.mockRestore();
-        Reflect.deleteProperty(g, '__GS_DIRTY__');
+        Reflect.deleteProperty(g, '__GS_BUILD_SUFFIX__');
         jest.dontMock('fs');
         jest.dontMock('../../src/ts/core/logger');
     });
@@ -122,7 +122,7 @@ describe('with the real logger', () => {
     });
 
     test('a clean build writes no debug file', async () => {
-        Object.assign(g, { __GS_DIRTY__: false });
+        Object.assign(g, { __GS_BUILD_SUFFIX__: '' });
         const { client, axios: isolatedAxios, fs } = load(true);
         isolatedAxios.mockResolvedValue({ status: 200, headers: {}, data: { marker: MARKER } });
         await client.makePostRequest(URL, {}, '');

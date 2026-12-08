@@ -1,6 +1,7 @@
 // The esbuild inputs: the bundle entry points, the options every bundle shares,
 // and the per-entry externals — which packages each runtime keeps out of its bundle.
 
+import { resolveBuildSuffix } from '../lib/build-suffix';
 import type { BuildOptions } from 'esbuild';
 import path from 'node:path';
 import { NODE_BUILTINS, SHIM_BANNER } from '../lib/browser-shims';
@@ -64,8 +65,7 @@ const commonOptions: BuildOptions = {
     },
     define: {
         'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV || 'development'),
-        // A build made outside GitHub Actions reads as -dirty (core/buildInfo.ts).
-        __GS_DIRTY__: JSON.stringify(!process.env.GITHUB_ACTIONS),
+        __GS_BUILD_SUFFIX__: JSON.stringify(resolveBuildSuffix()),
     },
 };
 

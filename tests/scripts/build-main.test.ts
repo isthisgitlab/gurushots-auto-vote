@@ -56,12 +56,12 @@ test('maps stack traces back to src/ts: the loader enables source maps, then req
     );
 });
 
-describe('the dirty-build flag', () => {
+describe('the build suffix', () => {
     // OPTIONS is evaluated when the script loads, so each case loads a fresh copy under its own GITHUB_ACTIONS.
-    const defineFor = (githubActions: string | undefined) => {
-        const saved = process.env.GITHUB_ACTIONS;
-        if (githubActions === undefined) delete process.env.GITHUB_ACTIONS;
-        else process.env.GITHUB_ACTIONS = githubActions;
+    const defineFor = (suffix: string | undefined) => {
+        const saved = process.env.GS_BUILD_SUFFIX;
+        if (suffix === undefined) delete process.env.GS_BUILD_SUFFIX;
+        else process.env.GS_BUILD_SUFFIX = suffix;
         try {
             let options!: typeof OPTIONS;
             jest.isolateModules(() => {
@@ -69,17 +69,17 @@ describe('the dirty-build flag', () => {
             });
             return options.define;
         } finally {
-            if (saved === undefined) delete process.env.GITHUB_ACTIONS;
-            else process.env.GITHUB_ACTIONS = saved;
+            if (saved === undefined) delete process.env.GS_BUILD_SUFFIX;
+            else process.env.GS_BUILD_SUFFIX = saved;
         }
     };
 
     test.each([
-        [undefined, 'true'],
-        ['', 'true'],
-        ['true', 'false'],
-    ])('GITHUB_ACTIONS=%p bakes __GS_DIRTY__ as %s', (githubActions, expected) => {
-        expect(defineFor(githubActions)).toEqual({ __GS_DIRTY__: expected });
+        ['-dirty', '"-dirty"'],
+        ['-local', '"-local"'],
+        ['', '""'],
+    ])('GS_BUILD_SUFFIX=%p bakes __GS_BUILD_SUFFIX__ as %s', (suffix, expected) => {
+        expect(defineFor(suffix)).toEqual({ __GS_BUILD_SUFFIX__: expected });
     });
 });
 

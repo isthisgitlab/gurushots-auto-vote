@@ -10,7 +10,7 @@
  * electron-updater.
  *
  * No electron — axios, semver comparison and the logger's debug log (a
- * dirty build records each request there; a Capacitor build has no logs
+ * local build records each request there; a Capacitor build has no logs
  * directory, so it writes nothing). Safe to bundle into the Capacitor
  * renderer.
  */
@@ -52,7 +52,7 @@ const releasesListUrl = (perPage: number) =>
     `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=${perPage}`;
 
 /**
- * GET a GitHub API document. A dirty build records the request and the answer, body included, in the debug log.
+ * GET a GitHub API document. A local build records the request and the answer, body included, in the debug log.
  */
 const getJson = async <T>(url: string, timeoutMs: number): Promise<T> => {
     logger.writeDebug('http-out', `GET ${url}`, { url, timeoutMs });

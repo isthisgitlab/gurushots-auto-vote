@@ -6,11 +6,11 @@ import type * as package_jsonModule from '../../package.json';
 
 const { build, version } = require('../../package.json') as typeof package_jsonModule;
 
-// Both configs read GITHUB_ACTIONS once, when they load, so each case loads a fresh copy under its own value.
-const liteFor = (githubActions: string | undefined) => {
-    const saved = process.env.GITHUB_ACTIONS;
-    if (githubActions === undefined) delete process.env.GITHUB_ACTIONS;
-    else process.env.GITHUB_ACTIONS = githubActions;
+// Both configs read GS_BUILD_SUFFIX once, when they load, so each case loads a fresh copy under its own value.
+const liteFor = (suffix: string | undefined) => {
+    const saved = process.env.GS_BUILD_SUFFIX;
+    if (suffix === undefined) delete process.env.GS_BUILD_SUFFIX;
+    else process.env.GS_BUILD_SUFFIX = suffix;
     try {
         let config!: (typeof import('../../scripts/electron-builder-lite'))['default'];
         jest.isolateModules(() => {
@@ -20,13 +20,13 @@ const liteFor = (githubActions: string | undefined) => {
         });
         return config;
     } finally {
-        if (saved === undefined) delete process.env.GITHUB_ACTIONS;
-        else process.env.GITHUB_ACTIONS = saved;
+        if (saved === undefined) delete process.env.GS_BUILD_SUFFIX;
+        else process.env.GS_BUILD_SUFFIX = saved;
     }
 };
 
 // A release build (what CI runs), whatever the developer's shell holds.
-const lite = liteFor('true');
+const lite = liteFor('');
 
 describe('scripts/electron-builder-lite.ts', () => {
     test('keeps the full build config apart from what the lite build changes', () => {
@@ -67,7 +67,7 @@ describe('scripts/electron-builder-lite.ts', () => {
     });
 
     test('a local build names the lite artifacts "-dirty" too, on the same channel', () => {
-        const local = liteFor(undefined);
+        const local = liteFor('-dirty');
         expect(local.mac.artifactName).toBe('GuruShotsAutoVote-v${version}-dirty-${arch}-lite.${ext}');
         expect(local.win.artifactName).toBe('GuruShotsAutoVote-v${version}-dirty-${arch}-lite.exe');
         expect(local.linux.artifactName).toBe('GuruShotsAutoVote-v${version}-dirty-${arch}-lite.AppImage');
@@ -106,4 +106,12 @@ describe('scripts/electron-builder-lite.ts', () => {
         expect(lite.appId).toBe(build.appId);
         expect(build.productName).toBe('GuruShotsAutoVote');
     });
+});
+
+test('uses the clean local suffix in installer names and the macOS version', () => {
+    const config = liteFor('-local');
+    expect(config.mac.artifactName).toContain('-local-');
+    expect(config.win.artifactName).toContain('-local-');
+    expect(config.linux.artifactName).toContain('-local-');
+    expect(config.mac.bundleShortVersion).toBe(`${version}-local`);
 });

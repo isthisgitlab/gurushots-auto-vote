@@ -330,3 +330,16 @@ describe('the app-root members', () => {
         expect(appPaths.appPath).toHaveBeenCalledWith('src', 'assets', 'x');
     });
 });
+
+test('sourceBuildSuffix delegates the app root to the Git resolver', () => {
+    jest.isolateModules(() => {
+        const resolve = jest.fn(() => '-local');
+        jest.doMock('../../../src/ts/platforms/node/buildSuffix', () => ({ localBuildSuffix: resolve }));
+        const paths = (
+            require('../../../src/ts/platforms/node/paths') as typeof import('../../../src/ts/platforms/node/paths')
+        ).createNodePaths();
+        expect(paths.sourceBuildSuffix?.()).toBe('-local');
+        expect(resolve).toHaveBeenCalledWith('/app/');
+    });
+    jest.dontMock('../../../src/ts/platforms/node/buildSuffix');
+});

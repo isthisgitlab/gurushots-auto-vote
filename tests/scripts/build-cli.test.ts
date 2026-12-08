@@ -231,22 +231,22 @@ describe('build-cli', () => {
     });
 
     test.each([
-        [undefined, 'true'],
-        ['', 'true'],
-        ['true', 'false'],
-    ])('bundleCli bakes the dirty flag in (GITHUB_ACTIONS=%p gives %s)', async (githubActions, expected) => {
-        const saved = process.env.GITHUB_ACTIONS;
-        if (githubActions === undefined) delete process.env.GITHUB_ACTIONS;
-        else process.env.GITHUB_ACTIONS = githubActions;
+        ['-dirty', '"-dirty"'],
+        ['-local', '"-local"'],
+        ['', '""'],
+    ])('bundleCli bakes the build suffix in (GS_BUILD_SUFFIX=%p gives %s)', async (suffix, expected) => {
+        const saved = process.env.GS_BUILD_SUFFIX;
+        if (suffix === undefined) delete process.env.GS_BUILD_SUFFIX;
+        else process.env.GS_BUILD_SUFFIX = suffix;
         try {
             await buildCli.bundleCli();
         } finally {
-            if (saved === undefined) delete process.env.GITHUB_ACTIONS;
-            else process.env.GITHUB_ACTIONS = saved;
+            if (saved === undefined) delete process.env.GS_BUILD_SUFFIX;
+            else process.env.GS_BUILD_SUFFIX = saved;
         }
         expect(build).toHaveBeenCalledWith(
             expect.objectContaining({
-                define: { 'process.env.NODE_ENV': '"production"', __GS_DIRTY__: expected },
+                define: { 'process.env.NODE_ENV': '"production"', __GS_BUILD_SUFFIX__: expected },
             }),
         );
     });
@@ -539,19 +539,19 @@ describe('build-cli', () => {
 
     describe('main', () => {
         let originalArgv: string[];
-        let originalGithubActions: string | undefined;
+        let originalSuffix: string | undefined;
 
-        // The binary names depend on GITHUB_ACTIONS: each case runs as a release build unless it says otherwise.
+        // Use the release suffix unless the test selects a local build.
         beforeEach(() => {
             originalArgv = process.argv;
-            originalGithubActions = process.env.GITHUB_ACTIONS;
-            process.env.GITHUB_ACTIONS = 'true';
+            originalSuffix = process.env.GS_BUILD_SUFFIX;
+            process.env.GS_BUILD_SUFFIX = '';
         });
 
         afterEach(() => {
             process.argv = originalArgv;
-            if (originalGithubActions === undefined) delete process.env.GITHUB_ACTIONS;
-            else process.env.GITHUB_ACTIONS = originalGithubActions;
+            if (originalSuffix === undefined) delete process.env.GS_BUILD_SUFFIX;
+            else process.env.GS_BUILD_SUFFIX = originalSuffix;
         });
 
         const builtOutputs = () => fs.copyFileSync.mock.calls.map(([, dest]) => path.basename(dest as string));
@@ -620,19 +620,19 @@ describe('build-cli', () => {
             expect(exitSpy).not.toHaveBeenCalled();
         });
 
-        test('a build outside GitHub Actions names its binaries "-dirty", lite ones too', async () => {
-            delete process.env.GITHUB_ACTIONS;
+        test.each(['-local', '-dirty'])('names binaries with %s, lite ones too', async (suffix) => {
+            process.env.GS_BUILD_SUFFIX = suffix;
             process.argv = ['node', 'build-cli.ts'];
             await buildCli.main();
             expect(builtOutputs()).toEqual([
-                `gurucli-v${version}-dirty-mac`,
-                `gurucli-v${version}-dirty-linux`,
-                `gurucli-v${version}-dirty-linux-arm`,
+                `gurucli-v${version}${suffix}-mac`,
+                `gurucli-v${version}${suffix}-linux`,
+                `gurucli-v${version}${suffix}-linux-arm`,
             ]);
             fs.copyFileSync.mockClear();
             process.argv = ['node', 'build-cli.ts', 'gurucli-mac', '--lite'];
             await buildCli.main();
-            expect(builtOutputs()).toEqual([`gurucli-v${version}-dirty-mac-lite`]);
+            expect(builtOutputs()).toEqual([`gurucli-v${version}${suffix}-mac-lite`]);
             expect(exitSpy).not.toHaveBeenCalled();
         });
 

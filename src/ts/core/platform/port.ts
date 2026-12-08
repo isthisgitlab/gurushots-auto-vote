@@ -163,6 +163,8 @@ export type PlatformPaths = {
     isElectronPackaged: () => boolean;
     /** Whether the app runs from source rather than a packaged build. */
     isSourceCode: () => boolean;
+    /** Git check for a source run. WebViews have no checkout to check. */
+    sourceBuildSuffix: (() => '-local' | '-dirty') | null;
     /** The directory read-only resources (the Electron resources path, the app root from source) live in. */
     resourcesPath: () => string;
     /** A path below the app root. */

@@ -33,6 +33,7 @@ const createWebviewPaths = (): PlatformPaths => ({
     // is the device's, not the desktop app's.
     isElectronPackaged: () => false,
     isSourceCode: () => true,
+    sourceBuildSuffix: null,
     resourcesPath: () => {
         throw new Error('webview has no app-root path');
     },
