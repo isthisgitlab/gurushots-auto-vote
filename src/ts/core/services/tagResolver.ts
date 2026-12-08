@@ -170,11 +170,15 @@ const resolveTermsToTags = async (
                     items = [];
                 }
                 if (!Array.isArray(items) || items.length === 0) continue;
+                const fresh = items.filter(
+                    (tag: unknown) => typeof tag !== 'string' || !deps.skipTags?.has(tag.trim().toLowerCase()),
+                );
+                if (fresh.length === 0) continue;
 
                 // The server answered. A shorter probe can only be looser, so this
                 // chain is done either way — continuing would spend round-trips to
                 // widen a match we are about to judge off-theme.
-                return { term, probe, items };
+                return { term, probe, items: fresh };
             }
             return null;
         }),
@@ -189,8 +193,7 @@ const resolveTermsToTags = async (
         const { term, probe, items } = chain;
         let acceptedHere = 0;
         for (const tag of items) {
-            if (typeof tag !== 'string' || tag === '' || seen.has(tag) || deps.skipTags?.has(tag.trim().toLowerCase()))
-                continue;
+            if (typeof tag !== 'string' || tag === '' || seen.has(tag)) continue;
 
             const lexical = isLexicalMatch(tag, term);
             const bucket = lexical ? null : themeBucketOf(challengeVec, tag);

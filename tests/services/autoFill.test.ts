@@ -2323,7 +2323,11 @@ describe('maybeEmergencyFillChallenge — last-resort fill near deadline', () =>
             submitToChallenge,
         });
         expect(result).toBe('submitted');
-        expect(getEligiblePhotos).toHaveBeenCalledWith('c1', 'tok', { paginate: true, logLabel: 'autoSubmit' }); // unfiltered fallback
+        expect(getEligiblePhotos).toHaveBeenCalledWith('c1', 'tok', {
+            paginate: true,
+            logLabel: 'autoSubmit',
+            readState: { firstPageFailed: false, truncated: false },
+        });
         expect(submitToChallenge).toHaveBeenCalledWith('c1', ['off'], 'tok');
     });
 
@@ -3684,7 +3688,7 @@ describe('fetchCandidatesForChallenge — theme-narrowed fetch', () => {
                 { getEligiblePhotos: emptySearch(), logger },
             );
             expect(category.warning).toHaveBeenCalledWith(
-                expect.stringContaining('tag search found nothing for [Challenge c1]'),
+                expect.stringContaining('tag search found nothing conclusive for [Challenge c1]'),
                 null,
             );
             expect(category.warning).toHaveBeenCalledWith(expect.stringContaining('Review the selected photo'), null);
@@ -3699,7 +3703,7 @@ describe('fetchCandidatesForChallenge — theme-narrowed fetch', () => {
                 { getEligiblePhotos: emptySearch(), logger },
             );
             expect(category.warning).toHaveBeenCalledWith(
-                expect.stringContaining('Must/Should Include Tags matched none of your photos'),
+                expect.stringContaining('Must/Should Include Tags returned no eligible photo.'),
                 null,
             );
         });

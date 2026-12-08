@@ -193,15 +193,6 @@ const CONTRASTING_SEARCH_TERMS = new Map<string, string[]>(
     ).map(([word, opposites]) => [stemToken(word), opposites.map(stemToken)]),
 );
 
-const relatedSearchWord = (subject: string, label: string): boolean => {
-    const subjectStem = stemToken(subject);
-    const labelStem = stemToken(label);
-    if (CONTRASTING_SEARCH_TERMS.get(subjectStem)?.includes(labelStem)) return false;
-    const subjectVector = embed([subject]);
-    const labelVector = embed([label]);
-    return subjectVector !== null && labelVector !== null && cosine(subjectVector, labelVector) >= GENERIC_SEARCH_FLOOR;
-};
-
 const nearestSearchTerms = (term: string): string[] => {
     const query = embed([term]);
     if (!query) return [];
@@ -306,7 +297,6 @@ export {
     hasVector,
     compoundOf,
     relatedSearchTerms,
-    relatedSearchWord,
     cosine,
     concreteness,
     buildTable,

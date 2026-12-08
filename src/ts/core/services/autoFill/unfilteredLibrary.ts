@@ -18,10 +18,26 @@ const isEligible = (p: PickerPhoto, excludeIds?: Set<string> | null) =>
 const hasEligible = (list: PickerPhoto[], excludeIds?: Set<string> | null) =>
     list.some((p) => isEligible(p, excludeIds));
 
-/** Dedupe a photo list by raw id, first occurrence winning. */
-const dedupById = (photos: PickerPhoto[]): PickerPhoto[] => [
-    ...new Map(photos.map((photo) => [photo.id, photo])).values(),
-];
+const mergePhotoSnapshots = (first: PickerPhoto, next: PickerPhoto): PickerPhoto => {
+    const firstAllowed = first.permission?.allowed;
+    const nextAllowed = next.permission?.allowed;
+    if (firstAllowed === false) return first;
+    if (nextAllowed === false || (firstAllowed !== true && nextAllowed === true)) return next;
+    if (firstAllowed !== true || nextAllowed !== true) return first;
+    if (!Array.isArray(next.labels) || next.labels.length === 0) return first;
+    const firstLabels = Array.isArray(first.labels) ? first.labels : [];
+    return { ...first, labels: [...new Set([...firstLabels, ...next.labels])] };
+};
+
+/** Keep the first position. An explicit denial wins a conflict. Preserve labels from allowed snapshots. */
+const dedupById = (photos: PickerPhoto[]): PickerPhoto[] => {
+    const byId = new Map<string, PickerPhoto>();
+    for (const photo of photos) {
+        const previous = byId.get(photo.id);
+        byId.set(photo.id, previous ? mergePhotoSnapshots(previous, photo) : photo);
+    }
+    return [...byId.values()];
+};
 
 /**
  * The unfiltered library read: the vote-ordered walk, then the API's default order when that holds nothing
@@ -37,17 +53,20 @@ const readUnfilteredLibrary = async (
         usageOpt,
         trace,
         excludeIds,
+        completenessTrace,
     }: {
         logLabel: string;
         usageOpt: { usage?: string };
         trace?: { walkedUnfiltered: boolean; readFailed?: boolean; truncated?: boolean };
         excludeIds?: Set<string> | null;
+        completenessTrace?: { walkedUnfiltered: boolean };
     },
 ): Promise<PickerPhoto[]> => {
-    // Only a caller that asked (by starting `readFailed` or `truncated` at false) gets the read tracked.
-    const asked = trace?.readFailed !== undefined || trace?.truncated !== undefined;
+    const asked = completenessTrace || trace?.readFailed !== undefined || trace?.truncated !== undefined;
     const readStateOf = (): { firstPageFailed: boolean; truncated?: boolean } =>
-        trace?.truncated === undefined ? { firstPageFailed: false } : { firstPageFailed: false, truncated: false };
+        trace?.truncated === undefined && !completenessTrace
+            ? { firstPageFailed: false }
+            : { firstPageFailed: false, truncated: false };
     const byVotesRead = readStateOf();
     const defaultRead = readStateOf();
     const tracked = (readState: typeof byVotesRead) => (asked ? { readState } : {});
@@ -59,6 +78,8 @@ const readUnfilteredLibrary = async (
     });
     // Either way out, the walk that was just read may have stopped early.
     const noteTruncated = () => {
+        if (completenessTrace && (byVotesRead.firstPageFailed || byVotesRead.truncated))
+            completenessTrace.walkedUnfiltered = false;
         if (trace?.truncated !== undefined && (byVotesRead.truncated === true || defaultRead.truncated === true)) {
             trace.truncated = true;
         }

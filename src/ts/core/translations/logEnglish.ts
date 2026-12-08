@@ -195,7 +195,7 @@ export const logMessages = {
     m3f9fdcb52d97: 'Migrated scalar {0} {1} to {2}',
     m3faab6e5b6cb: 'All {0} challenges processed successfully',
     m403be3834f59:
-        '{0}: tag search found nothing for {1} — {2} (as word stems) and related tags returned no eligible photo with matching labels. Checking your photo library. {3}',
+        '{0}: tag search found nothing conclusive for {1} — {2} (as word stems) and related tags. Checking your photo library alongside the tag results. {3}',
     m40c52dc4c476: 'Cleared skip version setting',
     m4163dd5ba681: 'startForegroundService failed',
     m41663698bea9: 'Auto-update not supported - use browser download',
@@ -342,7 +342,7 @@ export const logMessages = {
     m756be8911759: 'API Error Response',
     m75e175350f1c: '✅ Turbo applied successfully',
     m76e81de3a487: 'scheduleNext error details:',
-    m7709a17c289d: '{0}: resolved theme ({1}) to library tag(s) {2} for {3} — {4} on-theme candidate(s)',
+    m7709a17c289d: '{0}: resolved theme ({1}) to library tag(s) {2} for {3} — returned {4} photo(s)',
     m77826b40ef01: '📈 Fill exposure request: Challenge={0}, confirmed={1}',
     m779fc6788900:
         '{0} for challenge {1} is not a positive number ({2}) — treating the feature as off for this challenge',

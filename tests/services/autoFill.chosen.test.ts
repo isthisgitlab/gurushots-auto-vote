@@ -308,6 +308,27 @@ describe('chosen photos rank first', () => {
         expect(deps.getEligiblePhotosWalk).not.toHaveBeenCalled();
     });
 
+    test('looks up a chosen photo after a partial walk when all tag hits were swapped out', async () => {
+        const getEligiblePhotos = jest.fn<
+            ReturnType<FillDeps['getEligiblePhotos']>,
+            Parameters<FillDeps['getEligiblePhotos']>
+        >(async (_id, _token, options) => {
+            if (options?.search) return [photo('swapped')];
+            if (options?.readState) options.readState.truncated = true;
+            return [photo('other', ['Portrait'])];
+        });
+        const deps = makeDeps({
+            settings: { chosen: ['car'], only: true },
+            walkItems: [photo('car', ['Car'])],
+            extra: { getEligiblePhotos },
+        });
+        const challenge = makeChallenge({ swaps: [{ id: 'swapped' }] });
+        expect(await maybeAutoFillChallenge(challenge, 'tok', NOW, deps)).toBe('submitted');
+        expect(getEligiblePhotos.mock.calls.some(([, , options]) => options?.readState?.truncated)).toBe(true);
+        expect(deps.getEligiblePhotosWalk).toHaveBeenCalledTimes(1);
+        expect(submittedIds(deps)).toEqual([['car']]);
+    });
+
     test('a photo the challenge swapped out is filled again when the user chose it', async () => {
         // Newest upload wins a tie, so the swapped-out photo would rank best on its own.
         const library = [

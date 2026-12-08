@@ -54,17 +54,15 @@ const LITERAL_LABEL_THEMES = new Set<ChallengeTheme['kind']>(['eye-contact', 'wa
 
 const themeEvidenceFor = (challenge: Challenge, theme: ChallengeTheme, ignoreWords: IgnoreWords) => {
     const literalOnly = LITERAL_LABEL_THEMES.has(theme.kind);
-    const alternatives = literalOnly
-        ? [tokenise(challenge.title, { compounds: 'replace', ignoreWords, keepStopwords: true })]
-        : buildThemeAlternatives(challenge, ignoreWords);
+    const alternatives = literalOnly ? [] : buildThemeAlternatives(challenge, ignoreWords);
+    const fullTitle = tokenise(challenge.title, { compounds: 'replace', ignoreWords, keepStopwords: true });
+    const exactLabels = new Set([fullTitle, ...alternatives].map((subject) => subject.join(' ')));
     const excluded = excludedSubjectOf(challenge, ignoreWords);
     return (photo: PickerPhoto): boolean => {
         if (excluded && photoShowsExcluded(labelWordStems(photo), excluded)) return false;
         if (theme.kind === 'seating') return isPhysicalSeating(photo);
         const labels = labelStemGroups(photo);
-        const hasExactLabel = labels.some((label) =>
-            alternatives.some((subject) => label.join(' ') === subject.join(' ')),
-        );
+        const hasExactLabel = labels.some((label) => exactLabels.has(label.join(' ')));
         if (hasExactLabel) return true;
         // Broad cues such as "Portrait" or "Red" are search hints for a visual theme.
         if (literalOnly) return false;
@@ -72,10 +70,7 @@ const themeEvidenceFor = (challenge: Challenge, theme: ChallengeTheme, ignoreWor
         // Only whole single-word labels contribute to this exact coverage check.
         const singleWordLabels = labels.filter((label) => label.length === 1).map(([word]) => word);
         return alternatives.some(
-            (subject) =>
-                (subject.length === 1 &&
-                    singleWordLabels.some((label) => lexicon.relatedSearchWord(subject[0], label))) ||
-                (subject.length > 1 && subject.every((word) => singleWordLabels.includes(word))),
+            (subject) => subject.length > 1 && subject.every((word) => singleWordLabels.includes(word)),
         );
     };
 };
@@ -126,9 +121,9 @@ const resolveSemanticScores = async (
  * terms are the STEMMED forms ("stair" for a challenge titled "Stairs").
  */
 const formatTagSearchFallbackMessage = (label: string, tag: string, terms: string[], next: string): string =>
-    `${label}: tag search found nothing for ${tag} — ` +
-    `${terms.map((t) => `"${t}"`).join(' or ')} (as word stems) and related tags ` +
-    `returned no eligible photo with matching labels. Checking your photo library. ${next}`;
+    `${label}: tag search found nothing conclusive for ${tag} — ` +
+    `${terms.map((t) => `"${t}"`).join(' or ')} (as word stems) and related tags. ` +
+    `Checking your photo library alongside the tag results. ${next}`;
 
 /**
  * The user's ignore-words list for this challenge, or null.
@@ -381,6 +376,8 @@ const fetchCandidatesForChallenge = async (
     // A caller that asked about truncation gets every read of this fetch tracked in one place.
     const readState = trace?.truncated === undefined ? null : { firstPageFailed: false, truncated: false };
     const successfulQueries = new Set<string>();
+    const fromUserTags = buildSearchTerms(null, tagOpts).length > 0;
+    const matchesTheme = fromUserTags ? null : themeEvidenceFor(challenge, theme, ignoreWords);
     const searchUnion = async (searchTerms: string[]): Promise<PickerPhoto[]> => {
         // Run the per-term searches concurrently — they're independent reads and
         // serialising them would add a round-trip of latency per extra term to
@@ -413,7 +410,7 @@ const fetchCandidatesForChallenge = async (
             ),
         );
         if (trace && readState && (readState.firstPageFailed || readState.truncated)) trace.truncated = true;
-        const byId: Map<string, PickerPhoto> = new Map();
+        const photos: PickerPhoto[] = [];
         settled.forEach((result, i) => {
             if (result.status === 'rejected') {
                 if (trace?.truncated !== undefined) trace.truncated = true;
@@ -428,28 +425,18 @@ const fetchCandidatesForChallenge = async (
             }
             const items = result.value;
             if (Array.isArray(items)) {
-                recordSuccessfulQuery(successfulQueries, searchTerms[i], items);
-                // First occurrence wins; dedupe follows term order. The same photo
-                // carries the same permission regardless of which search surfaced
-                // it (permission is a function of challenge + photo, not the query).
-                for (const item of items) {
-                    if (item && item.id !== undefined && item.id !== null && !byId.has(item.id)) {
-                        byId.set(item.id, item);
-                    }
-                }
+                const hits = items.filter((item) => item && item.id !== undefined && item.id !== null);
+                recordSuccessfulQuery(successfulQueries, searchTerms[i], hits);
+                photos.push(...hits);
             }
         });
-        return Array.from(byId.values());
+        return dedupById(photos);
     };
     // The themed results, kept in scope so the fallback below can merge them
     // into the walk (see the merge comment at the bottom). Empty when the
     // themed phase never ran (no search terms).
-    let union: PickerPhoto[] = [];
-    let relatedUnion: PickerPhoto[] = [];
-    let resolvedUnion: PickerPhoto[] = [];
+    let themed: PickerPhoto[] = [];
     if (terms.length > 0) {
-        const fromUserTags = buildSearchTerms(null, tagOpts).length > 0;
-        const matchesTheme = fromUserTags ? null : themeEvidenceFor(challenge, theme, ignoreWords);
         // A compound term ("close-up") is also searched under its two derived
         // spellings ("close up", "closeup"), so a library that spells the
         // subject differently is still found. The spellings ride ONLY on this
@@ -457,10 +444,11 @@ const fetchCandidatesForChallenge = async (
         // keep the canonical terms — costing at most two extra walks per
         // compound title term inside the shared themed budget.
         const spellings = Array.from(new Set(terms.flatMap((term) => compoundSpellings(term))));
-        union = await searchUnion([...terms, ...spellings]);
-        relatedUnion = await searchUnion(fromUserTags ? [] : lexicon.relatedSearchTerms(terms));
-        if (hasSearchHit([...union, ...relatedUnion], excludeIds, matchesTheme)) {
-            return dedupById([...union, ...relatedUnion]);
+        const union = await searchUnion([...terms, ...spellings]);
+        const relatedUnion = await searchUnion(fromUserTags ? [] : lexicon.relatedSearchTerms(terms));
+        themed = dedupById([...union, ...relatedUnion]);
+        if (hasSearchHit(themed, excludeIds, matchesTheme)) {
+            return themed;
         }
 
         // Exact and related searches found no match with enough evidence.
@@ -485,38 +473,28 @@ const fetchCandidatesForChallenge = async (
                   })
                 : [];
         if (resolved.length > 0) {
-            resolvedUnion = await searchUnion(resolved);
-            if (hasSearchHit(resolvedUnion, excludeIds, matchesTheme)) {
+            const resolvedUnion = await searchUnion(resolved);
+            const priorThemed = themed;
+            themed = dedupById([...themed, ...resolvedUnion]);
+            // A successful explicit-tag retry uses only its own IDs, with earlier denials preserved.
+            const combined = fromUserTags
+                ? dedupById([...resolvedUnion, ...priorThemed]).slice(0, resolvedUnion.length)
+                : themed;
+            if (hasSearchHit(combined, excludeIds, matchesTheme)) {
                 logger
                     .withCategory(logLabel)
                     .info(
-                        `${logLabel}: resolved theme (${terms.join(', ')}) to library tag(s) ${resolved.map((t) => `"${t}"`).join(', ')} for ${logger.challengeTag(challenge)} — ${resolvedUnion.length} on-theme candidate(s)`,
+                        `${logLabel}: resolved theme (${terms.join(', ')}) to library tag(s) ${resolved.map((t) => `"${t}"`).join(', ')} for ${logger.challengeTag(challenge)} — returned ${resolvedUnion.length} photo(s)`,
                         null,
                     );
-                return fromUserTags ? resolvedUnion : dedupById([...union, ...relatedUnion, ...resolvedUnion]);
+                return combined;
             }
         }
-        // Server tag searches missed. The full library still gets semantic
-        // ranking; popularity decides only when those scores tie.
-        //
-        // This warns rather than whispers. Abstract titles can't be matched, but
-        // tag resolution gives a concrete subject a real chance of being found,
-        // so reaching here means either the theme is genuinely unmatchable
-        // ("Guru of The Week") or the library truly has nothing on it. Both are
-        // worth seeing, because the alternative is the user watching an
-        // unrelated photo get submitted with no explanation anywhere. The text
-        // names the terms so the two cases are distinguishable.
-        //
-        // buildSearchTerms with a null challenge yields ONLY the tag-derived terms
-        // (its precedence is must -> should -> title), so an empty result proves the
-        // terms above came from the title. Reusing it keeps the two in lockstep
-        // rather than re-deriving the precedence rule here.
-        // what happened -> why -> what next, once each. The searched terms are the
-        // STEMMED forms ("stair" for a challenge titled "Stairs"), so say that
-        // rather than letting it read like a typo of the user's own title.
+        // The themed search could not narrow the pool. Its hits still go to the
+        // picker, which can use softer semantic evidence and past performance.
         const next = fromUserTags
-            ? 'Your Must/Should Include Tags matched none of your photos — widen or clear them to change this.'
-            : 'Review the selected photo; the existing labels did not identify a themed match.';
+            ? 'Your Must/Should Include Tags returned no eligible photo.'
+            : 'Review the selected photo.';
         logger
             .withCategory(logLabel)
             .warning(formatTagSearchFallbackMessage(logLabel, logger.challengeTag(challenge), terms, next), null);
@@ -526,24 +504,19 @@ const fetchCandidatesForChallenge = async (
     // a candidate. The themed searches above walk too (see searchUnion) — they
     // just stop after one request whenever a term fits in a page, which is the
     // common case. This path keeps the
-    // full PAGINATE_BUDGET_MS default rather than the tighter themed budget: by
-    // the time it runs the themed searches have already found nothing, and this
-    // is the last chance to put ANY photo in the slot.
+    // full PAGINATE_BUDGET_MS default because a broader read can find a photo
+    // the themed searches missed.
     if (trace) trace.walkedUnfiltered = true;
     const walked = await readUnfilteredLibrary(challengeId, token, getEligiblePhotos, {
         logLabel,
         usageOpt,
         trace,
         excludeIds,
+        completenessTrace: themed.length > 0 ? trace : undefined,
     });
-    // Merge, don't discard: the themed phase found photos, they just all count
-    // as swapped out here. The caller's swapped filter drops them again —
-    // except chosen ids, which it re-allows — so this merge is what keeps a
-    // chosen photo that was swapped out and is the sole themed hit reachable
-    // (the chosen-photos lookup is disabled once the walk ran, so nothing else
-    // restores it). Walk-first order: the walk's vote-ordered photos lead, the
-    // themed hits trail, deduped by id.
-    return dedupById([...walked, ...union, ...relatedUnion, ...resolvedUnion]);
+    // The walk may stop before it reaches photos from the themed searches.
+    // Keep those hits available to the picker, with the vote-ordered walk first.
+    return dedupById([...walked, ...themed]);
 };
 
 export { resolveSemanticScores, resolveIgnoreWords, formatTagSearchFallbackMessage, fetchCandidatesForChallenge };

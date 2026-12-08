@@ -201,7 +201,7 @@ export const logMessages = {
     m3f9fdcb52d97: 'Skalārā vērtība {0} {1} pārvērsta par {2}',
     m3faab6e5b6cb: 'Veiksmīgi apstrādāti visi izaicinājumi: {0}',
     m403be3834f59:
-        '{0}: Izaicinājumam {1} neatradām nevienu atļautu foto ar atbilstošiem tagiem, meklējot pēc {2} (vārdu celmiem) un saistītajiem tagiem. Pārbaudām tavu foto bibliotēku. {3}',
+        '{0}: Pēc {2} (vārdu celmiem) un saistītajiem tagiem neatradām drošu atbilstību izaicinājumam {1}. Pārbaudām tavu foto bibliotēku un saglabājam meklēšanā atrastos foto. {3}',
     m40c52dc4c476: 'Notīrīts izlaižamās versijas uzstādījums',
     m4163dd5ba681: 'startForegroundService neizdevās',
     m41663698bea9: 'Automātiskā atjaunināšana netiek atbalstīta — lejupielādē pārlūkā',
@@ -349,7 +349,7 @@ export const logMessages = {
     m756be8911759: 'API kļūdas atbilde',
     m75e175350f1c: '✅ Turbo veiksmīgi izmantots',
     m76e81de3a487: 'Informācija par scheduleNext kļūdu:',
-    m7709a17c289d: '{0}: tēma ({1}) izaicinājumam {3} atbilst bibliotēkas tagiem {2} — tēmai atbilstoši kandidāti: {4}',
+    m7709a17c289d: '{0}: tēma ({1}) izaicinājumam {3} atbilst bibliotēkas tagiem {2} — atrasto foto skaits {4}',
     m77826b40ef01: '📈 Redzamības uzpildes pieprasījums: izaicinājums={0}, apstiprināts={1}',
     m779fc6788900:
         '{0} izaicinājumam {1} nav pozitīvs skaitlis ({2}) — šajā izaicinājumā funkciju uzskata par izslēgtu',

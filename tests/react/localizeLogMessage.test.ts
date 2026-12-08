@@ -13,6 +13,15 @@ const noAutomaticIcon = /^(?:$|\s|[=-]|\p{Extended_Pictographic})/u;
 const omittedGrammarSlots: Record<string, string[]> = { m0fc649a6905e: ['1'] };
 
 describe('Latvian log messages', () => {
+    test('translates the number of returned tag-search photos', () => {
+        expect(
+            localizeLogMessage(
+                'autoSubmit: resolved theme (flight) to library tag(s) "flight deck" for challenge 1 — returned 2 photo(s)',
+            ),
+        ).toBe(
+            'Automātiskā iesniegšana: tēma (flight) izaicinājumam challenge 1 atbilst bibliotēkas tagiem "flight deck" — atrasto foto skaits 2',
+        );
+    });
     test('the catalogs keep their keys in lexicographic order', () => {
         // Nothing else gates the order; an out-of-place id made both catalogs harder to scan
         // and diff once, so pin the convention here.
@@ -288,13 +297,8 @@ describe('Latvian log messages', () => {
         for (const [line, fragment] of [
             [formatOversleptMessage(93_000, 4 * 60_000), 'Cikls sākās'] as const,
             [
-                formatTagSearchFallbackMessage(
-                    'autoSubmit',
-                    tag,
-                    ['stair', 'step'],
-                    'Review the selected photo; the existing labels did not identify a themed match.',
-                ),
-                'Pārbaudām tavu foto bibliotēku',
+                formatTagSearchFallbackMessage('autoSubmit', tag, ['stair', 'step'], 'Review the selected photo.'),
+                'saglabājam meklēšanā atrastos foto',
             ] as const,
             [START_FRESH_BLOCKED, '„sākt no jauna” netiek piedāvāts'] as const,
         ]) {

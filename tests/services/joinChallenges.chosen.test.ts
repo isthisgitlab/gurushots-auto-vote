@@ -280,6 +280,46 @@ describe('Auto-Join for Warming Colors', () => {
 });
 
 describe('the chosen photo is the join photo', () => {
+    test.each([
+        { state: 'truncated', permitted: true, explicitTags: false },
+        { state: 'truncated', permitted: false, explicitTags: false },
+        { state: 'truncated', permitted: false, explicitTags: true },
+        { state: 'failed', permitted: true, explicitTags: false },
+        { state: 'complete', permitted: true, explicitTags: false },
+    ] as const)(
+        'chosen-photo lookup after a $state walk (permitted hit: $permitted, explicit tags: $explicitTags)',
+        async ({ state, permitted, explicitTags }) => {
+            withSettings({ chosenPhotos: ['car'], chosenPhotosOnly: explicitTags, submitWithoutTagMatch: true });
+            if (explicitTags) {
+                settings.getEffectiveTagSetting.mockImplementation((key) =>
+                    key === 'shouldIncludeTags' ? ['pink'] : [],
+                );
+            }
+            const getEligiblePhotos = jest.fn<
+                ReturnType<JoinDeps['getEligiblePhotos']>,
+                Parameters<JoinDeps['getEligiblePhotos']>
+            >(async (_id, _token, options) => {
+                if (options?.search) {
+                    return [{ ...photo('weak', ['Pink']), permission: { allowed: permitted } }];
+                }
+                if (options?.readState && state === 'truncated') options.readState.truncated = true;
+                if (options?.readState && state === 'failed' && options.order !== 'default') {
+                    options.readState.firstPageFailed = true;
+                    return [];
+                }
+                return [photo('weak', ['Pink'])];
+            });
+            const deps = makeDeps(undefined, { getEligiblePhotos });
+            deps.getEligiblePhotosWalk = invalid(
+                jest.fn(async () => ({ items: [CAR], truncated: false, nextStart: 1 })),
+            );
+            await performJoin(challenge(), 'tok', deps, 0);
+            if (explicitTags) expect(getEligiblePhotos.mock.calls[0]?.[2]?.search).toBe('pink');
+            expect(deps.getEligiblePhotosWalk).toHaveBeenCalledTimes(state === 'complete' ? 0 : 1);
+            if (state !== 'complete') expect(deps.submitToChallenge).toHaveBeenCalledWith(1, ['car'], 'tok');
+        },
+    );
+
     test('1 chosen photo + 11 on-theme automatic ones: the chosen photo wins, even against a model that prefers another', async () => {
         withSettings({ chosenPhotos: ['car'], submitWithoutTagMatch: true });
         // Whatever the model is asked, it prefers the LAST id it is given — a top-up photo.

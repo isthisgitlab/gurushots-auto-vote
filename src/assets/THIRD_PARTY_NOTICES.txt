@@ -359,7 +359,7 @@ follow-redirects 1.16.3
   License: MIT
   Copyright 2014–present Olivier Lalonde <olalonde@gmail.com>, James Talmage <james@talmage.io>, Ruben Verborgh
 
-form-data 4.0.6
+form-data 4.0.7
   License: MIT
   Copyright (c) 2012 Felix Geisendörfer (felix@debuggable.com) and contributors
 
