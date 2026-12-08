@@ -52,13 +52,13 @@ overrides:
     # `uuid.v4()` still loads it via Node 26 require(esm) (verified).
     'uuid@<14.0.3': 14.0.3
     # @tailwindcss/typography pins postcss-selector-parser 6.0.10 exactly, and 6.x
-    # has no fix; the site CSS (`prose`) builds byte-identical on 7.1.7.
-    'postcss-selector-parser@<7.1.7': 7.1.7
+    # has no fix; the site CSS (`prose`) builds byte-identical on 7.2.1.
+    'postcss-selector-parser@<7.2.1': 7.2.1
     # jest > babel-plugin-istanbul > @istanbuljs/load-nyc-config > js-yaml@3 >
     # argparse@1 > sprintf-js (no patched release). js-yaml 3's library code never
     # loads argparse, only its bin/js-yaml.js does, and load-nyc-config calls just
-    # `require('js-yaml').load`; argparse 2 has no dependencies.
-    'argparse@<2': 2.0.1
+    # `require('js-yaml').load`; argparse 3 has no dependencies.
+    'argparse@<3': 3.0.4
     # electron-builder > app-builder-lib > @electron/get 3 > global-agent 3 > roarr 2 >
     # sprintf-js (no patched release). global-agent 4.x is already in the SHIPPED tree
     # (onnxruntime-node depends on it); this only moves @electron/get's optional ^3 onto
@@ -70,18 +70,18 @@ overrides:
     # installing or packaging behind a global-agent proxy (GLOBAL_AGENT_HTTP(S)_PROXY).
     # Developers who need no CUDA can set ONNXRUNTIME_NODE_INSTALL=skip, which skips the
     # Linux x64 CUDA 12 download that script otherwise makes (the bootstrap still runs first).
-    'global-agent@<4': 4.1.3
+    'global-agent@<4': 4.1.8
     # @tailwindcss/cli pins @parcel/watcher 2.5.1 exactly, which pulls in micromatch
     # (and so braces); 2.6.0 matches with picomatch instead. Any older release is moved up too. Verified: the app and site
     # CSS build byte-identical, and `tailwindcss --watch=always` still rebuilds on a change.
     '@parcel/watcher@<2.6.0': 2.6.0
     # Jest and test-exclude still request affected glob 13/10 releases.
-    'glob@>=9 <14.0.6': 14.0.7
+    'glob@>=9 <15': 15.0.2
     # Keep the older minimatch ranges pinned and replace vulnerable 11.x versions too.
-    'minimatch@>=7 <11.0.8': 11.0.10
+    'minimatch@>=7 <11.0.12': 11.0.12
     # Capacitor and Electron tooling still request tar 7. The node-gyp patch
     # adapts streamed header extraction to tar 8 and retains checksum verification.
-    'tar@<8.0.2': 8.1.4
+    'tar@<8.0.2': 8.1.5
     # Stryker > typed-rest-client@2.3.1 pins qs affected by GHSA-6pq8-jhm2-2vcw.
     # Drop once Stryker's typed-rest-client uses a patched qs.
     'typed-rest-client@2.3.1>qs': 6.17.1
@@ -100,8 +100,8 @@ overrides:
 # presets — no external input ever reaches a merge, and nothing of it ships.
 # Re-check: 2026-11-05 (look for a deepmerge release past 4.3.1 and remove this
 # ignore then).
-auditConfig:
-    ignoreGhsas:
+audit:
+    ignore:
         - GHSA-vfj7-8cjw-p6xm
         - GHSA-gcqx-w48m-w2h4
 patchedDependencies:

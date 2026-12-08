@@ -206,7 +206,7 @@ Shipped in the desktop app, the CLI binaries and the Android app, or compiled in
   Statically contains libvips (LGPL-3.0-or-later) and the libraries it is built from; their source is at the sharp-libvips repository
   Source: https://github.com/lovell/sharp-libvips
 
-@noble/secp256k1 3.2.0
+@noble/secp256k1 3.3.0
   License: MIT
   Copyright (c) 2019 Paul Miller (https://paulmillr.com)
 
@@ -274,7 +274,7 @@ agent-base 6.0.2
   License: MIT
   Copyright (c) Nathan Rajlich
 
-argparse 2.0.1
+argparse 3.0.4
   License: Python-2.0
   Copyright (c) 1991 - 1995, Stichting Mathematisch Centrum Amsterdam; Copyright (c) 2001-2020 Python Software Foundation; and the copyright holders named in the license text below
 
@@ -534,7 +534,7 @@ tailwindcss 4.3.5
   License: MIT
   Copyright (c) Tailwind Labs, Inc.
 
-tar 8.1.5
+tar 8.1.6
   License: BlueOak-1.0.0
   Copyright Isaac Z. Schlueter
 

@@ -1275,8 +1275,10 @@ describe('test workflow', () => {
     });
 
     test('points at pnpm-workspace.yaml for the audit exceptions that live there', () => {
-        expect(text('.github/workflows/test.yml')).not.toContain('`auditConfig` in package.json');
-        expect(text('pnpm-workspace.yaml')).toMatch(/^auditConfig:/m);
+        const workspace: unknown = parse(text('pnpm-workspace.yaml'));
+        expect(text('.github/workflows/test.yml')).toContain('`audit.ignore` in pnpm-workspace.yaml');
+        expect(workspace).toHaveProperty('audit.ignore');
+        expect(workspace).not.toHaveProperty('auditConfig');
     });
 });
 

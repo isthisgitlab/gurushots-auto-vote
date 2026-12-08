@@ -50,7 +50,7 @@ describe('source language', () => {
 
 describe('shipped dependency tree', () => {
     // braces (GHSA-vfj7-8cjw-p6xm) has no patched release and is excepted in
-    // pnpm-workspace.yaml's `auditConfig` because only dev tooling (electronmon's
+    // pnpm-workspace.yaml's `audit.ignore` because only dev tooling (electronmon's
     // watcher) reaches it. That exception holds only while it stays out of the
     // shipped tree: `pnpm why braces --prod` must find nothing.
     test('braces is not reachable from the production dependencies', () => {
