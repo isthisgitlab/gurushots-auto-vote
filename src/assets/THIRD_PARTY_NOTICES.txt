@@ -31,11 +31,11 @@ LICENSES.chromium.html in its resources directory.
 
 Shipped in the desktop app, the CLI binaries and the Android app, or compiled into their bundles.
 
-@capacitor/android 9.1.0
+@capacitor/android 9.1.1
   License: MIT
   Copyright (c) 2017-present Drifty Co.
 
-@capacitor/core 9.1.0
+@capacitor/core 9.1.1
   License: MIT
   Copyright (c) 2017-present Drifty Co.
 
@@ -534,7 +534,7 @@ tailwindcss 4.3.5
   License: MIT
   Copyright (c) Tailwind Labs, Inc.
 
-tar 8.1.4
+tar 8.1.5
   License: BlueOak-1.0.0
   Copyright Isaac Z. Schlueter
 

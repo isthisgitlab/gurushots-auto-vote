@@ -303,6 +303,28 @@ const asksForWarmPalette = (description: string): boolean =>
             return request !== null && (!request[1] || WARM_PALETTE_INVITATION_RE.test(request[2]));
         });
 
+const asksForSeating = (description: string): boolean => {
+    for (const sentence of htmlToText(description).split(/[.!?]+/)) {
+        let requested = false;
+        for (const clause of sentence.split(',')) {
+            const prohibition = clause.search(
+                /\b(?:no|not|never|without|don['’]t|exclude|excluding|except|avoid|other\s+than|besides)\b/i,
+            );
+            const positive = prohibition < 0 ? clause : clause.slice(0, prohibition);
+            if (/^\s*(?:please\s+|you\s+(?:can|may)\s+)?(?:capture|share|show|submit|enter)\b/i.test(positive))
+                requested = true;
+            const physical = positive.replace(
+                /\b(?:committee|judicial|parliament(?:ary)?|government)\s+(?:chairs?|bench(?:es)?)\b/gi,
+                ' ',
+            );
+            if (requested && /\b(?:sitting|seated|chairs?|bench(?:es)?|stools?|couch(?:es)?|sofas?)\b/i.test(physical))
+                return true;
+            if (prohibition >= 0) requested = false;
+        }
+    }
+    return false;
+};
+
 // A phrase inside straight or curly quotes, spaces allowed inside them
 // ("title of " Photographer of the Week ""). The phrase is untrusted API text,
 // so it is escaped and matched literally.
@@ -353,11 +375,8 @@ const readChallengeTheme = (
         return { kind: 'eye-contact', subjects: ['portrait', 'face', 'person'] };
     if (WARM_PALETTE_TITLE_RE.test(subject.trim()) && asksForWarmPalette(message.toLowerCase()))
         return { kind: 'warm-palette', subjects: ['red', 'orange', 'yellow'] };
-    if (
-        /\bseat\b/i.test(subject) &&
-        /\b(?:anything|something)\s+(?:that\s+is\s+)?related\s+to\s+sitting\b/i.test(description)
-    )
-        return { kind: 'seating', subjects: ['sitting', 'chair', 'bench'] };
+    if (/\bseat\b/i.test(subject) && asksForSeating(message))
+        return { kind: 'seating', subjects: ['sitting', 'chair', 'bench', 'stool', 'couch', 'sofa', 'seated', 'sit'] };
     const fromTitle = tokenise(subject, { ignoreWords, compounds: 'replace' });
     // A title of pure boilerplate ("Best of the Best") can still carry its
     // subject in the slug ("macro-insects4"), which buildThemeKeywords falls

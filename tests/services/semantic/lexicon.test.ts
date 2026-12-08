@@ -44,15 +44,6 @@ describe('semantic lexicon backend', () => {
         expect(await lexicon.isAvailable()).toBe(true);
     });
 
-    test('returns only surfaces present in the loaded table', async () => {
-        expect(lexicon.surfaceOf('danc')).toBeNull();
-        await lexicon.init();
-        expect(lexicon.surfaceOf('danc')).toBe('dancing');
-        expect(lexicon.surfaceOf('seat')).toBe('seats');
-        expect(lexicon.surfaceOf('zzqqxx')).toBeNull();
-        expect(lexicon.surfaceOf('__proto__')).toBeNull();
-    });
-
     test('seating searches include related physical labels', async () => {
         await lexicon.init();
         expect(lexicon.relatedSearchTerms(['sitting', 'chair'])).toEqual(expect.arrayContaining(['bench', 'stool']));

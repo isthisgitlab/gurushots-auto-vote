@@ -86,7 +86,7 @@ const buildChallengeKeywords = (
     // "Turbo") against photo labels would only rank noise.
     const theme = readChallengeTheme(challenge, ignoreWords);
     if (theme.kind === 'open' || theme.kind === 'three-of-a-kind') return [];
-    if (theme.kind === 'seating') return ['seat', ...theme.subjects.map(stem)];
+    if (theme.kind === 'seating') return Array.from(new Set(['seat', ...theme.subjects.map(stem)]));
     if (theme.kind === 'eye-contact' || theme.kind === 'warm-palette') return [...theme.subjects];
     // The WHOLE title, series prefix included — unlike buildThemeKeywords, which
     // pools its keywords into one vector and so must drop everything that is not
@@ -162,8 +162,8 @@ const buildChallengeKeywords = (
 const buildThemeKeywords = (challenge: ChallengeText | null | undefined, ignoreWords: IgnoreWords = null): string[] => {
     const theme = readChallengeTheme(challenge, ignoreWords);
     if (theme.kind === 'open' || theme.kind === 'three-of-a-kind') return [];
-    if (theme.kind === 'eye-contact' || theme.kind === 'warm-palette' || theme.kind === 'seating')
-        return [...theme.subjects];
+    if (theme.kind === 'seating') return theme.subjects.slice(0, 3);
+    if (theme.kind === 'eye-contact' || theme.kind === 'warm-palette') return [...theme.subjects];
     const opts = { ignoreWords, compounds: 'replace' as const };
     // A negated subject must not become the theme (see parseNegation): pooling
     // "human" for "No Humans" pulls the vector straight at photos of people.

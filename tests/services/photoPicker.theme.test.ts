@@ -41,12 +41,53 @@ describe('physical seating', () => {
             'Capture anything that is related to sitting. It could be a person or animal sitting or simply an object made for sitting.',
     };
 
+    test('recognizes affirmative sitting requests and rejects a prior prohibition', () => {
+        expect(
+            readChallengeTheme({
+                ...challenge,
+                welcome_message: 'Capture a person or animal sitting, or any object made for sitting.',
+            }).kind,
+        ).toBe('seating');
+        expect(
+            readChallengeTheme({ ...challenge, welcome_message: 'Do not submit anything related to sitting.' }).kind,
+        ).not.toBe('seating');
+    });
+
+    test.each([
+        ['Show us a seated person or a chair.', 'seating'],
+        ['You can submit a photo of someone sitting.', 'seating'],
+        ['Show us chairs and couches.', 'seating'],
+        ['Show us a bench.', 'seating'],
+        ['Show a bench outside a government building.', 'seating'],
+        ['Show a chair and avoid harsh shadows.', 'seating'],
+        ['Share a photo of someone sitting, with no people facing the camera.', 'seating'],
+        ['Capture a photo. It could be an object made for sitting.', 'unconfirmed'],
+        ['Show your best work. This is a tribute to Sitting Bull.', 'unconfirmed'],
+        [challenge.welcome_message, 'seating'],
+        ["Don't submit photos of people sitting.", 'unconfirmed'],
+        ['Do not submit anything related to sitting.', 'unconfirmed'],
+        ['Show a furnished room, but exclude the chair.', 'unconfirmed'],
+        ['You can submit anything other than a chair.', 'unconfirmed'],
+        ['Show anything besides chairs.', 'unconfirmed'],
+    ])('reads seating instructions: %s', (welcome_message, kind) => {
+        expect(readChallengeTheme({ ...challenge, welcome_message }).kind).toBe(kind);
+    });
+
+    test('accepts a physical seating request with Parliament in the title', () => {
+        expect(
+            readChallengeTheme({
+                title: 'Take a Seat at Parliament',
+                welcome_message: 'Show a person sitting on a bench.',
+            }).kind,
+        ).toBe('seating');
+    });
+
     test('uses seating for the theme and searches', () => {
         expect(readChallengeTheme(challenge).kind).toBe('seating');
         expect(buildSearchTerms(challenge)).toEqual(['seat', 'sitting', 'chair']);
         expect(buildSearchTerms(challenge, { mustIncludeTags: ['garden'] })).toEqual(['garden']);
         expect(buildThemeKeywords(challenge)).toEqual(['sitting', 'chair', 'bench']);
-        expect(buildChallengeKeywords(challenge)).toEqual(['seat', 'sitt', 'chair', 'bench']);
+        expect(buildChallengeKeywords(challenge)).toEqual(['seat', 'sit', 'chair', 'bench', 'stool', 'couch', 'sofa']);
         expect(scorePhoto({ labels: ['Seat'] }, buildChallengeKeywords(challenge))).toBeGreaterThan(0);
         expect(
             pickPhotosForChallenge(
@@ -62,6 +103,9 @@ describe('physical seating', () => {
         { title: 'Seat of Power', welcome_message: 'Show the seat of political power.' },
         { title: 'Have A Seat', welcome_message: 'Capture political seats.' },
         { title: 'Have A Seat', welcome_message: 'Show anything not related to sitting.' },
+        { title: 'Parliamentary Seat', welcome_message: 'Show the committee chair at work.' },
+        { title: 'Have A Seat', welcome_message: 'Show the committee chair at work.' },
+        { title: 'Have A Seat', welcome_message: 'Show the parliament chair at work.' },
     ])('does not interpret other meanings as seating: $title', (candidate) => {
         expect(readChallengeTheme(candidate).kind).not.toBe('seating');
     });
@@ -519,11 +563,11 @@ describe('letter challenges — the letter phrase is not the subject', () => {
             'snake',
             'snack',
             'shampoo',
-            'shopp',
+            'shop',
             'cart',
             'get',
             'stylistic',
-            'stunn',
+            'stun',
             'english',
             'score',
             'success',

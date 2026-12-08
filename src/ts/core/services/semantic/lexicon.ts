@@ -145,8 +145,6 @@ const embedIn = (
 
 const embed = (tokens: Array<string>): Float64Array | null => embedIn(table, tokens);
 const hasVector = (token: string) => Boolean(table && vectorFor(table, token));
-const surfaceOf = (key: string): string | null =>
-    table && Object.hasOwn(table.surfaces, key) ? table.surfaces[key] : null;
 /**
  * Whether the table holds the hyphen-joined `words` as one compound: the merge
  * (stemming.ts mergeCompounds) consults this per candidate window, and embed()
@@ -197,7 +195,7 @@ const nearestSearchTerms = (term: string): string[] => {
         }
         const score = dot / Math.sqrt(norm);
         if (score >= GENERIC_SEARCH_FLOOR) {
-            matches.push({ word: surfaceOf(key) ?? key, score });
+            matches.push({ word: Object.hasOwn(loaded.surfaces, key) ? loaded.surfaces[key] : key, score });
         }
     }
     return matches
@@ -281,7 +279,6 @@ export {
     embed,
     embedIn,
     hasVector,
-    surfaceOf,
     compoundOf,
     relatedSearchTerms,
     cosine,

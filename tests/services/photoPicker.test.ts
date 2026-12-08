@@ -120,18 +120,10 @@ describe('photoPicker', () => {
             // missed the lexicon, which carries 'lighthouse' and not 'lighthous'.
             expect(stem('lighthouses')).toBe('lighthouse');
         });
-        test('-o + es plurals keep a trailing e, and stay recoverable', () => {
-            // "heroes" is hero + es, so the ideal stem is "hero"; this stemmer
-            // yields "heroe". Adding 'o' to SIBILANT_ES_RE would fix it and
-            // BREAK "shoes" -> "sho" ("Shoe" is a real vision label, "hero" is
-            // not), so the residue is accepted rather than traded.
-            expect(stem('heroes')).toBe('heroe');
-            expect(stem('potatoes')).toBe('potatoe');
+        test('normalizes known -o + es plurals without changing shoes', () => {
+            expect(stem('heroes')).toBe('hero');
+            expect(stem('potatoes')).toBe('potato');
             expect(stem('shoes')).toBe('shoe');
-            // It stays recoverable on every path that matters: the label still
-            // matches via the bounded-prefix branch, and tagResolver's backoff
-            // shortens the search term by one character. (The lexicon key is
-            // covered by the trailing-e retry in semantic/lexicon.ts.)
             expect(matches(stem('hero'), stem('heroes'))).toBe(true);
             expect(matches(stem('potato'), stem('potatoes'))).toBe(true);
         });
@@ -152,7 +144,9 @@ describe('photoPicker', () => {
         });
         test('-ing gerunds', () => {
             expect(stem('jumping')).toBe('jump');
-            expect(stem('running')).toBe('runn'); // bidirectional substring picks up "run"
+            expect(stem('running')).toBe('run');
+            expect(stem('long-running')).toBe('long-runn');
+            expect(stem('value-added')).toBe('value-add');
         });
         test('short words pass through unchanged', () => {
             expect(stem('run')).toBe('run');
@@ -426,7 +420,7 @@ describe('photoPicker', () => {
             expect(buildSearchTerms({ title: 'Cats and Dogs Running Jumping Playing' }, {})).toEqual([
                 'dog',
                 'cat',
-                'runn',
+                'run',
             ]);
             expect(buildSearchTerms({ title: 'Leading with Lines' }, {})).toEqual(['line', 'lead']);
         });
@@ -1669,7 +1663,45 @@ describe('photoPicker', () => {
     });
 
     describe('matches() — whole-word, not substring', () => {
-        test('matches silent-e inflections with evidence from the shipped lexicon', async () => {
+        test('uses the original inflection to normalize words without a lexicon', () => {
+            lexicon.__resetForTests();
+            for (const [base, inflected] of [
+                ['slide', 'sliding'],
+                ['gas', 'gases'],
+                ['run', 'running'],
+                ['dance', 'dancing'],
+                ['bike', 'biking'],
+                ['ride', 'riding'],
+                ['skate', 'skating'],
+                ['rub', 'rubbing'],
+                ['stir', 'stirring'],
+                ['add', 'adding'],
+                ['puff', 'puffing'],
+                ['dine', 'dining'],
+                ['hope', 'hoping'],
+                ['travel', 'travelling'],
+                ['control', 'controlled'],
+                ['tomato', 'tomatoes'],
+                ['fall', 'falling'],
+                ['stall', 'stalled'],
+            ]) {
+                expect(matches(stem(base), stem(inflected))).toBe(true);
+                expect(matches(stem(inflected), stem(base))).toBe(true);
+            }
+            for (const [left, right] of [
+                ['din', 'dine'],
+                ['din', 'dining'],
+                ['hop', 'hope'],
+                ['hop', 'hoping'],
+                ['pal', 'pall'],
+                ['car', 'carr'],
+                ['sea', 'seat'],
+            ]) {
+                expect(matches(stem(left), stem(right))).toBe(false);
+                expect(matches(stem(right), stem(left))).toBe(false);
+            }
+        });
+        test('matches silent-e inflections with or without the lexicon', async () => {
             await lexicon.init();
             for (const [base, inflected] of [
                 ['dance', 'dancing'],
@@ -1714,14 +1746,14 @@ describe('photoPicker', () => {
         });
 
         test('still absorbs stemmer residue and inflections', () => {
-            expect(matches('runn', 'run')).toBe(true); // stem('running') === 'runn'
+            expect(matches(stem('running'), 'run')).toBe(true);
             expect(matches('cat', stem('cats'))).toBe(true);
             expect(matches('flower', stem('flowers'))).toBe(true);
             expect(matches('sea', 'sea')).toBe(true);
         });
 
         test('is symmetric', () => {
-            expect(matches('run', 'runn')).toBe(true);
+            expect(matches('run', stem('running'))).toBe(true);
             expect(matches('art', 'heart')).toBe(false);
         });
     });

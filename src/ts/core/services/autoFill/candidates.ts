@@ -12,6 +12,7 @@ import {
     descriptionExclusions,
     parseNegation,
     readChallengeTheme,
+    stem,
     stripTags,
 } from '../photoPicker';
 import { getSemanticScores } from '../semantic';
@@ -24,6 +25,24 @@ import type { Challenge } from '../../types/gurushots';
 import type { ChallengeTheme, IgnoreWords, PickerPhoto, SemanticScore, TagOptions } from '../../types/photoPicker';
 import type { FillLogger, FillSettings, RankDeps } from '../../types/autoFill';
 import { errorMessage } from '../../errorMessage';
+
+const isPhysicalSeating = (photo: PickerPhoto): boolean => {
+    if (!Array.isArray(photo.labels)) return false;
+    const labels = photo.labels
+        .filter((label): label is string => typeof label === 'string')
+        .map((label) => label.trim().toLowerCase());
+    const civic = labels.some((label) => label === 'government' || label === 'parliament');
+    return labels.some((label) => {
+        if (label === 'sit' || label === 'sitting' || label === 'seated') return true;
+        const words = label.split(/[\s-]+/);
+        const head = stem(words[words.length - 1]);
+        return (
+            ['chair', 'bench', 'stool', 'couch', 'sofa'].includes(head) &&
+            !/^(?:committee|judicial|parliament(?:ary)?|government)$/.test(words[words.length - 2] ?? '') &&
+            !(civic && head === 'chair' && words.length === 1)
+        );
+    });
+};
 
 /**
  * Semantic match scores for an eligible set, computed once per fill and reused
@@ -41,8 +60,15 @@ const resolveSemanticScores = async (
     deps: Pick<RankDeps, 'getSemanticScores'> & { ignoreWords?: IgnoreWords },
 ): Promise<Map<string, SemanticScore> | null> => {
     const scorer = (deps && deps.getSemanticScores) || getSemanticScores;
+    const ignoreWords = (deps && deps.ignoreWords) || null;
     try {
-        return await scorer(challenge, eligible, (deps && deps.ignoreWords) || null);
+        const theme = readChallengeTheme(challenge, ignoreWords);
+        if (theme.kind !== 'seating') return await scorer(challenge, eligible, ignoreWords);
+        const scores = new Map<string, SemanticScore>();
+        for (const photo of eligible) {
+            if (isPhysicalSeating(photo)) scores.set(String(photo.id), { score: 1, support: 1 });
+        }
+        return scores;
     } catch {
         return null;
     }
@@ -373,6 +399,11 @@ const fetchCandidatesForChallenge = async (
     let resolvedUnion: PickerPhoto[] = [];
     if (terms.length > 0) {
         const fromUserTags = buildSearchTerms(null, tagOpts).length > 0;
+        const hasSearchHit = (photos: PickerPhoto[]) =>
+            hasEligible(
+                theme.kind === 'seating' && !fromUserTags ? photos.filter(isPhysicalSeating) : photos,
+                excludeIds,
+            );
         // A compound term ("close-up") is also searched under its two derived
         // spellings ("close up", "closeup"), so a library that spells the
         // subject differently is still found. The spellings ride ONLY on this
@@ -382,7 +413,7 @@ const fetchCandidatesForChallenge = async (
         const spellings = Array.from(new Set(terms.flatMap((term) => compoundSpellings(term))));
         union = await searchUnion([...terms, ...spellings]);
         relatedUnion = await searchUnion(fromUserTags ? [] : lexicon.relatedSearchTerms(terms));
-        if (hasEligible(union, excludeIds) || hasEligible(relatedUnion, excludeIds)) {
+        if (hasSearchHit([...union, ...relatedUnion])) {
             return dedupById([...union, ...relatedUnion]);
         }
 
@@ -405,7 +436,7 @@ const fetchCandidatesForChallenge = async (
         });
         if (resolved.length > 0) {
             resolvedUnion = await searchUnion(resolved);
-            if (hasEligible(resolvedUnion, excludeIds)) {
+            if (hasSearchHit(resolvedUnion)) {
                 logger
                     .withCategory(logLabel)
                     .info(

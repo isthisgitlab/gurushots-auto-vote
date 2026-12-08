@@ -6,7 +6,7 @@
 
 import { STOPWORDS } from './stopwords';
 import { stem } from './stem';
-import { compoundOf, surfaceOf } from '../semantic/lexicon';
+import { compoundOf } from '../semantic/lexicon';
 
 const isPureDigit = (token: string) => /^\d+$/.test(token);
 
@@ -172,15 +172,11 @@ const rawTokenise = (
 const tokenise = (text: string | null | undefined, opts?: TokeniseOptions): string[] =>
     rawTokenise(text, opts).map(stem);
 
-// Minimum stem length for residue matching. Below this a
-// stem may only match by exact equality.
-const MIN_FUZZY_STEM_LENGTH = 3;
 /**
  * Does a photo's label word-stem mean the same thing as a challenge keyword /
  * user tag stem?
  *
- * Equal stems match, as do the trailing-e and doubled-letter residues left by
- * the stemmer ("hero"/"heroe" and "run"/"runn").
+ * Equal normalized stems match.
  *
  * Not a bidirectional substring test (`a.includes(b) || b.includes(a)`): that
  * compares characters rather than words and produces cross-theme nonsense:
@@ -207,15 +203,7 @@ const matches = (labelStem: string, keywordStem: string): boolean => {
     if (labelStem.includes('-') || keywordStem.includes('-')) {
         return labelStem.replace(/-/g, '') === keywordStem.replace(/-/g, '');
     }
-    const [shorter, longer] =
-        labelStem.length <= keywordStem.length ? [labelStem, keywordStem] : [keywordStem, labelStem];
-    if (shorter.length < MIN_FUZZY_STEM_LENGTH) return false;
-    if (longer === `${shorter}e`) {
-        if (/o$/.test(shorter) || shorter === 'bus') return true;
-        const surface = surfaceOf(shorter);
-        return surface === `${shorter}ing` || surface === `${shorter}ed`;
-    }
-    return /[^aeiou][aeiou][^aeiouwxy]$/.test(shorter) && longer === `${shorter}${shorter.at(-1)}`;
+    return false;
 };
 
 // User-typed tags are filtered by length to avoid the bidirectional-substring

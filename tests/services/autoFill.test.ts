@@ -155,6 +155,33 @@ describe('uncertain auto-submit tracking', () => {
         expect(getEligiblePhotos).toHaveBeenCalledWith('c1', 'tok', expect.objectContaining({ search: 'chair' }));
     });
 
+    test.each(['Chair', [null]])('seating search falls back when labels are malformed: %p', async (labels) => {
+        const getEligiblePhotos = jest.fn(async (_id: string | number, _tok: string, opts: EligibleOptions) =>
+            opts.search === 'seat'
+                ? [
+                      invalid<import('../../src/ts/core/types/photoPicker').PickerPhoto>({
+                          id: 'bad',
+                          labels,
+                          permission: { allowed: true },
+                      }),
+                  ]
+                : opts.search
+                  ? []
+                  : [allowedPhoto('fallback', ['Couch'])],
+        );
+        const out = await fetchCandidatesForChallenge(
+            invalid({
+                id: 'c1',
+                title: 'Have A Seat',
+                welcome_message: 'Capture anything that is related to sitting.',
+            }),
+            'tok',
+            {},
+            { getEligiblePhotos, logger: makeLogger() },
+        );
+        expect(out.map((photo) => photo.id)).toContain('fallback');
+    });
+
     test('records an off-theme auto-fill, but not a matching or open-theme fill', async () => {
         for (const [title, labels, shouldIncludeTags, semantic, uncertain] of [
             ['Dogs', ['Car'], [], false, true],
@@ -3410,6 +3437,62 @@ describe('reflect-on-submit — auto-fill consumes the slot it just used', () =>
 });
 
 describe('fetchCandidatesForChallenge — theme-narrowed fetch', () => {
+    test('a bare Seat result does not hide a Couch in the unfiltered library', async () => {
+        const getEligiblePhotos = jest.fn(async (_id: string | number, _tok: string, opts: EligibleOptions) =>
+            opts.search === 'seat'
+                ? [allowedPhoto('politics', ['Seat', 'Government'])]
+                : opts.search
+                  ? []
+                  : [allowedPhoto('couch', ['Couch'])],
+        );
+        const out = await fetchCandidatesForChallenge(
+            invalid({
+                id: 'c1',
+                title: 'Have A Seat',
+                welcome_message: 'Capture anything that is related to sitting.',
+            }),
+            'tok',
+            {},
+            { getEligiblePhotos, logger: makeLogger() },
+        );
+        expect(out.map((photo) => photo.id)).toContain('couch');
+    });
+
+    test.each([
+        { labels: ['Chair'], tags: [], fallback: false },
+        { labels: ['Chair', 'Government'], tags: [], fallback: true },
+        { labels: ['Chair', 'Parliament'], tags: [], fallback: true },
+        { labels: ['Committee Chair', 'Government'], tags: [], fallback: true },
+        { labels: ['Judicial Bench'], tags: [], fallback: true },
+        { labels: ['Parliament Chair'], tags: [], fallback: true },
+        { labels: ['Committee Chair', 'Architecture'], tags: [], fallback: true },
+        { labels: ['Judicial Bench', 'Interior'], tags: [], fallback: true },
+        { labels: ['Government Chair'], tags: [], fallback: true },
+        { labels: ['Government Office Chair'], tags: [], fallback: false },
+        { labels: ['Rocking Chair', 'Government'], tags: [], fallback: false },
+        { labels: ['Sitting Bull'], tags: [], fallback: true },
+        { labels: ['Seat', 'Government'], tags: ['seat'], fallback: false },
+    ])('seating search fallback is $fallback for $labels with tags $tags', async ({ labels, tags, fallback }) => {
+        const getEligiblePhotos = jest.fn(async (_id: string | number, _tok: string, opts: EligibleOptions) =>
+            opts.search === 'seat'
+                ? [allowedPhoto('hit', labels)]
+                : opts.search
+                  ? []
+                  : [allowedPhoto('fallback', ['Couch'])],
+        );
+        await fetchCandidatesForChallenge(
+            invalid({
+                id: 'c1',
+                title: 'Have A Seat',
+                welcome_message: 'Capture anything that is related to sitting.',
+            }),
+            'tok',
+            { mustIncludeTags: tags },
+            { getEligiblePhotos, logger: makeLogger() },
+        );
+        expect(getEligiblePhotos.mock.calls.some(([, , opts]) => !opts.search)).toBe(fallback);
+    });
+
     test('searches portrait terms instead of camera equipment for eye contact', async () => {
         const getEligiblePhotos = jest.fn(async (_id: string | number, _tok: string, opts: EligibleOptions) => {
             if (/camera|lens/i.test(opts.search ?? ''))

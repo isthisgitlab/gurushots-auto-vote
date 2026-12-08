@@ -37,6 +37,8 @@ import type * as photoPickerModule from '../../../src/ts/core/services/photoPick
 import { invalid } from '../../helpers/invalid';
 const { SEMANTIC_MATCH_FLOOR, SEMANTIC_SUPPORT_CAP, pickPhotosForChallenge } =
     require('../../../src/ts/core/services/photoPicker') as typeof photoPickerModule;
+const { resolveSemanticScores } =
+    require('../../../src/ts/core/services/autoFill') as typeof import('../../../src/ts/core/services/autoFill');
 
 const challenge = {
     title: 'Feline Friends',
@@ -68,6 +70,74 @@ describe('getSemanticScores — lexicon backend, end-to-end', () => {
         }
         for (const label of ['Sea', 'Parliament']) {
             expect(scores!.get(label)!.score).toBeLessThan(SEMANTIC_MATCH_FLOOR / 100);
+        }
+    });
+
+    test('real resolver ranks complete seating labels ahead of broad vector matches', async () => {
+        const seating = invalid<import('../../../src/ts/core/types/gurushots').Challenge>({
+            id: 'c1',
+            title: 'Have A Seat',
+            welcome_message: 'Capture anything that is related to sitting.',
+        });
+        const photos = ['Sitting Bull', 'Desk', 'Seated', 'Sit', 'Chair'].map((label) => ({
+            id: label,
+            labels: [label],
+            permission: { allowed: true, message: null },
+        }));
+        const scores = await resolveSemanticScores(seating, photos, { getSemanticScores });
+        expect(scores!.get('Seated')!.score).toBe(1);
+        expect(scores!.get('Sit')!.score).toBe(1);
+        expect(scores!.get('Chair')!.score).toBe(1);
+        expect(scores!.has('Sitting Bull')).toBe(false);
+        expect(scores!.has('Desk')).toBe(false);
+        expect(pickPhotosForChallenge(seating, photos, 3, { semanticScores: scores })).toEqual(
+            expect.arrayContaining(['Seated', 'Sit', 'Chair']),
+        );
+        const withoutSeating = await resolveSemanticScores(seating, photos.slice(0, 2), { getSemanticScores });
+        expect(withoutSeating!.size).toBe(0);
+    });
+
+    test('recognizes physical furniture heads and rejects civic or unrelated labels', async () => {
+        const seating = invalid<import('../../../src/ts/core/types/gurushots').Challenge>({
+            id: 'c1',
+            title: 'Have A Seat',
+            welcome_message: 'Capture anything that is related to sitting.',
+        });
+        const photos = [
+            { id: 'politics', labels: ['Chair', 'Government'] },
+            { id: 'parliament', labels: ['Chair', 'Parliament'] },
+            { id: 'committee', labels: ['Committee Chair', 'Government'] },
+            { id: 'judicial', labels: ['Judicial Bench'] },
+            { id: 'committee-architecture', labels: ['Committee Chair', 'Architecture'] },
+            { id: 'judicial-interior', labels: ['Judicial Bench', 'Interior'] },
+            { id: 'government-chair', labels: ['Government Chair'] },
+            { id: 'government-office-chair', labels: ['Government Office Chair'] },
+            { id: 'rocking-government', labels: ['Rocking Chair', 'Government'] },
+            ...['Chairs', 'Rocking Chair', 'Sofas', 'Chair Lift', 'Sitting Bull'].map((label) => ({
+                id: label,
+                labels: [label],
+            })),
+        ].map((photo) => ({ ...photo, permission: { allowed: true, message: null } }));
+        const scores = await resolveSemanticScores(seating, photos, { getSemanticScores });
+        for (const id of ['Chairs', 'Rocking Chair', 'Sofas', 'rocking-government', 'government-office-chair'])
+            expect(scores!.get(id)?.score).toBe(1);
+        for (const id of [
+            'politics',
+            'parliament',
+            'committee',
+            'judicial',
+            'committee-architecture',
+            'judicial-interior',
+            'government-chair',
+            'Chair Lift',
+            'Sitting Bull',
+        ])
+            expect(scores!.has(id)).toBe(false);
+        const couch = { id: 'couch', labels: ['Couch'], permission: { allowed: true, message: null } };
+        for (const photo of photos.filter((photo) => photo.id === 'committee' || photo.id === 'judicial')) {
+            const pair = [photo, couch];
+            const pairScores = await resolveSemanticScores(seating, pair, { getSemanticScores });
+            expect(pickPhotosForChallenge(seating, pair, 1, { semanticScores: pairScores })).toEqual(['couch']);
         }
     });
 
