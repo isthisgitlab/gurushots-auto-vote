@@ -169,6 +169,7 @@ const descriptionLead = (message: string | undefined): string => {
 const challengePrompts = (challenge: ChallengeText | null | undefined, ignoreWords: IgnoreWords = null): string[] => {
     const theme = readChallengeTheme(challenge, ignoreWords);
     if (theme.kind === 'warm-palette') return [WARM_PALETTE_PROMPT];
+    if (theme.kind === 'seating') return ['a photo of a person or animal sitting, or a chair, bench, or stool'];
     if (theme.kind === 'eye-contact')
         return ['a portrait with the subject looking directly at the viewer and making eye contact'];
     const subject = visualSubjectWords(challenge, ignoreWords);

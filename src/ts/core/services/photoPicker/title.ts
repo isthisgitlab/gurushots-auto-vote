@@ -353,6 +353,11 @@ const readChallengeTheme = (
         return { kind: 'eye-contact', subjects: ['portrait', 'face', 'person'] };
     if (WARM_PALETTE_TITLE_RE.test(subject.trim()) && asksForWarmPalette(message.toLowerCase()))
         return { kind: 'warm-palette', subjects: ['red', 'orange', 'yellow'] };
+    if (
+        /\bseat\b/i.test(subject) &&
+        /\b(?:anything|something)\s+(?:that\s+is\s+)?related\s+to\s+sitting\b/i.test(description)
+    )
+        return { kind: 'seating', subjects: ['sitting', 'chair', 'bench'] };
     const fromTitle = tokenise(subject, { ignoreWords, compounds: 'replace' });
     // A title of pure boilerplate ("Best of the Best") can still carry its
     // subject in the slug ("macro-insects4"), which buildThemeKeywords falls

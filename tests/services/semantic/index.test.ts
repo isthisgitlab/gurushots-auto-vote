@@ -52,6 +52,25 @@ describe('getSemanticScores — lexicon backend, end-to-end', () => {
         shouldCollect.mockReturnValue(false);
     });
 
+    test('physical seating scores above Sea and Parliament', async () => {
+        const seating = {
+            title: 'Have A Seat',
+            welcome_message:
+                'Capture anything that is related to sitting. It could be a person or animal sitting or simply an object made for sitting.',
+        };
+        const photos = ['Sitting', 'Chair', 'Bench', 'Stool', 'Sea', 'Parliament'].map((label) => ({
+            id: label,
+            labels: [label],
+        }));
+        const scores = await getSemanticScores(seating, photos);
+        for (const label of ['Sitting', 'Chair', 'Bench', 'Stool']) {
+            expect(scores!.get(label)!.score).toBeGreaterThan(SEMANTIC_MATCH_FLOOR / 100);
+        }
+        for (const label of ['Sea', 'Parliament']) {
+            expect(scores!.get(label)!.score).toBeLessThan(SEMANTIC_MATCH_FLOOR / 100);
+        }
+    });
+
     test('collects only missing word stems without changing semantic scores', async () => {
         shouldCollect.mockReturnValue(true);
         const scores = await getSemanticScores({ title: 'Flowers', url: 'flowers' }, [

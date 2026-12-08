@@ -139,6 +139,7 @@ const THEME_VERDICTS: Partial<Record<ChallengeTheme['kind'], string>> = {
     'three-of-a-kind': 'requires exactly three subjects of the same kind. Choose a photo for this challenge',
     'eye-contact': 'asks for direct eye contact',
     'warm-palette': 'asks for dominant shades of red, orange, or yellow',
+    seating: 'has a seating theme (its description asks for sitting or a seat)',
     open: 'reads as an open theme, so its title and description are not matched against your photos',
 };
 

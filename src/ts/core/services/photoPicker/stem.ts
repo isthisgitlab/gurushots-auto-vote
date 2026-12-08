@@ -15,8 +15,7 @@ const SIBILANT_ES_RE = /(?:x|z|ch|sh|ss)$/;
  * up in challenge text vs. vision labels: plurals (flowers→flower),
  * gerunds (jumping→jump), past tense (jumped→jump), 'ies' nouns
  * (categories→category). Keeps the algorithm dependency-free; the residue it
- * leaves ('runn' from 'running') is absorbed by the bounded-prefix branch of
- * matches(), which is what the MAX_STEM_PREFIX_DELTA allowance exists for.
+ * leaves ('runn' from 'running') is absorbed by matches().
  *
  * SIBILANT RULE (see SIBILANT_ES_RE): '-es' is only a plural SUFFIX after a
  * sibilant — box→boxes, dish→dishes, church→churches, glass→glasses. A word
@@ -47,8 +46,7 @@ const stem = (word: string): string => {
         // Drop the whole '-es' only when what precedes it is a sibilant, i.e.
         // the base could not have taken a bare '-s'. Otherwise the base ends
         // in '-e' and only the '-s' is inflection. 'buses'→'buse' is the known
-        // residue of not having a dictionary; the bounded-prefix branch of
-        // matches() absorbs it exactly as it absorbs 'runn'.
+        // residue of not having a dictionary; matches() absorbs it as it does 'runn'.
         const base = w.slice(0, -2);
         return SIBILANT_ES_RE.test(base) ? base : w.slice(0, -1);
     }

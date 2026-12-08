@@ -1669,6 +1669,39 @@ describe('photoPicker', () => {
     });
 
     describe('matches() — whole-word, not substring', () => {
+        test('matches silent-e inflections with evidence from the shipped lexicon', async () => {
+            await lexicon.init();
+            for (const [base, inflected] of [
+                ['dance', 'dancing'],
+                ['bike', 'biking'],
+                ['ride', 'riding'],
+                ['skate', 'skating'],
+                ['change', 'changed'],
+            ]) {
+                expect(matches(stem(base), stem(inflected))).toBe(true);
+                expect(matches(stem(inflected), stem(base))).toBe(true);
+            }
+            expect(matches('car', 'care')).toBe(false);
+            lexicon.__resetForTests();
+            expect(matches('danc', 'dance')).toBe(false);
+        });
+
+        test('rejects short words and unrelated doubled-letter endings', () => {
+            expect(matches('ad', 'add')).toBe(false);
+            expect(matches('add', 'ad')).toBe(false);
+            expect(matches('sea', 'seaa')).toBe(false);
+        });
+        test('does not give Sea keyword credit for Seat in either direction', () => {
+            expect(matches('sea', 'seat')).toBe(false);
+            expect(matches('seat', 'sea')).toBe(false);
+            expect(scorePhoto({ labels: ['Sea', 'Beach', 'Animal', 'Person'] }, ['seat'])).toBe(0);
+            expect(scorePhoto({ labels: ['Sea', 'Parliament', 'Architecture'] }, ['seat'])).toBe(0);
+            expect(matches('car', 'care')).toBe(false);
+            expect(matches('cub', 'cube')).toBe(false);
+            expect(matches('star', 'stare')).toBe(false);
+            expect(matches(stem('bus'), stem('buses'))).toBe(true);
+        });
+
         test('rejects unrelated words that merely share characters', () => {
             // Every one of these matches under a bidirectional-substring rule —
             // the way a farm challenge could pick a sea photo.

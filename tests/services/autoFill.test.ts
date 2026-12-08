@@ -115,6 +115,46 @@ const allowedPhoto = (id: string, labels: string[] = ['Pink'], uploadDate = 9000
 });
 
 describe('uncertain auto-submit tracking', () => {
+    test.each([
+        { labels: ['Sea', 'Beach', 'Animal', 'Person'], promote: true },
+        { labels: ['Sea', 'Parliament', 'Architecture'], promote: false },
+    ])('selects seating ahead of off-theme labels with visual promotion $promote', async ({ labels, promote }) => {
+        const challenge = {
+            ...makeChallenge({ title: 'Have A Seat', entries: [{ id: 'existing' }] }),
+            welcome_message:
+                'Capture anything that is related to sitting. It could be a person or animal sitting or simply an object made for sitting.',
+        };
+        const submitToChallenge = jest.fn().mockResolvedValue({ ok: true, raw: { success: true } });
+        const logger = makeLogger();
+        const getEligiblePhotos = jest
+            .fn()
+            .mockResolvedValue([allowedPhoto('off-theme', labels), allowedPhoto('seating', ['Chair'])]);
+        const rankVisually = jest.fn<
+            ReturnType<NonNullable<FillDeps['rankVisually']>>,
+            Parameters<NonNullable<FillDeps['rankVisually']>>
+        >(async (_challenge, ids, _eligible, wantCount) => (promote ? ['seating'] : ids.slice(0, wantCount)));
+        const result = await maybeAutoFillChallenge(challenge, 'tok', NOW, {
+            settings: makeSettings({ autoSubmit: true }),
+            logger,
+            getEligiblePhotos,
+            submitToChallenge,
+            rankVisually,
+        });
+        expect(result).toBe('submitted');
+        expect(rankVisually.mock.calls[0][1][0]).toBe('seating');
+        expect(
+            logger.withCategory.mock.results.flatMap(
+                ({ value }) => (value as jest.MockedObject<CategoryLogger>).info.mock.calls,
+            ),
+        ).toContainEqual([
+            expect.stringContaining('has a seating theme (its description asks for sitting or a seat)'),
+            null,
+        ]);
+        expect(submitToChallenge).toHaveBeenCalledWith('c1', ['seating'], 'tok');
+        expect(getEligiblePhotos).toHaveBeenCalledWith('c1', 'tok', expect.objectContaining({ search: 'seat' }));
+        expect(getEligiblePhotos).toHaveBeenCalledWith('c1', 'tok', expect.objectContaining({ search: 'chair' }));
+    });
+
     test('records an off-theme auto-fill, but not a matching or open-theme fill', async () => {
         for (const [title, labels, shouldIncludeTags, semantic, uncertain] of [
             ['Dogs', ['Car'], [], false, true],

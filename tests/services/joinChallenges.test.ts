@@ -239,6 +239,33 @@ beforeEach(() => {
 });
 
 describe('performJoin — ordering & idempotency', () => {
+    test.each([
+        ['Sea', 'Beach', 'Animal', 'Person'],
+        ['Sea', 'Parliament', 'Architecture'],
+    ])('joins with seating ahead of off-theme labels %s on visual abstention', async (...labels) => {
+        const realPicker = jest.requireActual<typeof import('../../src/ts/core/services/photoPicker')>(
+            '../../src/ts/core/services/photoPicker',
+        );
+        const autoFill = jest.mocked(require('../../src/ts/core/services/autoFill') as typeof autoFillModule);
+        autoFill.fetchCandidatesForChallenge.mockResolvedValueOnce([
+            { id: 'off-theme', labels, permission: { allowed: true, message: null } },
+            { id: 'seating', labels: ['Chair'], permission: { allowed: true, message: null } },
+        ]);
+        photoPicker.buildChosenCandidates.mockImplementationOnce(realPicker.buildChosenCandidates);
+        photoPicker.finalizePick.mockImplementationOnce(realPicker.finalizePick);
+        const rankVisually = abstainingRank();
+        const deps = makeDeps({ rankVisually });
+        const challenge = invalid<Challenge>({
+            id: 1,
+            title: 'Have A Seat',
+            welcome_message:
+                'Capture anything that is related to sitting. It could be a person or animal sitting or simply an object made for sitting.',
+        });
+        expect((await performJoin(challenge, 'tok', deps, 0)).status).toBe('joined');
+        expect(rankVisually.mock.calls[0][1][0]).toBe('seating');
+        expect(deps.submitToChallenge).toHaveBeenCalledWith(1, ['seating'], 'tok');
+    });
+
     test('free join submits, never unlocks', async () => {
         const deps = makeDeps();
         const res = await performJoin(invalid({ id: 1 }), 'tok', deps, 0);

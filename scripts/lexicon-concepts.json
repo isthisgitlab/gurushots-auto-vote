@@ -3,7 +3,6 @@
     "extraWords": [
         "furniture",
         "sofa",
-        "chair",
         "desk",
         "bed",
         "bedroom",
@@ -433,6 +432,7 @@
         { "id": "toy", "parent": "object", "words": ["toy", "toys", "doll", "teddy"] },
         { "id": "clock", "parent": "object", "words": ["clock", "watch"] },
         { "id": "umbrella", "parent": "object", "words": ["umbrella"] },
+        { "id": "seating", "parent": "object", "words": ["sitting", "chair", "bench", "stool"] },
         { "id": "balloon", "parent": "object", "words": ["balloon", "balloons"] },
         { "id": "kite", "parent": "object", "words": ["kite"] },
 

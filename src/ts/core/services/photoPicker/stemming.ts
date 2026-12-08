@@ -6,7 +6,7 @@
 
 import { STOPWORDS } from './stopwords';
 import { stem } from './stem';
-import { compoundOf } from '../semantic/lexicon';
+import { compoundOf, surfaceOf } from '../semantic/lexicon';
 
 const isPureDigit = (token: string) => /^\d+$/.test(token);
 
@@ -172,22 +172,15 @@ const rawTokenise = (
 const tokenise = (text: string | null | undefined, opts?: TokeniseOptions): string[] =>
     rawTokenise(text, opts).map(stem);
 
-// Minimum stem length for the fuzzy (prefix) branch of matches(). Below this a
+// Minimum stem length for residue matching. Below this a
 // stem may only match by exact equality.
 const MIN_FUZZY_STEM_LENGTH = 3;
-// How much longer the longer stem may be for the prefix branch to still count.
-// The stemmer is deliberately light and leaves short residues ("running" →
-// "runn"), so a delta of 2 absorbs that without licensing unrelated words that
-// merely share an opening.
-const MAX_STEM_PREFIX_DELTA = 2;
-
 /**
  * Does a photo's label word-stem mean the same thing as a challenge keyword /
  * user tag stem?
  *
- * Two stems match when they are equal, or when one is a PREFIX of the other and
- * the length difference is at most MAX_STEM_PREFIX_DELTA — enough to absorb
- * stemmer residue ("runn"/"run", "flower"/"flowers") and nothing more.
+ * Equal stems match, as do the trailing-e and doubled-letter residues left by
+ * the stemmer ("hero"/"heroe" and "run"/"runn").
  *
  * Not a bidirectional substring test (`a.includes(b) || b.includes(a)`): that
  * compares characters rather than words and produces cross-theme nonsense:
@@ -196,13 +189,10 @@ const MAX_STEM_PREFIX_DELTA = 2;
  * challenge titled "The Farm Life".
  *
  * A compound stem (one still carrying its hyphen) matches only by equality
- * once the hyphens are stripped from both sides — the prefix rule never
- * applies. The delta allowance would otherwise let "close" or "closes" match
- * "closeup" (the joined spelling of the compound "close-up"), and likewise
- * make→"makeup" and pick→"pickup". A "Closeup" label matches the keyword
+ * once the hyphens are stripped from both sides. A "Closeup" label matches the keyword
  * "close-up"; a "Close" label does not.
  *
- * KNOWN COST, ACCEPTED: prefix-only cannot see head-final compounds, so
+ * KNOWN COST, ACCEPTED: residue matching cannot see head-final compounds, so
  * "flower" does not match "sunflower", nor "fish"/"goldfish" or
  * "bird"/"bluebird". Suffix matching was considered and REJECTED: at any length
  * floor low enough to catch "goldfish" (4) it also admits "rain"→"train",
@@ -220,8 +210,12 @@ const matches = (labelStem: string, keywordStem: string): boolean => {
     const [shorter, longer] =
         labelStem.length <= keywordStem.length ? [labelStem, keywordStem] : [keywordStem, labelStem];
     if (shorter.length < MIN_FUZZY_STEM_LENGTH) return false;
-    if (longer.length - shorter.length > MAX_STEM_PREFIX_DELTA) return false;
-    return longer.startsWith(shorter);
+    if (longer === `${shorter}e`) {
+        if (/o$/.test(shorter) || shorter === 'bus') return true;
+        const surface = surfaceOf(shorter);
+        return surface === `${shorter}ing` || surface === `${shorter}ed`;
+    }
+    return /[^aeiou][aeiou][^aeiouwxy]$/.test(shorter) && longer === `${shorter}${shorter.at(-1)}`;
 };
 
 // User-typed tags are filtered by length to avoid the bidirectional-substring

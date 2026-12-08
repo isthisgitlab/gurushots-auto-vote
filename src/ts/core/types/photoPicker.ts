@@ -31,7 +31,7 @@ export interface Negation {
  * How the shared picker interprets the challenge's title and description.
  */
 export interface ChallengeTheme {
-    kind: 'open' | 'subject' | 'eye-contact' | 'warm-palette' | 'three-of-a-kind' | 'unconfirmed';
+    kind: 'open' | 'subject' | 'eye-contact' | 'warm-palette' | 'seating' | 'three-of-a-kind' | 'unconfirmed';
     /** Confirmed title stems or labels derived from an explicit theme. */
     subjects: readonly string[];
 }

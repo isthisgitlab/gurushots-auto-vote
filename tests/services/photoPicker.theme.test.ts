@@ -12,6 +12,7 @@ const {
     pickPhotosForChallenge,
     buildSearchTerms,
     buildChallengeKeywords,
+    scorePhoto,
     buildThemeKeywords,
     visualSubjectWords,
     detectLetterPrefix,
@@ -32,6 +33,39 @@ const ROADS = {
     title: 'Roads to Anywhere',
     welcome_message: 'Show photos of the different kinds of roads found all around the world.',
 };
+
+describe('physical seating', () => {
+    const challenge = {
+        title: 'Have A Seat',
+        welcome_message:
+            'Capture anything that is related to sitting. It could be a person or animal sitting or simply an object made for sitting.',
+    };
+
+    test('uses seating for the theme and searches', () => {
+        expect(readChallengeTheme(challenge).kind).toBe('seating');
+        expect(buildSearchTerms(challenge)).toEqual(['seat', 'sitting', 'chair']);
+        expect(buildSearchTerms(challenge, { mustIncludeTags: ['garden'] })).toEqual(['garden']);
+        expect(buildThemeKeywords(challenge)).toEqual(['sitting', 'chair', 'bench']);
+        expect(buildChallengeKeywords(challenge)).toEqual(['seat', 'sitt', 'chair', 'bench']);
+        expect(scorePhoto({ labels: ['Seat'] }, buildChallengeKeywords(challenge))).toBeGreaterThan(0);
+        expect(
+            pickPhotosForChallenge(
+                challenge,
+                [{ id: 'seat', labels: ['Seat'], permission: { allowed: true, message: null } }],
+                1,
+            ),
+        ).toEqual(['seat']);
+    });
+
+    test.each([
+        { title: 'Parliamentary Seat', welcome_message: 'Capture the seat of government and parliament.' },
+        { title: 'Seat of Power', welcome_message: 'Show the seat of political power.' },
+        { title: 'Have A Seat', welcome_message: 'Capture political seats.' },
+        { title: 'Have A Seat', welcome_message: 'Show anything not related to sitting.' },
+    ])('does not interpret other meanings as seating: $title', (candidate) => {
+        expect(readChallengeTheme(candidate).kind).not.toBe('seating');
+    });
+});
 
 describe('warm palette', () => {
     const request = 'If you have photos with dominant shades of red, orange and yellow, share them.';

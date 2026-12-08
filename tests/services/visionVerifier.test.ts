@@ -109,6 +109,16 @@ const LEAVES = {
     welcome_message: 'show us some green leaves. Join our challenge and earn rewards! * Participation reward: 10 coins',
 };
 const PROMPTS = ['a photo of glorious green leaves', 'show us some green leaves.'];
+
+test('describes physical seating to the visual model', () => {
+    expect(
+        challengePrompts({
+            title: 'Have A Seat',
+            welcome_message:
+                'Capture anything that is related to sitting. It could be a person or animal sitting or simply an object made for sitting.',
+        }),
+    ).toEqual(['a photo of a person or animal sitting, or a chair, bench, or stool']);
+});
 const sigmoid = (logit: number) => 1 / (1 + Math.exp(-logit));
 
 const makeLogger = () => {
