@@ -31,10 +31,8 @@ const packagedFiles = [
 ];
 
 // The config reads GS_BUILD_SUFFIX once, when it loads, so each case loads a fresh copy under its own value.
-const configFor = (suffix: string | undefined) => {
-    const saved = process.env.GS_BUILD_SUFFIX;
-    if (suffix === undefined) delete process.env.GS_BUILD_SUFFIX;
-    else process.env.GS_BUILD_SUFFIX = suffix;
+const configFor = (suffix: string) => {
+    const env = jest.replaceProperty(process, 'env', { ...process.env, GS_BUILD_SUFFIX: suffix, GITHUB_ACTIONS: '' });
     try {
         let config!: (typeof import('../../scripts/electron-builder'))['default'];
         jest.isolateModules(() => {
@@ -43,8 +41,7 @@ const configFor = (suffix: string | undefined) => {
         });
         return config;
     } finally {
-        if (saved === undefined) delete process.env.GS_BUILD_SUFFIX;
-        else process.env.GS_BUILD_SUFFIX = saved;
+        env.restore();
     }
 };
 

@@ -18,16 +18,24 @@ afterEach(() => {
 
 test.each(['', '-local', '-dirty'] as const)('uses Turbo input %p', (value) => {
     process.env.GS_BUILD_SUFFIX = value;
-    process.env.GITHUB_ACTIONS = 'true';
+    delete process.env.GITHUB_ACTIONS;
     expect(resolveBuildSuffix()).toBe(value);
     expect(git).not.toHaveBeenCalled();
 });
 
-test('uses no suffix on GitHub Actions without valid input', () => {
-    delete process.env.GS_BUILD_SUFFIX;
+test('uses no suffix on GitHub Actions even with a local input', () => {
+    process.env.GS_BUILD_SUFFIX = '-dirty';
     process.env.GITHUB_ACTIONS = 'true';
     expect(resolveBuildSuffix()).toBe('');
     expect(git).not.toHaveBeenCalled();
+});
+
+test('computes fresh Git state for the Turbo launcher', () => {
+    process.env.GS_BUILD_SUFFIX = '-local';
+    delete process.env.GITHUB_ACTIONS;
+    git.mockReturnValue('-dirty');
+    expect(resolveBuildSuffix({ readTurboSuffix: false })).toBe('-dirty');
+    expect(git).toHaveBeenCalledWith(ROOT);
 });
 
 test.each(['-local', '-dirty'] as const)('resolves %s directly for local builds', (value) => {

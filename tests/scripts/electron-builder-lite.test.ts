@@ -7,10 +7,8 @@ import type * as package_jsonModule from '../../package.json';
 const { build, version } = require('../../package.json') as typeof package_jsonModule;
 
 // Both configs read GS_BUILD_SUFFIX once, when they load, so each case loads a fresh copy under its own value.
-const liteFor = (suffix: string | undefined) => {
-    const saved = process.env.GS_BUILD_SUFFIX;
-    if (suffix === undefined) delete process.env.GS_BUILD_SUFFIX;
-    else process.env.GS_BUILD_SUFFIX = suffix;
+const liteFor = (suffix: string) => {
+    const env = jest.replaceProperty(process, 'env', { ...process.env, GS_BUILD_SUFFIX: suffix, GITHUB_ACTIONS: '' });
     try {
         let config!: (typeof import('../../scripts/electron-builder-lite'))['default'];
         jest.isolateModules(() => {
@@ -20,8 +18,7 @@ const liteFor = (suffix: string | undefined) => {
         });
         return config;
     } finally {
-        if (saved === undefined) delete process.env.GS_BUILD_SUFFIX;
-        else process.env.GS_BUILD_SUFFIX = saved;
+        env.restore();
     }
 };
 

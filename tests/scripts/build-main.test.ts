@@ -57,11 +57,13 @@ test('maps stack traces back to src/ts: the loader enables source maps, then req
 });
 
 describe('the build suffix', () => {
-    // OPTIONS is evaluated when the script loads, so each case loads a fresh copy under its own GITHUB_ACTIONS.
-    const defineFor = (suffix: string | undefined) => {
-        const saved = process.env.GS_BUILD_SUFFIX;
-        if (suffix === undefined) delete process.env.GS_BUILD_SUFFIX;
-        else process.env.GS_BUILD_SUFFIX = suffix;
+    // OPTIONS is evaluated when the script loads, so each case sets the suffix first.
+    const defineFor = (suffix: string) => {
+        const env = jest.replaceProperty(process, 'env', {
+            ...process.env,
+            GS_BUILD_SUFFIX: suffix,
+            GITHUB_ACTIONS: '',
+        });
         try {
             let options!: typeof OPTIONS;
             jest.isolateModules(() => {
@@ -69,8 +71,7 @@ describe('the build suffix', () => {
             });
             return options.define;
         } finally {
-            if (saved === undefined) delete process.env.GS_BUILD_SUFFIX;
-            else process.env.GS_BUILD_SUFFIX = saved;
+            env.restore();
         }
     };
 

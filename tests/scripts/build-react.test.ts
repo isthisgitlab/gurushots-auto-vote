@@ -356,14 +356,15 @@ describe('scripts/build-react.ts', () => {
             ['-local', '"-local"'],
             ['', '""'],
         ])('bakes the build suffix into every bundle (GS_BUILD_SUFFIX=%p gives %s)', async (suffix, expected) => {
-            const saved = process.env.GS_BUILD_SUFFIX;
-            if (suffix === undefined) delete process.env.GS_BUILD_SUFFIX;
-            else process.env.GS_BUILD_SUFFIX = suffix;
+            const env = jest.replaceProperty(process, 'env', {
+                ...process.env,
+                GS_BUILD_SUFFIX: suffix,
+                GITHUB_ACTIONS: '',
+            });
             try {
                 await run([], 'production');
             } finally {
-                if (saved === undefined) delete process.env.GS_BUILD_SUFFIX;
-                else process.env.GS_BUILD_SUFFIX = saved;
+                env.restore();
             }
             expect(esbuild.build).toHaveBeenCalledTimes(ENTRY_NAMES.length);
             expect(esbuild.build.mock.calls.map(([opts]) => opts.define!.__GS_BUILD_SUFFIX__)).toEqual(

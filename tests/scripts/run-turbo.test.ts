@@ -17,6 +17,7 @@ jest.mock('node:child_process', () => childProcess);
 jest.mock('node:fs', () => fs);
 
 import turbo = require('../../scripts/run-turbo');
+import { resolveBuildSuffix } from '../../scripts/lib/build-suffix';
 
 const mockedChildProcess = childProcess;
 const mockedFs = fs;
@@ -93,6 +94,7 @@ describe('scripts/run-turbo.ts', () => {
 
     test('forwards Turbo arguments in order and reports child status', () => {
         expect(turbo.runTurbo(['run', 'bundle:renderer-full', '--dry=json'])).toBe(0);
+        expect(resolveBuildSuffix).toHaveBeenCalledWith({ readTurboSuffix: false });
         expect(mockedChildProcess.spawnSync).toHaveBeenCalledWith(
             process.execPath,
             [

@@ -46,7 +46,7 @@ const runTurbo = (args: string[]): number => {
     const turboBin = path.join(ROOT, 'node_modules', 'turbo', 'bin', 'turbo');
     const result = spawnSync(process.execPath, [turboBin, ...args], {
         cwd: ROOT,
-        env: { ...process.env, GS_BUILD_SUFFIX: resolveBuildSuffix() },
+        env: { ...process.env, GS_BUILD_SUFFIX: resolveBuildSuffix({ readTurboSuffix: false }) },
         stdio: 'inherit',
     });
     if (result.error) throw result.error;

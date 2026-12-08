@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 // The scripts' platform installs before any app module loads.
-import { resolveBuildSuffix } from './lib/build-suffix';
 import './lib/platform';
 
 import { build } from 'esbuild';
@@ -16,6 +15,8 @@ import { NODE_LICENSE_VERSION } from './build-notices';
 import { digestVisionRuntime } from '../src/ts/shells/cli/visionCliAssets';
 import { prepareVideoDecoder } from './build-video-decoder';
 import { CLI_DIR, ROOT } from './lib/build-paths';
+import { resolveBuildSuffix } from './lib/build-suffix';
+import type { BuildSuffix } from './lib/build-suffix';
 
 const { version } = packageJson;
 
@@ -55,7 +56,7 @@ function ensureDir(p: string) {
     if (!fs.existsSync(p)) fs.mkdirSync(p, { recursive: true });
 }
 
-async function bundleCli() {
+async function bundleCli(suffix = resolveBuildSuffix()) {
     console.log('🔨 Bundling CLI with esbuild...');
     await build({
         entryPoints: [path.join(ROOT, 'src', 'ts', 'shells', 'cli', 'cli.ts')],
@@ -69,7 +70,7 @@ async function bundleCli() {
         sourcemap: false,
         define: {
             'process.env.NODE_ENV': '"production"',
-            __GS_BUILD_SUFFIX__: JSON.stringify(resolveBuildSuffix()),
+            __GS_BUILD_SUFFIX__: JSON.stringify(suffix),
         },
     });
     console.log('✅ CLI bundled');
@@ -349,14 +350,14 @@ const assertNodeLicense = (): void => {
     }
 };
 
-const packageCli = async (args: string[], lite: boolean): Promise<void> => {
+const packageCli = async (args: string[], lite: boolean, suffix: BuildSuffix): Promise<void> => {
     assertNodeLicense();
     const platformArg = args.find((arg) => !arg.startsWith('--'));
     const targets = platformArg ? platforms.filter((p) => p.input === platformArg) : platforms;
     if (platformArg && targets.length === 0) throw new Error(`Unknown platform: ${platformArg}`);
     const hostNode = await getOfficialNodeBinary(process.platform, process.arch);
     const seaBlobPath = generateSeaBlob(hostNode, { lite });
-    const versionTag = `v${version}${resolveBuildSuffix()}`;
+    const versionTag = `v${version}${suffix}`;
     for (const target of targets) {
         const output = `${target.output.replace(`v${version}`, versionTag)}${lite ? '-lite' : ''}`;
         await buildPlatform({ ...target, output }, seaBlobPath);
@@ -374,12 +375,13 @@ async function main() {
     try {
         if (stage === 'bundle') await bundleCli();
         else if (stage === 'prepare') await prepareCliRuntime(lite);
-        else if (stage === 'package') await packageCli(args, lite);
+        else if (stage === 'package') await packageCli(args, lite, resolveBuildSuffix());
         else {
             assertNodeLicense();
-            await bundleCli();
+            const suffix = resolveBuildSuffix();
+            await bundleCli(suffix);
             await prepareCliRuntime(lite);
-            await packageCli(args, lite);
+            await packageCli(args, lite, suffix);
         }
         console.log('🎉 CLI build completed');
     } catch (error) {

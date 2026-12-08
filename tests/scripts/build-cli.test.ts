@@ -235,14 +235,15 @@ describe('build-cli', () => {
         ['-local', '"-local"'],
         ['', '""'],
     ])('bundleCli bakes the build suffix in (GS_BUILD_SUFFIX=%p gives %s)', async (suffix, expected) => {
-        const saved = process.env.GS_BUILD_SUFFIX;
-        if (suffix === undefined) delete process.env.GS_BUILD_SUFFIX;
-        else process.env.GS_BUILD_SUFFIX = suffix;
+        const env = jest.replaceProperty(process, 'env', {
+            ...process.env,
+            GS_BUILD_SUFFIX: suffix,
+            GITHUB_ACTIONS: '',
+        });
         try {
             await buildCli.bundleCli();
         } finally {
-            if (saved === undefined) delete process.env.GS_BUILD_SUFFIX;
-            else process.env.GS_BUILD_SUFFIX = saved;
+            env.restore();
         }
         expect(build).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -539,19 +540,18 @@ describe('build-cli', () => {
 
     describe('main', () => {
         let originalArgv: string[];
-        let originalSuffix: string | undefined;
+        let originalBuildEnv: NodeJS.ProcessEnv;
 
         // Use the release suffix unless the test selects a local build.
         beforeEach(() => {
             originalArgv = process.argv;
-            originalSuffix = process.env.GS_BUILD_SUFFIX;
-            process.env.GS_BUILD_SUFFIX = '';
+            originalBuildEnv = process.env;
+            process.env = { ...originalBuildEnv, GS_BUILD_SUFFIX: '', GITHUB_ACTIONS: '' };
         });
 
         afterEach(() => {
             process.argv = originalArgv;
-            if (originalSuffix === undefined) delete process.env.GS_BUILD_SUFFIX;
-            else process.env.GS_BUILD_SUFFIX = originalSuffix;
+            process.env = originalBuildEnv;
         });
 
         const builtOutputs = () => fs.copyFileSync.mock.calls.map(([, dest]) => path.basename(dest as string));
@@ -634,6 +634,23 @@ describe('build-cli', () => {
             await buildCli.main();
             expect(builtOutputs()).toEqual([`gurucli-v${version}${suffix}-mac-lite`]);
             expect(exitSpy).not.toHaveBeenCalled();
+        });
+
+        test('retains the bundle suffix if build inputs change during preparation', async () => {
+            const { ensureVisionModel } = jest.mocked(
+                require('../../scripts/fetch-vision-model') as typeof fetch_vision_modelModule,
+            );
+            process.env.GS_BUILD_SUFFIX = '-local';
+            process.argv = ['node', 'build-cli.ts', 'gurucli-mac'];
+            ensureVisionModel.mockImplementationOnce(async () => {
+                process.env.GS_BUILD_SUFFIX = '-dirty';
+                return '/mock/vision-model';
+            });
+            await buildCli.main();
+            expect(build).toHaveBeenCalledWith(
+                expect.objectContaining({ define: expect.objectContaining({ __GS_BUILD_SUFFIX__: '"-local"' }) }),
+            );
+            expect(builtOutputs()).toEqual([`gurucli-v${version}-local-mac`]);
         });
 
         test('fails with exit 1 on an unknown platform', async () => {
