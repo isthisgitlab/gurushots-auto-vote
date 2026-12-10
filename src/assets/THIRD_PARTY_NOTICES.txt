@@ -210,11 +210,11 @@ Shipped in the desktop app, the CLI binaries and the Android app, or compiled in
   License: MIT
   Copyright (c) 2019 Paul Miller (https://paulmillr.com)
 
-@preact/signals-core 1.14.5
+@preact/signals-core 1.15.0
   License: MIT
   Copyright (c) 2022-present Preact Team
 
-@preact/signals 2.11.4
+@preact/signals 2.12.0
   License: MIT
   Copyright (c) 2022-present Preact Team
 
@@ -262,7 +262,7 @@ Shipped in the desktop app, the CLI binaries and the Android app, or compiled in
   License: MIT
   Copyright (c) 2021 Dan Motzenbecker
 
-@types/node 26.6.11
+@types/node 26.6.12
   License: MIT
   Copyright (c) Microsoft Corporation.
 
@@ -534,7 +534,7 @@ tailwindcss 4.3.5
   License: MIT
   Copyright (c) Tailwind Labs, Inc.
 
-tar 8.1.6
+tar 8.1.7
   License: BlueOak-1.0.0
   Copyright Isaac Z. Schlueter
 

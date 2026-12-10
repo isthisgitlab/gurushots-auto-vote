@@ -1,12 +1,12 @@
 {
-    "app": 315394,
+    "app": 315275,
     "login": 90112,
     "logs": 110866,
-    "capacitor": 655502,
-    "web": 243131,
-    "headless": 418656,
+    "capacitor": 655463,
+    "web": 243182,
+    "headless": 418520,
     "preload": 1439,
     "preloadLogs": 583,
-    "remote": 320763,
+    "remote": 320396,
     "remoteLoader": 79436
 }

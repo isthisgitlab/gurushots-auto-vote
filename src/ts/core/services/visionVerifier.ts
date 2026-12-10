@@ -196,8 +196,14 @@ const scorablePhotos = (ids: string[], byId: ReadonlyMap<string, PickerPhoto>, a
     return candidates;
 };
 
-const scoreCandidates = (candidates: Array<{ id: string; url: string }>, prompts: string[], allowPartial: boolean) =>
+const scoreCandidates = (
+    candidates: Array<{ id: string; url: string }>,
+    prompts: string[],
+    allowPartial: boolean,
+    canCheckBatch?: () => boolean,
+) =>
     withClassifier(async (classifier) => {
+        if (canCheckBatch?.() === false) return 'cancelled' as const;
         const scored: Array<{ id: string; logits: number[] }> = [];
         for (const { id, url } of candidates) {
             try {
@@ -352,7 +358,7 @@ const rankVisually = async (
         skipOnAbstain = false,
         jointInputs,
         loadVotes,
-        nextBatch,
+        canCheckBatch,
     }: {
         logger: FillLogger;
         ignoreWords?: IgnoreWords;
@@ -360,7 +366,7 @@ const rankVisually = async (
         skipOnAbstain?: boolean;
         jointInputs: ReadonlyMap<string, JointInput>;
         loadVotes: (ids: string[]) => Promise<Map<string, VoteStat>>;
-        nextBatch?: () => boolean;
+        canCheckBatch?: () => boolean;
     },
 ): Promise<string[]> => {
     const original = rankedIds.slice(0, wantCount);
@@ -379,18 +385,20 @@ const rankVisually = async (
     if (prompts.length === 0 || rankedIds.length === 0) return fallback('skipped: no visual subject or candidates');
     const batchSize = Math.max(MAX_IMAGES, wantCount);
     const byId = new Map(eligible.map((photo) => [String(photo.id), photo]));
-    const allowPartialUrls = warmPalette || nextBatch !== undefined;
+    const allowPartialUrls = warmPalette || canCheckBatch !== undefined;
     try {
         for (let offset = 0; ; offset += batchSize) {
+            if (canCheckBatch?.() === false) return original;
             const end = offset + batchSize;
-            const canContinue = () => end < rankedIds.length && nextBatch?.();
+            const hasAnotherBatch = canCheckBatch !== undefined && end < rankedIds.length;
             const candidates = scorablePhotos(rankedIds.slice(offset, end), byId, allowPartialUrls);
             if (candidates.length === 0) {
-                if (canContinue()) continue;
+                if (hasAnotherBatch) continue;
                 return fallback('skipped: candidate photo URL unavailable');
             }
             if (!(await hasBundledModel())) return fallback('skipped: model unavailable');
-            const scored = await scoreCandidates(candidates, prompts, warmPalette);
+            const scored = await scoreCandidates(candidates, prompts, warmPalette, canCheckBatch);
+            if (scored === 'cancelled') return original;
             if (!scored) return fallback('found invalid model scores');
             const { order, breakdown } = await rankVisualBatch(
                 scored,
@@ -409,10 +417,11 @@ const rankVisually = async (
             );
             const detail = { prompts, scores: scored };
             if (order === null) {
-                if (canContinue()) continue;
+                if (hasAnotherBatch) continue;
                 return fallback('abstained', detail, skipOnAbstain);
             }
-            const picked = [...order, ...rankedIds.slice(end)].slice(0, wantCount);
+            const picked = order.slice(0, wantCount);
+            picked.push(...rankedIds.slice(end, end + wantCount - picked.length));
             log.info(visualOrderMessage(original, picked, logger.challengeTag(challenge)), {
                 ...detail,
                 joint: breakdown,

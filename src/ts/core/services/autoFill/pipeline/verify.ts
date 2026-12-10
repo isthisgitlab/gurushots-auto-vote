@@ -42,9 +42,9 @@ const rankBlock = async (
     ignoreWords: IgnoreWords,
     deps: RankDeps,
     statsBudget: StatsBudget,
-    nextBatch?: () => boolean,
+    canCheckBatch?: () => boolean,
 ): Promise<VerifiedPick> => {
-    const ranked = finalizePick(scored, nextBatch ? scored.length : Math.max(12, picked.length));
+    const ranked = finalizePick(scored, canCheckBatch ? scored.length : Math.max(12, picked.length));
     const selected = new Set(picked.map(String));
     const preferred = [...picked, ...ranked.filter((id) => !selected.has(String(id)))];
     try {
@@ -53,7 +53,7 @@ const rankBlock = async (
         const result = await rank(challenge, preferred, eligible, picked.length, {
             logger: deps.logger,
             ignoreWords,
-            nextBatch,
+            canCheckBatch,
             onVisualEvidence: (acceptedIds) => {
                 visualEvidence = acceptedIds;
             },
@@ -98,13 +98,13 @@ const verifyFillPick = async (
     deps: RankDeps,
     chosenIds: ReadonlySet<string> | null,
     inOrder: boolean = false,
-    nextBatch?: () => boolean,
+    canCheckBatch?: () => boolean,
 ): Promise<VerifiedPick> => {
     // One budget for the whole fill, so its votes lookups neither drain the voting pass's nor
     // leave a later challenge short of lookups for its contested ties.
     const statsBudget = createStatsBudget();
     if (!chosenIds || chosenIds.size === 0) {
-        return rankBlock(challenge, token, scored, eligible, picked, ignoreWords, deps, statsBudget, nextBatch);
+        return rankBlock(challenge, token, scored, eligible, picked, ignoreWords, deps, statsBudget, canCheckBatch);
     }
     const blocks = splitByChosen(scored, chosenIds);
     const results: VerifiedPick[] = [];
@@ -125,7 +125,7 @@ const verifyFillPick = async (
                       ignoreWords,
                       deps,
                       statsBudget,
-                      nextBatch,
+                      canCheckBatch,
                   ),
         );
     }

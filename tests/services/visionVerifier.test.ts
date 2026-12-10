@@ -1,13 +1,14 @@
 import type { FillLogger } from '../../src/ts/core/types/autoFill';
 import type { JointInput, VoteStat } from '../../src/ts/core/services/photoPicker/jointRank';
 import { invalid } from '../helpers/invalid';
+import { buildChallenge } from '../helpers/challengeFixtures';
 import { createNodePlatform, extractedVisionRootOf, __resetExtractedRootForTests } from '../../src/ts/platforms/node';
 import { installHeadlessTestPlatform, installTestPlatform, installWebviewTestPlatform } from '../helpers/platform';
 import { getSetting } from '../../src/ts/core/settings';
 import { platform } from '../../src/ts/core/platform/port';
 
 import type { PlatformWindows } from '../../src/ts/core/platform/port';
-import { runFillAttempt } from '../../src/ts/core/services/autoFill/pipeline/attempt';
+import { maybeAutoFillChallenge } from '../../src/ts/core/services/autoFill/staggeredFill';
 import { setCancelled } from '../../src/ts/core/voting/cancellation';
 
 /** The mocked transformers `env`: the module writes arbitrary config keys onto it. */
@@ -23,7 +24,7 @@ const setElectron = (on: boolean) => {
 };
 const mockSea = { isSea: jest.fn(() => false), getAsset: jest.fn(() => 'sha') };
 const mockClassifier = Object.assign(jest.fn(), { dispose: jest.fn(async () => undefined) });
-const mockLog = { warning: jest.fn() };
+const mockLog = { warning: jest.fn(), debug: jest.fn() };
 const mockTransformers = {
     env: { backends: { onnx: { wasm: {} } } } as MockEnv,
     pipeline: jest.fn(async () => mockClassifier),
@@ -124,7 +125,7 @@ test('describes physical seating to the visual model', () => {
 const sigmoid = (logit: number) => 1 / (1 + Math.exp(-logit));
 
 const makeLogger = () => {
-    const scoped = { info: jest.fn(), warning: jest.fn(), debug: jest.fn() };
+    const scoped = { info: jest.fn(), warning: jest.fn(), debug: jest.fn(), success: jest.fn() };
     return invalid<FillLogger & { scoped: typeof scoped }>({
         scoped,
         withCategory: jest.fn(() => scoped),
@@ -296,47 +297,72 @@ describe('rankVisually', () => {
     };
 
     test.each([
-        { name: 'the only match at position 13', match: 12, cancel: false, fail: false, calls: 13, submitted: 'c' },
-        { name: 'first batch match', match: 0, cancel: false, fail: false, calls: 12, submitted: '0' },
-        { name: 'exhaustion', match: -1, cancel: false, fail: false, calls: 13, submitted: '0' },
-        { name: 'cancellation between batches', match: 12, cancel: true, fail: false, calls: 12, submitted: null },
-        { name: 'model failure', match: 12, cancel: false, fail: true, calls: 1, submitted: '0' },
-    ])('scheduled submission handles $name', async ({ match, cancel, fail, calls, submitted }) => {
+        { name: 'the only match at position 13', match: 'c', calls: 13, submitted: 'c' },
+        { name: 'first batch match', match: '0', calls: 12, submitted: '0' },
+        { name: 'exhaustion', calls: 13, submitted: '0' },
+        { name: 'cancellation during loading', match: 'c', cancelDuringLoad: true, calls: 0, submitted: null },
+        { name: 'cancellation between batches', match: 'c', cancelBetweenBatches: true, calls: 12, submitted: null },
+        { name: 'model failure', match: 'c', fail: true, calls: 1, submitted: '0' },
+        { name: 'the final refresh including the later winner', match: 'c', entered: 'c', calls: 13, submitted: null },
+    ])('scheduled submission handles $name', async (scenario) => {
         const seeds = '0123456789abc'.split('');
-        let count = 0;
-        mockClassifier.mockImplementation(async (_url: string, prompts: string[]) => {
-            if (fail) throw new Error('model failure');
-            const score = sigmoid(count++ === match ? -2 : -12);
-            if (cancel && count === 12) setCancelled(true);
+        mockClassifier.mockImplementation(async (url: string, prompts: string[]) => {
+            if (scenario.cancelBetweenBatches && url.includes(`3_${hex('b')}`)) setCancelled(true);
+            const score = sigmoid(scenario.match && url.includes(`3_${hex(scenario.match)}`) ? -2 : -12);
             return prompts.map((label) => ({ label, score }));
         });
+        if (scenario.fail) mockClassifier.mockRejectedValueOnce(new Error('model failure'));
+        const now = 1_000_000;
+        const fields = { ...LEAVES, close_time: now + 300, max_photo_submits: 4 };
+        const challenge = buildChallenge(fields);
+        const entries = scenario.entered ? [{ id: hex(scenario.entered) }] : [];
+        const getActiveChallenges = jest
+            .fn()
+            .mockResolvedValueOnce({ challenges: [buildChallenge(fields)] })
+            .mockResolvedValue({ challenges: [buildChallenge({ ...fields, member: { ranking: { entries } } })] });
         const submitToChallenge = jest.fn(async () => ({ ok: true, raw: { success: true } }));
-        const result = await runFillAttempt({
-            label: 'autoSubmit',
-            challenge: invalid({ ...LEAVES, member: { ranking: { entries: [], swaps: [] } } }),
-            token: 'tok',
-            wantCount: 1,
-            mustIncludeTags: null,
-            shouldIncludeTags: null,
+        const settingValues = {
+            autoSubmit: true,
+            autoSubmitSchedule: [{ count: 2, seconds: 600 }],
             submitWithoutTagMatch: true,
-            finalEligibility: async () => ({ standDown: cancel }),
-            deps: invalid({
+        };
+        const result = await maybeAutoFillChallenge(
+            challenge,
+            'tok',
+            now,
+            invalid({
                 logger: makeLogger(),
-                settings: { getEffectiveSetting: () => null, getSetting: () => null },
-                getEligiblePhotos: async () =>
-                    seeds.map((seed, index) => ({
+                settings: {
+                    getEffectiveSetting: (key: keyof typeof settingValues) => settingValues[key],
+                    getEffectiveTagSetting: () => null,
+                    getSetting: () => null,
+                },
+                wallClockNow: () => now,
+                getActiveChallenges,
+                getEligiblePhotos: async () => {
+                    if (scenario.cancelDuringLoad) setCancelled(true);
+                    return seeds.map((seed, index) => ({
                         ...photo(seed),
                         labels: ['Leaves'],
                         upload_date: 100 - index,
                         permission: { allowed: true, message: null },
-                    })),
+                    }));
+                },
                 submitToChallenge,
             }),
-        });
-        expect(mockClassifier).toHaveBeenCalledTimes(calls);
-        expect(result.status).toBe(cancel ? 'refresh-stand-down' : 'submitted');
-        if (submitted === null) expect(submitToChallenge).not.toHaveBeenCalled();
-        else expect(submitToChallenge).toHaveBeenCalledWith('c1', [hex(submitted)], 'tok');
+        );
+        expect(mockClassifier).toHaveBeenCalledTimes(scenario.calls);
+        for (const [index, seed] of seeds.slice(0, scenario.calls).entries()) {
+            expect(mockClassifier).toHaveBeenNthCalledWith(
+                index + 1,
+                expect.stringContaining(`3_${hex(seed)}`),
+                PROMPTS,
+            );
+        }
+        expect(getActiveChallenges).toHaveBeenCalledTimes(2);
+        expect(result).toBe(scenario.submitted === null ? 'skipped' : 'submitted');
+        if (scenario.submitted === null) expect(submitToChallenge).not.toHaveBeenCalled();
+        else expect(submitToChallenge).toHaveBeenCalledWith('c1', [hex(scenario.submitted)], 'tok');
     });
 
     test.each([1, 12])('continues past %i missing URLs in the second batch', async (missing) => {
@@ -350,11 +376,33 @@ describe('rankVisually', () => {
         expect(
             await rankVisually(LEAVES, ids, photos, 1, {
                 logger: makeLogger(),
-                nextBatch: () => true,
+                canCheckBatch: () => true,
                 ...joint(seeds),
             }),
         ).toEqual([hex('18')]);
         expect(mockClassifier).toHaveBeenCalledTimes(25 - missing);
+    });
+
+    test('skips inference when cancelled while the classifier is loading', async () => {
+        const loading = Promise.withResolvers<void>();
+        const ready = Promise.withResolvers<typeof mockClassifier>();
+        mockTransformers.pipeline.mockImplementationOnce(async () => {
+            loading.resolve();
+            return ready.promise;
+        });
+        logitsBy({ a: [-2, -2], b: [-9, -9], c: [-9, -9] });
+        let cancelled = false;
+        const ranking = rankVisually(LEAVES, ids, eligible, 1, {
+            logger: makeLogger(),
+            canCheckBatch: () => !cancelled,
+            ...joint(),
+        });
+        await loading.promise;
+        cancelled = true;
+        ready.resolve(mockClassifier);
+
+        expect(await ranking).toEqual([hex('a')]);
+        expect(mockClassifier).not.toHaveBeenCalled();
     });
 
     test.each([
@@ -505,15 +553,16 @@ describe('rankVisually', () => {
         ]);
     });
 
-    test('only the head of a long ranking is scored; the tail still backs a large pick', async () => {
-        const long = [...'0123456789abcd'].map(hex);
-        const photos = long.map((id) => ({ id, member_id: hex('f') }));
-        mockClassifier.mockImplementation(async (url: string, prompts: string[]) =>
+    test('uses just enough unscored tail photos for a large pick with missing URLs', async () => {
+        const seeds = [...'0123456789abcdef'];
+        const long = seeds.map(hex);
+        const photos = seeds.map((seed, index) => (index < 2 ? { id: hex(seed) } : photo(seed)));
+        mockClassifier.mockImplementation(async (_url: string, prompts: string[]) =>
             prompts.map((label) => ({ label, score: 0.1 })),
         );
-        const picked = await rankVisually(LEAVES, long, photos, 13, { logger: makeLogger(), ...joint() });
-        expect(mockClassifier).toHaveBeenCalledTimes(13);
-        expect(picked).toEqual(long.slice(0, 13));
+        const picked = await rankVisually(palette, long, photos, 13, { logger: makeLogger(), ...joint(seeds) });
+        expect(mockClassifier).toHaveBeenCalledTimes(11);
+        expect(picked).toEqual(long.slice(2, 15));
     });
 
     test('an unchanged pick records the model scores', async () => {
