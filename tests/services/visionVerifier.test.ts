@@ -7,6 +7,8 @@ import { getSetting } from '../../src/ts/core/settings';
 import { platform } from '../../src/ts/core/platform/port';
 
 import type { PlatformWindows } from '../../src/ts/core/platform/port';
+import { runFillAttempt } from '../../src/ts/core/services/autoFill/pipeline/attempt';
+import { setCancelled } from '../../src/ts/core/voting/cancellation';
 
 /** The mocked transformers `env`: the module writes arbitrary config keys onto it. */
 type MockEnv = { backends: { onnx: { wasm: object } }; localModelPath?: string; [key: string]: unknown };
@@ -180,6 +182,7 @@ beforeEach(() => {
 
 afterEach(() => {
     setElectron(false);
+    setCancelled(false);
 });
 
 afterAll(() => {
@@ -291,6 +294,68 @@ describe('rankVisually', () => {
         title: 'Warming Colors',
         welcome_message: 'If you have photos with dominant shades of red, orange and yellow, share them.',
     };
+
+    test.each([
+        { name: 'the only match at position 13', match: 12, cancel: false, fail: false, calls: 13, submitted: 'c' },
+        { name: 'first batch match', match: 0, cancel: false, fail: false, calls: 12, submitted: '0' },
+        { name: 'exhaustion', match: -1, cancel: false, fail: false, calls: 13, submitted: '0' },
+        { name: 'cancellation between batches', match: 12, cancel: true, fail: false, calls: 12, submitted: null },
+        { name: 'model failure', match: 12, cancel: false, fail: true, calls: 1, submitted: '0' },
+    ])('scheduled submission handles $name', async ({ match, cancel, fail, calls, submitted }) => {
+        const seeds = '0123456789abc'.split('');
+        let count = 0;
+        mockClassifier.mockImplementation(async (_url: string, prompts: string[]) => {
+            if (fail) throw new Error('model failure');
+            const score = sigmoid(count++ === match ? -2 : -12);
+            if (cancel && count === 12) setCancelled(true);
+            return prompts.map((label) => ({ label, score }));
+        });
+        const submitToChallenge = jest.fn(async () => ({ ok: true, raw: { success: true } }));
+        const result = await runFillAttempt({
+            label: 'autoSubmit',
+            challenge: invalid({ ...LEAVES, member: { ranking: { entries: [], swaps: [] } } }),
+            token: 'tok',
+            wantCount: 1,
+            mustIncludeTags: null,
+            shouldIncludeTags: null,
+            submitWithoutTagMatch: true,
+            finalEligibility: async () => ({ standDown: cancel }),
+            deps: invalid({
+                logger: makeLogger(),
+                settings: { getEffectiveSetting: () => null, getSetting: () => null },
+                getEligiblePhotos: async () =>
+                    seeds.map((seed, index) => ({
+                        ...photo(seed),
+                        labels: ['Leaves'],
+                        upload_date: 100 - index,
+                        permission: { allowed: true, message: null },
+                    })),
+                submitToChallenge,
+            }),
+        });
+        expect(mockClassifier).toHaveBeenCalledTimes(calls);
+        expect(result.status).toBe(cancel ? 'refresh-stand-down' : 'submitted');
+        if (submitted === null) expect(submitToChallenge).not.toHaveBeenCalled();
+        else expect(submitToChallenge).toHaveBeenCalledWith('c1', [hex(submitted)], 'tok');
+    });
+
+    test.each([1, 12])('continues past %i missing URLs in the second batch', async (missing) => {
+        const seeds = Array.from({ length: 25 }, (_, index) => index.toString(16).padStart(2, '0'));
+        const ids = seeds.map(hex);
+        const photos = seeds.map((seed, index) =>
+            index >= 12 && index < 12 + missing ? { id: hex(seed) } : photo(seed),
+        );
+        logitsBy(Object.fromEntries(seeds.map((seed, index) => [seed, index === 24 ? [-2, -2] : [-12, -12]])));
+
+        expect(
+            await rankVisually(LEAVES, ids, photos, 1, {
+                logger: makeLogger(),
+                nextBatch: () => true,
+                ...joint(seeds),
+            }),
+        ).toEqual([hex('18')]);
+        expect(mockClassifier).toHaveBeenCalledTimes(25 - missing);
+    });
 
     test.each([
         [-6.9, -4.98],

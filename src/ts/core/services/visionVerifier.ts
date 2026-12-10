@@ -186,8 +186,7 @@ const toLogit = (score: number | undefined): number => {
     return Math.log(p / (1 - p));
 };
 
-const scorablePhotos = (ids: string[], eligible: PickerPhoto[], allowPartial: boolean) => {
-    const byId = new Map(eligible.map((photo) => [String(photo.id), photo]));
+const scorablePhotos = (ids: string[], byId: ReadonlyMap<string, PickerPhoto>, allowPartial: boolean) => {
     const candidates: Array<{ id: string; url: string }> = [];
     for (const id of ids) {
         const url = entryPhotoUrl(byId.get(String(id)), { size: 256, fit: true });
@@ -301,6 +300,32 @@ const orderByVisualFit = async (
     return [...acceptedIds, ...rejected.map((item) => item.id)];
 };
 
+const rankVisualBatch = async (
+    scores: Parameters<typeof orderByVisualFit>[0],
+    onVisualEvidence: Parameters<typeof orderByVisualFit>[1],
+    { inputs, loadVotes, minimumFit }: JointContext,
+    onVotesError: (error: unknown) => void,
+) => {
+    let breakdown: JointBreakdown = {};
+    const order = await orderByVisualFit(scores, onVisualEvidence, {
+        inputs,
+        minimumFit,
+        // A votes lookup that fails must not lose the vision split: the photos count as unknown.
+        loadVotes: async (ids) => {
+            try {
+                return await loadVotes(ids);
+            } catch (error) {
+                onVotesError(error);
+                return new Map();
+            }
+        },
+        onBreakdown: (terms) => {
+            breakdown = terms;
+        },
+    });
+    return { order, breakdown };
+};
+
 const visualOrderMessage = (original: string[], picked: string[], challengeTag: string): string =>
     picked.some((id, index) => id !== original[index])
         ? `Visual check re-ranked picks for ${challengeTag}: ${original.map(oneLine).join(', ')} → ${picked.map(oneLine).join(', ')}`
@@ -327,6 +352,7 @@ const rankVisually = async (
         skipOnAbstain = false,
         jointInputs,
         loadVotes,
+        nextBatch,
     }: {
         logger: FillLogger;
         ignoreWords?: IgnoreWords;
@@ -334,6 +360,7 @@ const rankVisually = async (
         skipOnAbstain?: boolean;
         jointInputs: ReadonlyMap<string, JointInput>;
         loadVotes: (ids: string[]) => Promise<Map<string, VoteStat>>;
+        nextBatch?: () => boolean;
     },
 ): Promise<string[]> => {
     const original = rankedIds.slice(0, wantCount);
@@ -350,39 +377,48 @@ const rankVisually = async (
         return skip ? [] : original;
     };
     if (prompts.length === 0 || rankedIds.length === 0) return fallback('skipped: no visual subject or candidates');
-    const shortlist = rankedIds.slice(0, Math.max(MAX_IMAGES, wantCount));
-    const candidates = scorablePhotos(shortlist, eligible, warmPalette);
-    if (candidates.length === 0) return fallback('skipped: candidate photo URL unavailable');
+    const batchSize = Math.max(MAX_IMAGES, wantCount);
+    const byId = new Map(eligible.map((photo) => [String(photo.id), photo]));
+    const allowPartialUrls = warmPalette || nextBatch !== undefined;
     try {
-        if (!(await hasBundledModel())) return fallback('skipped: model unavailable');
-        const scored = await scoreCandidates(candidates, prompts, warmPalette);
-        if (!scored) return fallback('found invalid model scores');
-        let breakdown: JointBreakdown = {};
-        const order = await orderByVisualFit(scored, onVisualEvidence, {
-            inputs: jointInputs,
-            // A strong palette match must not make a weak candidate count as confirmed.
-            minimumFit: warmPalette ? ABSTAIN_LOGIT : -Infinity,
-            // A votes lookup that fails must not lose the vision split: the photos count as unknown.
-            loadVotes: async (ids) => {
-                try {
-                    return await loadVotes(ids);
-                } catch (error) {
+        for (let offset = 0; ; offset += batchSize) {
+            const end = offset + batchSize;
+            const canContinue = () => end < rankedIds.length && nextBatch?.();
+            const candidates = scorablePhotos(rankedIds.slice(offset, end), byId, allowPartialUrls);
+            if (candidates.length === 0) {
+                if (canContinue()) continue;
+                return fallback('skipped: candidate photo URL unavailable');
+            }
+            if (!(await hasBundledModel())) return fallback('skipped: model unavailable');
+            const scored = await scoreCandidates(candidates, prompts, warmPalette);
+            if (!scored) return fallback('found invalid model scores');
+            const { order, breakdown } = await rankVisualBatch(
+                scored,
+                onVisualEvidence,
+                {
+                    inputs: jointInputs,
+                    loadVotes,
+                    // A strong palette match must not make a weak candidate count as confirmed.
+                    minimumFit: warmPalette ? ABSTAIN_LOGIT : -Infinity,
+                },
+                (error) =>
                     log.debug(
                         `Visual check could not read the votes for ${logger.challengeTag(challenge)}: ${errorMessage(error) || error}`,
                         null,
-                    );
-                    return new Map();
-                }
-            },
-            onBreakdown: (terms) => {
-                breakdown = terms;
-            },
-        });
-        const detail = { prompts, scores: scored };
-        if (order === null) return fallback('abstained', detail, skipOnAbstain);
-        const picked = [...order, ...rankedIds.slice(shortlist.length)].slice(0, wantCount);
-        log.info(visualOrderMessage(original, picked, logger.challengeTag(challenge)), { ...detail, joint: breakdown });
-        return picked;
+                    ),
+            );
+            const detail = { prompts, scores: scored };
+            if (order === null) {
+                if (canContinue()) continue;
+                return fallback('abstained', detail, skipOnAbstain);
+            }
+            const picked = [...order, ...rankedIds.slice(end)].slice(0, wantCount);
+            log.info(visualOrderMessage(original, picked, logger.challengeTag(challenge)), {
+                ...detail,
+                joint: breakdown,
+            });
+            return picked;
+        }
     } catch (error) {
         log.warning(
             `Visual check unavailable for ${logger.challengeTag(challenge)}: ${errorMessage(error) || error}`,

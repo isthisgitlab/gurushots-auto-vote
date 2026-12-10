@@ -24,6 +24,7 @@ import type { PhotoPoolBlock } from '../../../types/stores';
 import { errorMessage } from '../../../errorMessage';
 import { loadFillCandidates, scoreFillCandidates } from './scoring';
 import { recordUncertainSubmission, verifyFillPick } from './verify';
+import { isCancelled } from '../../../voting/cancellation';
 
 // The paths that honour Submit Only Chosen Photos: the scheduled fill paths and the photo
 // suggestions. Emergency fill exists so no slot is left empty at the buzzer and manual fill is
@@ -486,6 +487,7 @@ const runFillAttempt = async ({
         deps,
         chosenIds,
         inOrder,
+        label === 'autoSubmit' ? () => !isCancelled() : undefined,
     );
     picked = verified.picked;
 
