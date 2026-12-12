@@ -43,6 +43,10 @@ androidx.vectordrawable:vectordrawable:1.1.0
 androidx.versionedparcelable:versionedparcelable:1.1.1
 androidx.viewpager:viewpager:1.0.0
 androidx.webkit:webkit:1.17.1
+androidx.window:window-core-android:1.5.1
+androidx.window:window-core:1.5.1
+androidx.window:window-java:1.5.1
+androidx.window:window:1.5.1
 com.google.guava:listenablefuture:1.0
 com.squareup.okhttp3:okhttp-android:5.5.0
 com.squareup.okhttp3:okhttp:5.5.0

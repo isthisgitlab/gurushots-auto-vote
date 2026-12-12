@@ -43,6 +43,10 @@ androidx.vectordrawable:vectordrawable-animated
 androidx.versionedparcelable:versionedparcelable
 androidx.viewpager:viewpager
 androidx.webkit:webkit
+androidx.window:window
+androidx.window:window-core
+androidx.window:window-core-android
+androidx.window:window-java
 com.google.guava:listenablefuture
 com.squareup.okhttp3:okhttp
 com.squareup.okhttp3:okhttp-android
