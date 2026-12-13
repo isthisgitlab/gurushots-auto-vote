@@ -215,8 +215,8 @@ importers:
         specifier: ^4.3.2
         version: 4.3.2(@types/node@26.6.11)
       '@noble/secp256k1':
-        specifier: 3.2.0
-        version: 3.2.0
+        specifier: 3.3.0
+        version: 3.3.0
       '@preact/signals':
         specifier: ^2.11.4
         version: 2.11.4(preact@11.3.0)
@@ -233,8 +233,8 @@ importers:
         specifier: 2.0.4
         version: 2.0.4
       tar:
-        specifier: ^8.1.5
-        version: 8.1.5
+        specifier: ^8.1.7
+        version: 8.1.7
       trystero:
         specifier: 0.27.0
         version: 0.27.0
@@ -1450,8 +1450,8 @@ packages:
     resolution: {integrity: sha512-VikVyIydzTgljeRv24Tm3dC6OlUzV9maz6WNtXgNsXXqSWsLggZ5SiVRjnIOuPIscCxpV/8PszvRW2mpsVgKBA==}
     engines: {node: ^14.21.3 || >=16}
 
-  '@noble/secp256k1@3.2.0':
-    resolution: {integrity: sha512-Z3ZAWOTxJ0EuTuZTi7Y69iK7GgrLHh8sgm45lVDhg/b3Nk1TpAiKhick2KkZisHuupeepSkyIydN/J459SdX1w==}
+  '@noble/secp256k1@3.3.0':
+    resolution: {integrity: sha512-CK4x4wbZ69I1EoRMb4gtKlRXUwcRliCyuXfdwv93zcj8a9Ghn0JO+Ro8DB8GF+b4wh8wQE7rD6/BMqSxg15VWQ==}
 
   '@oxc-parser/binding-android-arm-eabi@0.161.0':
     resolution: {integrity: sha512-7rZxHs0ZndC5wp8OAooueAJp+qMjycAvhGerKMg8Kc3y2x7pdvqJ6m9YxIwZ/cao0/w9R5/HL63zRMWrL7+PYQ==}
@@ -4490,8 +4490,8 @@ packages:
     resolution: {integrity: sha512-ECla8hXoVFtWxeDk4vZe7841EcAwLBP+W6YqKHZ95O+GEiyw5xI94UF6fKe4jTg+fa+njyf2iaBLtpn3zzPx/g==}
     engines: {node: '>=22'}
 
-  tar@8.1.5:
-    resolution: {integrity: sha512-59kJNNa8gqGzB/R+qFijxZx6HY0ItDoEutkEG9BY00b4vbJ9F3QdP4jLg9LkP6sG0fPSBL9wVSCrEhFRHEbjaA==}
+  tar@8.1.7:
+    resolution: {integrity: sha512-3UV/00hTZUoslA2syKZQlFlQwxNwy40Qcy3YCKBV3dOCkhbseSsF3GtTRXoFAoJXFtfm7QrBM0nkfj0CQED+AQ==}
     engines: {node: '>=22'}
 
   temp-file@3.4.0:
@@ -6017,7 +6017,7 @@ snapshots:
 
   '@noble/hashes@1.8.2': {}
 
-  '@noble/secp256k1@3.2.0': {}
+  '@noble/secp256k1@3.3.0': {}
 
   '@oxc-parser/binding-android-arm-eabi@0.161.0':
     optional: true
@@ -6553,7 +6553,7 @@ snapshots:
 
   '@trystero-p2p/nostr@0.27.0':
     dependencies:
-      '@noble/secp256k1': 3.2.0
+      '@noble/secp256k1': 3.3.0
       '@trystero-p2p/core': 0.27.0
 
   '@tsrs/darwin-arm64@7.1.0-rc.1':
@@ -9034,7 +9034,7 @@ snapshots:
 
   tar@8.1.4: {}
 
-  tar@8.1.5: {}
+  tar@8.1.7: {}
 
   temp-file@3.4.0:
     dependencies:
