@@ -379,7 +379,7 @@ get-proto 1.0.1
   License: MIT
   Copyright (c) 2025 Jordan Harband
 
-global-agent 4.1.8
+global-agent 4.1.10
   License: BSD-3-Clause
   Copyright (c) 2026, Gajus Kuizinas (https://gajus.com/)
 
@@ -534,7 +534,7 @@ tailwindcss 4.3.5
   License: MIT
   Copyright (c) Tailwind Labs, Inc.
 
-tar 8.1.7
+tar 8.1.8
   License: BlueOak-1.0.0
   Copyright Isaac Z. Schlueter
 
