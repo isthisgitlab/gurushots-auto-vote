@@ -43,7 +43,7 @@ Shipped in the desktop app, the CLI binaries and the Android app, or compiled in
   License: MIT
   Copyright 2020-present Ionic
 
-@capawesome-team/capacitor-android-foreground-service 8.1.0
+@capawesome-team/capacitor-android-foreground-service 9.0.0
   License: MIT
   Copyright (c) 2022 Robin Genz
 
@@ -534,7 +534,7 @@ tailwindcss 4.3.5
   License: MIT
   Copyright (c) Tailwind Labs, Inc.
 
-tar 8.1.8
+tar 8.1.9
   License: BlueOak-1.0.0
   Copyright Isaac Z. Schlueter
 
