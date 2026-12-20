@@ -209,8 +209,8 @@ importers:
         specifier: ^9.0.2
         version: 9.0.2(@capacitor/core@9.2.0)
       '@capawesome-team/capacitor-android-foreground-service':
-        specifier: ^8.1.0
-        version: 8.1.0(@capacitor/core@9.2.0)
+        specifier: ^9.0.0
+        version: 9.0.0(@capacitor/core@9.2.0)
       '@huggingface/transformers':
         specifier: ^4.3.2
         version: 4.3.2(@types/node@26.6.12)
@@ -738,10 +738,10 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
-  '@capawesome-team/capacitor-android-foreground-service@8.1.0':
-    resolution: {integrity: sha512-q1LaZQ5K2cu2IXjbabwssF+RpUBikLxkOHYS69ahXz6a1kIsr2jC4RU1bwAEBTopRz0ccgfai0dSSTdqbtEwhw==}
+  '@capawesome-team/capacitor-android-foreground-service@9.0.0':
+    resolution: {integrity: sha512-jTE0USDryFV4plH4VDwV7wyCrkrDz0/G+gL4fqOv2y1LgeE2EosBesidT+F1EDIDLHPg6VFGT6Bdjsx1FrRk+g==}
     peerDependencies:
-      '@capacitor/core': '>=8.0.0'
+      '@capacitor/core': '>=9.0.0'
 
   '@electron-internal/extract-zip@1.0.11':
     resolution: {integrity: sha512-CJnEAEpghOV29cBCQCLUptZOwW4ttzFuSvGsRHwSbbSb03C/mo5crmt8Q3dpS1AC2L/KtYS3I1R+DSAHaUzZjA==}
@@ -5231,7 +5231,7 @@ snapshots:
     dependencies:
       '@capacitor/core': 9.2.0
 
-  '@capawesome-team/capacitor-android-foreground-service@8.1.0(@capacitor/core@9.2.0)':
+  '@capawesome-team/capacitor-android-foreground-service@9.0.0(@capacitor/core@9.2.0)':
     dependencies:
       '@capacitor/core': 9.2.0
 

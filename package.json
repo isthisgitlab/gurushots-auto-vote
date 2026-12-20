@@ -164,7 +164,7 @@
         "@capacitor/android": "^9.2.0",
         "@capacitor/core": "^9.2.0",
         "@capacitor/preferences": "^9.0.2",
-        "@capawesome-team/capacitor-android-foreground-service": "^8.1.0",
+        "@capawesome-team/capacitor-android-foreground-service": "^9.0.0",
         "@huggingface/transformers": "^4.3.2",
         "@noble/secp256k1": "3.3.0",
         "@preact/signals": "^2.12.0",
