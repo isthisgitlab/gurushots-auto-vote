@@ -233,8 +233,8 @@ importers:
         specifier: 2.0.4
         version: 2.0.4
       tar:
-        specifier: ^8.1.8
-        version: 8.1.8
+        specifier: ^8.1.9
+        version: 8.1.9
       trystero:
         specifier: 0.27.0
         version: 0.27.0
@@ -4480,6 +4480,10 @@ packages:
     resolution: {integrity: sha512-VXHSeNtzzt82VTI7WeGKcCtH1KiYYYcGk6aghfJpVlIlqxzM6TV9oI7cgJede3gEOkUMDHXBQZ8vnvr7ztvSLw==}
     engines: {node: '>=22'}
 
+  tar@8.1.9:
+    resolution: {integrity: sha512-Plyss5boVYRxjz6MJKWsEvXdCsIHqIheY/E/ZqbNIbsPhh0IBIvfumnSHzjeZT3tNV3k5+37+YR5sGoFi9ZIBg==}
+    engines: {node: '>=22'}
+
   temp-file@3.4.0:
     resolution: {integrity: sha512-C5tjlC/HCtVUOi3KWVokd4vHVViOmGjtLwIh4MuzPo/nMYTV/p1urt3RnMz2IWXDdKEGJH3k5+KPxtqRsUYGtg==}
 
@@ -5216,7 +5220,7 @@ snapshots:
       prompts: 2.4.2
       rimraf: 6.1.5
       semver: 7.8.6
-      tar: 8.1.8
+      tar: 8.1.9
       tslib: 2.9.1
       xcode: 4.0.0
       xml2js: 0.6.2
@@ -9007,6 +9011,8 @@ snapshots:
   tapable@2.3.6: {}
 
   tar@8.1.8: {}
+
+  tar@8.1.9: {}
 
   temp-file@3.4.0:
     dependencies:
