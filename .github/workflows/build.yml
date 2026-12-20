@@ -90,7 +90,7 @@ jobs:
 
             # Rejects a tampered gradle-wrapper.jar before ./gradlew runs it.
             - name: Validate Gradle wrapper
-              uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+              uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
             # A failed dependency check (android/gradle/verification-metadata.xml) says how to regenerate it.
             - name: Explain Gradle dependency verification failures
@@ -387,7 +387,7 @@ jobs:
 
             # Rejects a tampered gradle-wrapper.jar before ./gradlew runs it.
             - name: Validate Gradle wrapper
-              uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+              uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
             # A failed dependency check (android/gradle/verification-metadata.xml) says how to regenerate it.
             - name: Explain Gradle dependency verification failures
@@ -870,7 +870,7 @@ jobs:
             - name: Create Release
               id: draft
               if: steps.existing.outputs.published != 'true'
-              uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+              uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
               with:
                   tag_name: ${{ steps.release_name.outputs.RELEASE_NAME }}
                   target_commitish: ${{ steps.bump_commit.outputs.sha }}
