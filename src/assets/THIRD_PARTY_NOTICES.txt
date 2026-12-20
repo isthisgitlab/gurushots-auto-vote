@@ -274,7 +274,7 @@ agent-base 6.0.2
   License: MIT
   Copyright (c) Nathan Rajlich
 
-argparse 3.0.4
+argparse 3.0.5
   License: Python-2.0
   Copyright (c) 1991 - 1995, Stichting Mathematisch Centrum Amsterdam; Copyright (c) 2001-2020 Python Software Foundation; and the copyright holders named in the license text below
 
@@ -379,7 +379,7 @@ get-proto 1.0.1
   License: MIT
   Copyright (c) 2025 Jordan Harband
 
-global-agent 4.1.10
+global-agent 4.1.11
   License: BSD-3-Clause
   Copyright (c) 2026, Gajus Kuizinas (https://gajus.com/)
 
@@ -506,7 +506,7 @@ qrcode-generator 2.0.4
   License: MIT
   Copyright (c) 2009 Kazuhiko Arase
 
-sax 1.6.1
+sax 1.8.1
   License: BlueOak-1.0.0
   Copyright Isaac Z. Schlueter
 
@@ -534,7 +534,7 @@ tailwindcss 4.3.5
   License: MIT
   Copyright (c) Tailwind Labs, Inc.
 
-tar 8.1.9
+tar 8.1.10
   License: BlueOak-1.0.0
   Copyright Isaac Z. Schlueter
 
