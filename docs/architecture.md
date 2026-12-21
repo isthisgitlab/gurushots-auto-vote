@@ -1,6 +1,6 @@
 # Architecture & invariants (developer reference)
 
-This is the deep reference behind the terse invariant bullets in `CLAUDE.md` / `AGENTS.md`. It documents
+This is the deep reference behind the terse invariant bullets in `AGENTS.md`. It documents
 the application's own conventions — the voting engine, scheduler, API transport, IPC surface, persistence,
 renderer, i18n, security, and the code layout — the things a contributor (human or agent) must not break but that the code
 alone doesn't spell out. For the three per-platform timer engines, see the companion `scheduling.md`.
