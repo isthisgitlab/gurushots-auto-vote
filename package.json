@@ -56,7 +56,7 @@
         "build:linux-arm:lite": "pnpm run turbo run package:electron-linux-arm-lite",
         "build:mac:lite": "pnpm run turbo run package:electron-mac-lite",
         "build:win:lite": "pnpm run turbo run package:electron-win-lite",
-        "bump": "ncu -u && pnpm install",
+        "bump": "ncu -u && node --import tsx scripts/bump-overrides.ts && pnpm up latest && pnpm build:notices",
         "cleanup:logs": "node --import tsx scripts/cleanup-logs.ts",
         "cli:bankroll": "node --import tsx src/ts/shells/cli/cli.ts bankroll",
         "cli:discover": "node --import tsx src/ts/shells/cli/cli.ts discover",
@@ -172,7 +172,7 @@
         "electron-updater": "^6.8.11",
         "preact": "^11.3.0",
         "qrcode-generator": "2.0.4",
-        "tar": "^8.1.10",
+        "tar": "catalog:",
         "trystero": "0.27.0",
         "zod": "^4.6.7"
     },

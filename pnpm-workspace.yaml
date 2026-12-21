@@ -40,9 +40,21 @@ nodeVersion: 26.15.1
 engineStrict: true
 # 6h gate — deliberately below the pnpm 12 default of 1440 (24h), so this is
 # looser than Dependabot's cooldown (.github/dependabot.yml) rather than aligned
-# with it. Note this only gates what pnpm resolves; `pnpm bump` (npm-check-updates)
-# ignores it entirely and will still write the newest published version.
+# with it. `pnpm bump` honours it too: ncu reads it, and scripts/bump-overrides.ts
+# passes it on.
 minimumReleaseAge: 360
+# Every version pinned here or under `overrides` lives in this list; `catalog:` in
+# `overrides` or package.json reads it. `pnpm bump` moves them (scripts/bump-overrides.ts).
+catalog:
+    tar: 8.1.12
+    uuid: 14.0.3
+    postcss-selector-parser: 7.2.1
+    argparse: 3.0.5
+    global-agent: 4.1.11
+    '@parcel/watcher': 2.6.0
+    glob: 15.0.9
+    minimatch: 11.0.20
+    qs: 6.17.2
 # CVE overrides, exact-pinned for reproducibility. Re-check with a full `pnpm audit`
 # after any lockfile change; drop an override once the upstream chain moves past
 # the vulnerable range. All but one reach us only through build or test tooling;
@@ -50,15 +62,15 @@ minimumReleaseAge: 360
 overrides:
     # xcode pins vulnerable uuid 7.x. uuid 14 is ESM-only; xcode's CJS
     # `uuid.v4()` still loads it via Node 26 require(esm) (verified).
-    'uuid@<14.0.3': 14.0.3
+    'uuid@<14.0.3': 'catalog:'
     # @tailwindcss/typography pins postcss-selector-parser 6.0.10 exactly, and 6.x
     # has no fix; the site CSS (`prose`) builds byte-identical on 7.2.1.
-    'postcss-selector-parser@<7.2.1': 7.2.1
+    'postcss-selector-parser@<7.2.1': 'catalog:'
     # jest > babel-plugin-istanbul > @istanbuljs/load-nyc-config > js-yaml@3 >
     # argparse@1 > sprintf-js (no patched release). js-yaml 3's library code never
     # loads argparse, only its bin/js-yaml.js does, and load-nyc-config calls just
     # `require('js-yaml').load`; argparse 3 has no dependencies.
-    'argparse@<3': 3.0.5
+    'argparse@<3': 'catalog:'
     # electron-builder > app-builder-lib > @electron/get 3 > global-agent 3 > roarr 2 >
     # sprintf-js (no patched release). global-agent 4.x is already in the SHIPPED tree
     # (onnxruntime-node depends on it); this only moves @electron/get's optional ^3 onto
@@ -70,21 +82,21 @@ overrides:
     # installing or packaging behind a global-agent proxy (GLOBAL_AGENT_HTTP(S)_PROXY).
     # Developers who need no CUDA can set ONNXRUNTIME_NODE_INSTALL=skip, which skips the
     # Linux x64 CUDA 12 download that script otherwise makes (the bootstrap still runs first).
-    'global-agent@<4': 4.1.11
+    'global-agent@<4': 'catalog:'
     # @tailwindcss/cli pins @parcel/watcher 2.5.1 exactly, which pulls in micromatch
     # (and so braces); 2.6.0 matches with picomatch instead. Any older release is moved up too. Verified: the app and site
     # CSS build byte-identical, and `tailwindcss --watch=always` still rebuilds on a change.
-    '@parcel/watcher@<2.6.0': 2.6.0
+    '@parcel/watcher@<2.6.0': 'catalog:'
     # Jest and test-exclude still request affected glob 13/10 releases.
-    'glob@>=9 <15': 15.0.9
+    'glob@>=9 <15': 'catalog:'
     # Keep the older minimatch ranges pinned and replace vulnerable 11.x versions too.
-    'minimatch@>=7': 11.0.19
+    'minimatch@>=7': 'catalog:'
     # Capacitor and Electron tooling still request tar 7. The node-gyp patch
     # adapts streamed header extraction to tar 8 and retains checksum verification.
-    'tar@<8.0.2': 8.1.10
+    'tar@<8.0.2': 'catalog:'
     # Stryker > typed-rest-client@2.3.1 pins qs affected by GHSA-6pq8-jhm2-2vcw.
     # Drop once Stryker's typed-rest-client uses a patched qs.
-    'typed-rest-client@2.3.1>qs': 6.17.2
+    'typed-rest-client@2.3.1>qs': 'catalog:'
 # braces <=3.0.3 (GHSA-vfj7-8cjw-p6xm: stack exhaustion on deeply nested brace patterns)
 # has NO patched release: 3.0.3 is the latest, and micromatch 4.0.8 and watchboy 0.4.3,
 # the dependents that remain, are the latest too. What remains is electronmon > watchboy >
