@@ -383,6 +383,30 @@ describe('voting', () => {
             images,
         });
 
+        test('preserves shuffle draws and exact request order with duplicate IDs', async () => {
+            const random = jest.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.9);
+            makePostRequest.mockResolvedValueOnce({ success: true });
+            try {
+                await submitVotes(
+                    buildVoteImages([
+                        { id: 'a &', ratio: 10 },
+                        { id: 'b', ratio: 20 },
+                        { id: 'a &', ratio: 99 },
+                        { id: 'c', ratio: 30 },
+                    ]),
+                    'test-token',
+                    100,
+                    2,
+                );
+                expect(random).toHaveBeenCalledTimes(2);
+                expect(makePostRequest.mock.calls[0][2]).toBe(
+                    'c_id=123&image_ids[]=c&image_ids[]=b&layout=scroll&viewed_image_ids[]=a%20%26&viewed_image_ids[]=b&viewed_image_ids[]=a%20%26&viewed_image_ids[]=c',
+                );
+            } finally {
+                random.mockRestore();
+            }
+        });
+
         test('terminates and votes each id once when the API repeats an image id', async () => {
             makePostRequest.mockResolvedValueOnce({ success: true });
 

@@ -9,6 +9,7 @@ import { makePostRequest, createCommonHeaders, FORM_CONTENT_TYPE } from './api-c
 import { ENDPOINTS } from './constants';
 import * as logger from '../logger';
 import { updateChallengeVoteMetadata } from '../metadata';
+import { selectBallot } from '../voting/ballotSelector';
 
 import type { Challenge, SuccessResponse, VoteImagesResponse } from '../types/gurushots';
 
@@ -56,10 +57,6 @@ const getVoteImages = async (challenge: Challenge, token: string): Promise<VoteI
     return response;
 };
 
-// A non-finite value or one below 1 means no cap.
-const voteCapOf = (maxVotes: number | undefined): number =>
-    typeof maxVotes === 'number' && Number.isFinite(maxVotes) && maxVotes >= 1 ? Math.floor(maxVotes) : Infinity;
-
 /**
  * Submits votes for images in a challenge
  *
@@ -95,70 +92,23 @@ const submitVotes = async (
         .debug(`${logger.challengeTag(challenge)} Submitting votes (target: ${targetExposure}%)`, null);
 
     // Prepare data for vote submission
-    let votedImages = '';
     // Track all images viewed during this session
     const viewedImages = images.map((img) => `&viewed_image_ids[]=${encodeURIComponent(img.id)}`).join('');
     // Get current exposure factor from the challenge data
-    let { exposure_factor } = voting.exposure;
-    const originalExposureFactor = exposure_factor; // Store original exposure level for metadata
+    const { exposure_factor: originalExposureFactor } = voting.exposure;
 
-    // Vote over a shuffled, de-duplicated copy of the pool.
-    //
-    // Iterating a shuffled deduped list makes termination structural: each iteration
-    // consumes exactly one candidate. Random sampling with a `seen.size === images.length`
-    // stop is unreachable whenever the endpoint returns one image id twice — the Set can
-    // never grow to the array's length — so it would spin forever on `continue`,
-    // synchronously, with no cancellation check. Shuffling first gives the same
-    // distribution over selection order that random sampling would.
-    const uniqueImages = [];
-    const seenImageIds = new Set();
-    for (const image of images) {
-        if (!image || seenImageIds.has(image.id)) continue;
-        seenImageIds.add(image.id);
-        uniqueImages.push(image);
-    }
-
-    // Fisher-Yates, so the pick order stays unbiased.
-    for (let i = uniqueImages.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [uniqueImages[i], uniqueImages[j]] = [uniqueImages[j], uniqueImages[i]];
-    }
-
-    const votedImageIds = [];
-    let unusableRatios = 0;
-    const voteCap = voteCapOf(maxVotes);
-    let capped = false;
-
-    for (const image of uniqueImages) {
-        // Keep this comparison as written rather than negating it. A caller can pass a
-        // function as the target, and `number < function` is false — but so is
-        // `number >= function`, so an inverted test would vote the whole pool instead of
-        // standing down. See the thresholdFunction case in tests/api/voting.test.ts.
-        if (!(exposure_factor < targetExposure)) break;
-        if (votedImageIds.length >= voteCap) {
-            capped = true;
-            break;
-        }
-
-        votedImageIds.push(image.id);
-        votedImages += `&image_ids[]=${encodeURIComponent(image.id)}`;
-
-        // A missing or non-numeric ratio must not poison the accumulator: `NaN < target` is
-        // false, so a single malformed entry would end the loop after one vote and submit
-        // a near-empty ballot without warning. Count it instead and keep going.
-        const ratio = Number(image.ratio);
-        if (Number.isFinite(ratio)) {
-            exposure_factor += ratio;
-        } else {
-            unusableRatios++;
-        }
-    }
+    const { votedImageIds, exposure_factor, unusableRatios, uniqueCount, capped } = selectBallot(
+        images,
+        originalExposureFactor,
+        targetExposure,
+        maxVotes,
+    );
 
     if (unusableRatios > 0) {
         logger
             .withCategory('voting')
             .warning(
-                `${logger.challengeTag(challenge)} ${unusableRatios} of ${uniqueImages.length} images had no usable exposure ratio — exposure estimate may be low`,
+                `${logger.challengeTag(challenge)} ${unusableRatios} of ${uniqueCount} images had no usable exposure ratio — exposure estimate may be low`,
                 null,
             );
     }
@@ -169,7 +119,7 @@ const submitVotes = async (
         logger
             .withCategory('voting')
             .warning(
-                `${logger.challengeTag(challenge)} Insufficient images to reach ${targetExposure}% exposure (only ${uniqueImages.length} available)`,
+                `${logger.challengeTag(challenge)} Insufficient images to reach ${targetExposure}% exposure (only ${uniqueCount} available)`,
                 null,
             );
     }
@@ -192,6 +142,7 @@ const submitVotes = async (
     }
 
     // Prepare final request data
+    const votedImages = votedImageIds.map((id) => `&image_ids[]=${encodeURIComponent(id)}`).join('');
     const data = `c_id=${encodeURIComponent(String(challenge.id))}${votedImages}&layout=scroll${viewedImages}`;
     const headers = {
         ...createCommonHeaders(token),
