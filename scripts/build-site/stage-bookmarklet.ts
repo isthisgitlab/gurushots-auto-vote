@@ -58,44 +58,60 @@ const verifyRelease = (root: string): { tree: string; version: string } => {
     return { tree, version };
 };
 
+const prepareRetainedManifest = (
+    retained: { tree: string; version: string },
+    release: { tree: string; version: string },
+    expected: Manifest,
+): void => {
+    if (retained.version === release.version) throw new Error('Retained version equals current version');
+    const retainedManifest = manifest(retained.tree);
+    for (const [name, hash] of Object.entries(retainedManifest)) {
+        if (!name.startsWith(`${retained.version}/`) || name === `${retained.version}/loader.js`) continue;
+        if (name in expected) throw new Error(`Retained file collision: ${name}`);
+        expected[name] = hash;
+    }
+    for (const [source, dest] of [
+        [`${retained.version}/loader.js`, `${retained.version}/loader.js`],
+        ['LICENSE', `${retained.version}/LICENSE`],
+        ['NOTICE', `${retained.version}/NOTICE`],
+        ['remote/THIRD_PARTY_NOTICES.txt', `${retained.version}/THIRD_PARTY_NOTICES.txt`],
+        ['control/THIRD_PARTY_NOTICES.txt', `${retained.version}/THIRD_PARTY_NOTICES-control.txt`],
+    ]) {
+        if (dest in expected) throw new Error(`Retained file collision: ${dest}`);
+        expected[dest] = retainedManifest[source];
+    }
+};
+
+const copyRetainedTree = (retained: { tree: string; version: string }, target: string): void => {
+    const dest = path.join(target, retained.version);
+    fs.mkdirSync(dest, { recursive: true });
+    fs.copyFileSync(path.join(retained.tree, retained.version, 'loader.js'), path.join(dest, 'loader.js'));
+    for (const dir of ['remote', 'control']) {
+        const source = path.join(retained.tree, retained.version, dir);
+        if (fs.existsSync(source)) fs.cpSync(source, path.join(dest, dir), { recursive: true });
+    }
+    for (const name of ['LICENSE', 'NOTICE']) fs.copyFileSync(path.join(retained.tree, name), path.join(dest, name));
+    fs.copyFileSync(
+        path.join(retained.tree, 'remote', 'THIRD_PARTY_NOTICES.txt'),
+        path.join(dest, 'THIRD_PARTY_NOTICES.txt'),
+    );
+    fs.copyFileSync(
+        path.join(retained.tree, 'control', 'THIRD_PARTY_NOTICES.txt'),
+        path.join(dest, 'THIRD_PARTY_NOTICES-control.txt'),
+    );
+};
+
 const stageBookmarklet = (current: string, previous: string | null, output: string): void => {
     const release = verifyRelease(current);
     const expected = manifest(release.tree);
     const retained = previous ? verifyRelease(previous) : null;
-    if (retained) {
-        if (retained.version === release.version) throw new Error('Retained version equals current version');
-        const retainedManifest = manifest(retained.tree);
-        for (const [source, dest] of [
-            [`${retained.version}/loader.js`, `${retained.version}/loader.js`],
-            ['LICENSE', `${retained.version}/LICENSE`],
-            ['NOTICE', `${retained.version}/NOTICE`],
-            ['remote/THIRD_PARTY_NOTICES.txt', `${retained.version}/THIRD_PARTY_NOTICES.txt`],
-            ['control/THIRD_PARTY_NOTICES.txt', `${retained.version}/THIRD_PARTY_NOTICES-control.txt`],
-        ]) {
-            if (dest in expected) throw new Error(`Retained file collision: ${dest}`);
-            expected[dest] = retainedManifest[source];
-        }
-    }
+    if (retained) prepareRetainedManifest(retained, release, expected);
     const privacy = ['privacy.html', 'privacy.lv.html'];
     const privacyDigests = privacy.map((name) => digest(path.join(current, 'dist-site', name)));
     const target = path.join(output, 'bookmarklet');
     fs.rmSync(target, { recursive: true, force: true });
     fs.cpSync(release.tree, target, { recursive: true });
-    if (retained) {
-        const dest = path.join(target, retained.version);
-        fs.mkdirSync(dest, { recursive: true });
-        fs.copyFileSync(path.join(retained.tree, retained.version, 'loader.js'), path.join(dest, 'loader.js'));
-        for (const name of ['LICENSE', 'NOTICE'])
-            fs.copyFileSync(path.join(retained.tree, name), path.join(dest, name));
-        fs.copyFileSync(
-            path.join(retained.tree, 'remote', 'THIRD_PARTY_NOTICES.txt'),
-            path.join(dest, 'THIRD_PARTY_NOTICES.txt'),
-        );
-        fs.copyFileSync(
-            path.join(retained.tree, 'control', 'THIRD_PARTY_NOTICES.txt'),
-            path.join(dest, 'THIRD_PARTY_NOTICES-control.txt'),
-        );
-    }
+    if (retained) copyRetainedTree(retained, target);
     for (const name of privacy) fs.copyFileSync(path.join(current, 'dist-site', name), path.join(output, name));
     const actual = manifest(target);
     if (JSON.stringify(Object.entries(actual).sort()) !== JSON.stringify(Object.entries(expected).sort()))

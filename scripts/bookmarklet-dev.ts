@@ -1,4 +1,4 @@
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, createHash, createPublicKey } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -7,12 +7,14 @@ import path from 'node:path';
 import { build } from 'esbuild';
 import { commonOptions, entryPoints, perEntryOptions } from './build-react/entries';
 import { escapeBookmarkletHref, rawBookmarkletHref } from './build-site/bookmarklet';
+import { loadDevKey } from './bookmarklet-dev-key';
+import { createBookmarkletBootstrap, signBookmarkletManifest } from './bookmarklet-update';
 import { runIfMain } from './lib/run-if-main';
 
 const SITE = 'https://gurushots.com';
 type Asset = { body: Buffer; type: string; headers?: Record<string, string> };
 
-const startBookmarkletDev = async () => {
+const startBookmarkletDev = async (keyPath?: string) => {
     const assets = new Map<string, Asset>();
     let origin = '';
     const server = http.createServer((request, response) => {
@@ -34,9 +36,12 @@ const startBookmarkletDev = async () => {
         response.end(request.method === 'HEAD' ? undefined : asset.body);
     });
     await new Promise<void>((resolve, reject) => {
-        server.once('error', reject);
-        server.listen({ host: '127.0.0.1', port: 0, exclusive: true }, () => {
-            server.off('error', reject);
+        const onError = (error: NodeJS.ErrnoException) => {
+            reject(error.code === 'EADDRINUSE' ? new Error('Address 127.0.0.1:17837 is already in use.') : error);
+        };
+        server.once('error', onError);
+        server.listen({ host: '127.0.0.1', port: 17837, exclusive: true }, () => {
+            server.off('error', onError);
             resolve();
         });
     });
@@ -44,6 +49,9 @@ const startBookmarkletDev = async () => {
         const address = server.address();
         if (!address || typeof address === 'string') throw new Error('No server address');
         origin = `http://127.0.0.1:${address.port}`;
+        const privateKey = loadDevKey(keyPath);
+        const publicKey = createPublicKey(privateKey);
+        const bootstrap = createBookmarkletBootstrap({ channel: 'dev', origin: `${origin}/`, publicKey });
         const capability = randomBytes(32).toString('hex');
         const define = {
             ...commonOptions.define,
@@ -76,10 +84,22 @@ const startBookmarkletDev = async () => {
             fs.rmSync(temp, { recursive: true, force: true });
         }
         const integrity = `sha384-${createHash('sha384').update(loader).digest('base64')}`;
-        const href = escapeBookmarkletHref(rawBookmarkletHref(`${origin}/loader.js`, integrity));
+        const manifest = signBookmarkletManifest(privateKey, { channel: 'dev', loader: 'loader.js', integrity });
+        const bootstrapIntegrity = `sha384-${createHash('sha384').update(bootstrap).digest('base64')}`;
+        const href = escapeBookmarkletHref(rawBookmarkletHref(`${origin}/bootstrap.js`, bootstrapIntegrity, true));
         const installer = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Install development bookmark</title></head><body><h1>Install development bookmark</h1><p>Drag this link to your bookmarks bar.</p><a href="${href}">GuruShots Auto Vote (Dev)</a></body></html>`;
         const html =
             '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="styles.css"><script defer src="bookmarkletPanel-bundle.js"></script><title>GuruShots Auto Vote</title></head><body><div id="root"></div></body></html>';
+        assets.set('/bootstrap.js', {
+            body: bootstrap,
+            type: 'text/javascript; charset=utf-8',
+            headers: { 'Access-Control-Allow-Origin': SITE },
+        });
+        assets.set('/manifest.json', {
+            body: Buffer.from(manifest),
+            type: 'application/json; charset=utf-8',
+            headers: { 'Access-Control-Allow-Origin': SITE },
+        });
         assets.set('/loader.js', {
             body: loader,
             type: 'text/javascript; charset=utf-8',

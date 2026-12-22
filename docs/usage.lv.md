@@ -62,6 +62,8 @@ Kur tiek glabāta savienošanas atslēga un kā to noņemt, aprakstīts sadaļā
 
 Automātiska resursu tērēšana nav pieejama. Ja GuruShots pieprasa pārbaudi, pabeidziet to vietnē. Ja balsojuma rezultāts nav zināms, pārbaudiet pēdējo balsojumu vietnē GuruShots un pēc tam apstipriniet pārbaudi. Iestatījumi un nepabeigtu balsojumu ieraksti glabājas pārlūkā. Vietnes datu dzēšana tos noņem.
 
+Kad parakstītā grāmatzīme būs pieejama, vienreiz aizstājiet veco grāmatzīmi, izmantojot HTTPS instalēšanas lapu. Vēlākām versijām derēs tā pati grāmatzīme. Ja parakstīšanas atslēga tiek pazaudēta vai nonāk svešās rokās, pievienojiet aizstājošo grāmatzīmi no šīs lapas.
+
 #### Attālinātā piekļuve no GuruShots
 
 1. Pievienojiet grāmatzīmi no [grāmatzīmes iestatīšanas lapas](https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/).

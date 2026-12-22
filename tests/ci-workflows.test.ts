@@ -189,14 +189,21 @@ describe('optional release attempts', () => {
     test('publication permits two unsuccessful attestation attempts only after required jobs passed', () => {
         const needs = {
             'select-release': success,
+            'bookmarklet-pack': { result: 'skipped' },
             attest: { result: 'failure' },
             'retry-attest': { result: 'cancelled' },
         };
-        expect(condition('create-release', { needs, cancelled: () => false })).toBe(true);
-        expect(condition('create-release', { needs, cancelled: () => true })).toBe(false);
+        expect(
+            condition('create-release', { needs, github: { ref_name: 'develop' }, vars: {}, cancelled: () => false }),
+        ).toBe(true);
+        expect(
+            condition('create-release', { needs, github: { ref_name: 'develop' }, vars: {}, cancelled: () => true }),
+        ).toBe(false);
         expect(
             condition('create-release', {
                 needs: { ...needs, 'select-release': { result: 'skipped' } },
+                github: { ref_name: 'develop' },
+                vars: {},
                 cancelled: () => false,
             }),
         ).toBe(false);
@@ -281,7 +288,7 @@ describe('Linux ARM release artifacts', () => {
                 fs.copyFileSync(path.join(directory, 'build', file), destination);
             }
             const attestPatterns = stepNamed(build.jobs.attest, 'Attest build provenance').with?.['subject-path'];
-            const releasePatterns = stepNamed(build.jobs['create-release'], 'Create Release').with?.files;
+            const releasePatterns = stepNamed(build.jobs['publish-release'], 'Create Release').with?.files;
             if (typeof attestPatterns !== 'string' || typeof releasePatterns !== 'string')
                 throw new Error('Release or attestation has no path patterns');
             const attestExpression = "${{ needs.version-bump.outputs.is-beta == 'true' && 'develop-' || '' }}";
@@ -700,12 +707,12 @@ describe('Android signing', () => {
         const upload = stepNamed(build.jobs['sign-android'], 'Upload signed Android artifact');
         expect(upload.with?.name).toContain('android-builds');
         expect(upload.with?.path).toBe('signed/GuruShotsAutoVote-v*.apk');
-        const files = String(stepNamed(build.jobs['create-release'], 'Create Release').with?.files);
+        const files = String(stepNamed(build.jobs['publish-release'], 'Create Release').with?.files);
         expect(files).toContain('android-builds/GuruShotsAutoVote-v*.apk');
     });
 
     test('the release ships the phone page and its checksum from the remote-page job, named by link version', () => {
-        const files = String(stepNamed(build.jobs['create-release'], 'Create Release').with?.files);
+        const files = String(stepNamed(build.jobs['publish-release'], 'Create Release').with?.files);
         expect(files).toContain('artifacts/remote-page/remote-page-v*.zip');
         expect(files).toContain('artifacts/remote-page/remote-page-v*.zip.sha256');
         // The zip carries the one link-version directory the build stages (dist/remote/v<N>/), built from the bumped package.
@@ -742,7 +749,7 @@ describe('Android signing', () => {
 
 describe('release job', () => {
     const job = build.jobs['create-release'];
-    const publish = () => indexOfStep(job, 'Create Release');
+    const publisher = build.jobs['publish-release'];
 
     test('builds from the commit the binaries were built from', () => {
         expect(job.steps[0].with?.ref).toBe('${{ github.sha }}');
@@ -750,7 +757,7 @@ describe('release job', () => {
 
     test('pushes the version bump to the branch before publishing, and stops if it is refused', () => {
         const push = stepNamed(job, 'Commit and push version bump');
-        expect(indexOfStep(job, 'Commit and push version bump')).toBeLessThan(publish());
+        expect(needsOf(publisher)).toContain('create-release');
         expect(push.run).toContain('git push origin "HEAD:refs/heads/$REF_NAME"');
         expect(push.run).toMatch(/if ! git push[\s\S]*exit 1/);
         expect(push.run).toContain('git rev-parse HEAD');
@@ -758,10 +765,35 @@ describe('release job', () => {
     });
 
     test('tags the bump commit and ships the third-party notices', () => {
-        const release = stepNamed(job, 'Create Release');
-        expect(release.with?.target_commitish).toBe('${{ steps.bump_commit.outputs.sha }}');
+        const release = stepNamed(publisher, 'Create Release');
+        expect(release.with?.target_commitish).toBe('${{ steps.restored.outputs.commit }}');
         expect(stepNamed(job, 'Commit and push version bump').id).toBe('bump_commit');
         expect(String(release.with?.files)).toContain('src/assets/THIRD_PARTY_NOTICES.txt');
+    });
+});
+
+describe('signed bookmarklet release', () => {
+    test('signs the inventory-bound archive in a protected job before publication', () => {
+        const signer = build.jobs['sign-bookmarklet'];
+        const publisher = build.jobs['publish-release'];
+        expect(needsOf(signer)).toContain('create-release');
+        expect(needsOf(publisher)).toContain('sign-bookmarklet');
+        expect(indexOfStep(signer, 'Verify release identity')).toBeLessThan(
+            indexOfStep(signer, 'Sign validated bookmarklet'),
+        );
+        expect(stepNamed(signer, 'Verify release identity').run).toContain('Release inventory SHA-256: $INVENTORY_SHA');
+        expect(stepNamed(signer, 'Sign validated bookmarklet').env?.BOOKMARKLET_PRIVATE_KEY).toBe(
+            '${{ secrets.BOOKMARKLET_PRIVATE_KEY }}',
+        );
+        expect(stepNamed(publisher, 'Verify signed bookmarklet').env?.BOOKMARKLET_PUBLIC_KEY).toBe(
+            '${{ vars.BOOKMARKLET_PUBLIC_KEY }}',
+        );
+        expect(indexOfStep(publisher, 'Verify signed bookmarklet')).toBeLessThan(
+            indexOfStep(publisher, 'Create Release'),
+        );
+        expect(indexOfStep(publisher, 'Verify the uploaded bookmarklet manifest')).toBeLessThan(
+            indexOfStep(publisher, 'Publish verified release draft'),
+        );
     });
 });
 
@@ -970,7 +1002,7 @@ describe('Pages', () => {
     });
 
     test('a release dispatches the rebuild on the branch that was released', () => {
-        const trigger = stepNamed(build.jobs['create-release'], 'Trigger Pages rebuild');
+        const trigger = stepNamed(build.jobs['publish-release'], 'Trigger Pages rebuild');
         expect(trigger.if).toBe("github.ref_name == 'master' || github.ref_name == 'develop'");
         // The ref travels through the step's env, never interpolated into the script.
         expect(trigger.run).toContain('gh workflow run pages.yml --ref "$REF"');

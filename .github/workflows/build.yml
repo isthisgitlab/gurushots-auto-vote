@@ -596,6 +596,39 @@ jobs:
                       ${{ runner.temp }}/remote-page-v*.zip.sha256
                   retention-days: 1
 
+    bookmarklet-pack:
+        needs: version-bump
+        if: github.ref_name == 'master' && vars.BOOKMARKLET_SIGNED == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - name: Checkout the build source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  ref: ${{ github.sha }}
+                  persist-credentials: false
+            - name: Setup build environment
+              uses: ./.github/actions/setup-build
+              with:
+                  download-bumped: 'true'
+            - name: Build bookmarklet site
+              run: pnpm build:site
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            - name: Pack bookmarklet data
+              run: node --import tsx scripts/bookmarklet-release.ts pack
+              env:
+                  BOOKMARKLET_TREE: dist-site/bookmarklet
+                  BOOKMARKLET_ARCHIVE: bookmarklet-archive.json
+                  BOOKMARKLET_TAG: v${{ needs.version-bump.outputs.new-version }}
+                  BOOKMARKLET_SOURCE: ${{ github.sha }}
+            - name: Upload bookmarklet archive
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: bookmarklet-archive
+                  path: bookmarklet-archive.json
+                  retention-days: 1
+
     select-release:
         needs: [build, build-cli-arm, sign-android, version-bump, remote-page, build-mac, retry-mac]
         if: >-
@@ -690,10 +723,21 @@ jobs:
         steps: *attest-steps
 
     create-release:
-        needs: [build, build-cli-arm, sign-android, version-bump, remote-page, select-release, attest, retry-attest]
+        needs:
+            [
+                build,
+                build-cli-arm,
+                sign-android,
+                version-bump,
+                remote-page,
+                select-release,
+                attest,
+                retry-attest,
+                bookmarklet-pack,
+            ]
         runs-on: ubuntu-latest
         timeout-minutes: 15
-        if: ${{ !cancelled() && needs.select-release.result == 'success' }}
+        if: ${{ !cancelled() && needs.select-release.result == 'success' && (needs.bookmarklet-pack.result == 'success' || (needs.bookmarklet-pack.result == 'skipped' && (github.ref_name != 'master' || vars.BOOKMARKLET_SIGNED != 'true'))) }}
         concurrency: &release-write-lock
             group: release-write
             queue: max
@@ -708,6 +752,12 @@ jobs:
             # workflow_dispatch via GITHUB_TOKEN — needed by the "Trigger Pages
             # rebuild" step below (gh workflow run dispatches pages.yml).
             actions: write
+
+        outputs:
+            published: ${{ steps.existing.outputs.published }}
+            tag: ${{ steps.release_name.outputs.RELEASE_NAME }}
+            commit: ${{ steps.bump_commit.outputs.sha }}
+            inventory-sha: ${{ steps.inventory.outputs.sha }}
 
         env:
             MAC_PENDING: ${{ needs.select-release.outputs.mac-artifact-id == '' }}
@@ -746,6 +796,13 @@ jobs:
             - *download-required
             - *download-selected-mac
 
+            - name: Download bookmarklet archive
+              if: needs.bookmarklet-pack.result == 'success'
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: bookmarklet-archive
+                  path: artifacts/bookmarklet
+
             - name: Set release variables
               id: release_vars
               run: |
@@ -776,6 +833,19 @@ jobs:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   TAG: ${{ steps.release_name.outputs.RELEASE_NAME }}
               run: bash .github/scripts/release-assets.sh existing
+
+            - name: Prevent unsigned releases after signed cutover
+              if: github.ref_name == 'master' && vars.BOOKMARKLET_SIGNED != 'true'
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  FIRST_SIGNED_TAG: ${{ vars.BOOKMARKLET_FIRST_SIGNED_TAG }}
+              run: |
+                  set -euo pipefail
+                  gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+                  if [[ -n "$FIRST_SIGNED_TAG" ]] || jq -e 'any(.[][]; .draft == false and any(.assets[]?; .name == "bookmarklet-manifest.json"))' "$RUNNER_TEMP/releases.json" > /dev/null; then
+                    echo 'Signed bookmarklet releases already exist; signing is required.' >&2
+                    exit 1
+                  fi
 
             - name: Prepare release inventory
               if: steps.existing.outputs.published != 'true'
@@ -810,6 +880,8 @@ jobs:
                       artifacts/${{ steps.release_vars.outputs.ARTIFACT_PREFIX }}android-builds/GuruShotsAutoVote-v*.apk
                       artifacts/remote-page/remote-page-v*.zip
                       artifacts/remote-page/remote-page-v*.zip.sha256
+                      artifacts/bookmarklet/bookmarklet-archive.json
+                      artifacts/bookmarklet/bookmarklet-manifest.json
                       src/assets/THIRD_PARTY_NOTICES.txt
                       release-inventory.json
               run: bash .github/scripts/release-assets.sh inventory
@@ -859,22 +931,182 @@ jobs:
                   fi
                   echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-            - name: Prepare release draft
+            - name: Upload release inventory
               if: steps.existing.outputs.published != 'true'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: release-inventory
+                  path: release-inventory.json
+                  retention-days: 1
+
+    sign-bookmarklet:
+        needs: [create-release, bookmarklet-pack]
+        if: needs.create-release.outputs.published != 'true' && needs.bookmarklet-pack.result == 'success'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        environment: bookmarklet-signing
+        permissions:
+            contents: read
+        steps:
+            - name: Checkout trusted master source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  ref: ${{ github.sha }}
+                  fetch-depth: 0
+                  persist-credentials: false
+            - name: Setup trusted build environment
+              uses: ./.github/actions/setup-build
+            - name: Download archive
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: bookmarklet-archive
+            - name: Download inventory
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: release-inventory
+            - name: Verify release identity
+              id: identity
+              env:
+                  COMMIT: ${{ needs.create-release.outputs.commit }}
+                  INVENTORY_SHA: ${{ needs.create-release.outputs.inventory-sha }}
+                  SOURCE: ${{ github.sha }}
+              run: |
+                  set -euo pipefail
+                  git fetch origin refs/heads/master
+                  [[ "$(git rev-parse "$COMMIT^" )" == "$SOURCE" ]]
+                  [[ "$(sha256sum release-inventory.json | cut -d ' ' -f1)" == "$INVENTORY_SHA" ]]
+                  git show -s --format=%B "$COMMIT" | grep -Fx "Release inventory SHA-256: $INVENTORY_SHA"
+                  [[ "$(jq -er .source release-inventory.json)" == "$SOURCE" ]]
+                  digest=$(jq -er '[.assets[] | select(.name == "bookmarklet-archive.json") | .sha256] | if length == 1 then .[0] else error("Expected one bookmarklet archive") end' release-inventory.json)
+                  echo "archive-sha=$digest" >> "$GITHUB_OUTPUT"
+            - name: Sign validated bookmarklet
+              run: node --import tsx scripts/bookmarklet-release.ts sign
+              env:
+                  BOOKMARKLET_ARCHIVE: bookmarklet-archive.json
+                  BOOKMARKLET_ARCHIVE_SHA256: ${{ steps.identity.outputs.archive-sha }}
+                  BOOKMARKLET_TAG: ${{ needs.create-release.outputs.tag }}
+                  BOOKMARKLET_SOURCE: ${{ github.sha }}
+                  BOOKMARKLET_COMMIT: ${{ needs.create-release.outputs.commit }}
+                  BOOKMARKLET_PRIVATE_KEY: ${{ secrets.BOOKMARKLET_PRIVATE_KEY }}
+                  BOOKMARKLET_MANIFEST: bookmarklet-manifest.json
+            - name: Upload signed manifest
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: bookmarklet-manifest
+                  path: bookmarklet-manifest.json
+                  retention-days: 1
+
+    publish-release:
+        needs: [create-release, sign-bookmarklet, bookmarklet-pack, version-bump, select-release, attest, retry-attest]
+        if: ${{ !cancelled() && needs.create-release.result == 'success' && (needs.create-release.outputs.published == 'true' || needs.bookmarklet-pack.result == 'skipped' || needs.sign-bookmarklet.result == 'success') }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        concurrency: *release-write-lock
+        permissions:
+            contents: write
+            actions: write
+        env:
+            MAC_PENDING: ${{ needs.select-release.outputs.mac-artifact-id == '' }}
+            ATTEST_PENDING: ${{ !(needs.attest.result == 'success' && needs.attest.outputs.attestation-id != '') && !(needs.retry-attest.result == 'success' && needs.retry-attest.outputs.attestation-id != '') }}
+        steps:
+            - name: Checkout trusted source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  ref: ${{ github.sha }}
+                  persist-credentials: false
+            - name: Setup build environment
+              uses: ./.github/actions/setup-build
+              with:
+                  download-bumped: 'true'
+            - name: Restore release outputs
+              id: restored
+              env:
+                  TAG: ${{ needs.create-release.outputs.tag }}
+                  COMMIT: ${{ needs.create-release.outputs.commit }}
+                  PUBLISHED: ${{ needs.create-release.outputs.published }}
+              run: |
+                  {
+                    echo "tag=$TAG"
+                    echo "commit=$COMMIT"
+                    echo "published=$PUBLISHED"
+                  } >> "$GITHUB_OUTPUT"
+            - name: Get version from package.json
+              id: get_version
+              run: echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+            - *download-required
+            - *download-selected-mac
+            - name: Download release inventory
+              if: steps.restored.outputs.published != 'true'
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: release-inventory
+            - name: Download bookmarklet archive
+              if: needs.bookmarklet-pack.result == 'success'
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: bookmarklet-archive
+                  path: artifacts/bookmarklet
+            - name: Download signed bookmarklet manifest
+              if: needs.sign-bookmarklet.result == 'success'
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: bookmarklet-manifest
+                  path: artifacts/bookmarklet
+            - name: Set release variables
+              id: release_vars
+              run: |
+                  IS_BETA="${{ needs.version-bump.outputs.is-beta }}"
+
+                  # Set title prefix
+                  if [[ "$IS_BETA" == "true" ]]; then
+                    {
+                      echo "TITLE_PREFIX=Pre-Release"
+                      echo "BODY_PREFIX=🧪 Pre-Release"
+                      echo "ARTIFACT_PREFIX=develop-"
+                      echo "WARNING_TEXT=### ⚠️ Important! This is a **pre-release** from the develop branch. Use at your own risk."
+                      echo "BUILD_DATE=Build Date: $(date -u +"%Y-%m-%d %H:%M:%S UTC")"
+                    } >> "$GITHUB_OUTPUT"
+                  else
+                    {
+                      echo "TITLE_PREFIX=Release"
+                      echo "BODY_PREFIX=📦 Release"
+                      echo "ARTIFACT_PREFIX="
+                      echo "WARNING_TEXT="
+                      echo "BUILD_DATE="
+                    } >> "$GITHUB_OUTPUT"
+                  fi
+
+            - name: Verify signed bookmarklet
+              if: needs.sign-bookmarklet.result == 'success'
+              env:
+                  CURRENT_ARCHIVE: artifacts/bookmarklet/bookmarklet-archive.json
+                  CURRENT_MANIFEST: artifacts/bookmarklet/bookmarklet-manifest.json
+                  CURRENT_TAG: ${{ needs.create-release.outputs.tag }}
+                  CURRENT_SOURCE: ${{ github.sha }}
+                  CURRENT_COMMIT: ${{ needs.create-release.outputs.commit }}
+                  BOOKMARKLET_PUBLIC_KEY: ${{ vars.BOOKMARKLET_PUBLIC_KEY }}
+              run: |
+                  set -euo pipefail
+                  export CURRENT_ARCHIVE_SHA256
+                  CURRENT_ARCHIVE_SHA256=$(jq -er '[.assets[] | select(.name == "bookmarklet-archive.json") | .sha256] | if length == 1 then .[0] else error("Expected one bookmarklet archive") end' release-inventory.json)
+                  node --import tsx scripts/bookmarklet-release.ts verify
+
+            - name: Prepare release draft
+              if: steps.restored.outputs.published != 'true'
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                  TAG: ${{ steps.release_name.outputs.RELEASE_NAME }}
-                  BUMP_SHA: ${{ steps.bump_commit.outputs.sha }}
+                  TAG: ${{ steps.restored.outputs.tag }}
+                  BUMP_SHA: ${{ steps.restored.outputs.commit }}
               run: bash .github/scripts/release-assets.sh prepare-draft
 
             - name: Create Release
               id: draft
-              if: steps.existing.outputs.published != 'true'
+              if: steps.restored.outputs.published != 'true'
               uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
               with:
-                  tag_name: ${{ steps.release_name.outputs.RELEASE_NAME }}
-                  target_commitish: ${{ steps.bump_commit.outputs.sha }}
-                  name: ${{ steps.release_vars.outputs.TITLE_PREFIX }} ${{ steps.release_name.outputs.RELEASE_NAME }}
+                  tag_name: ${{ steps.restored.outputs.tag }}
+                  target_commitish: ${{ steps.restored.outputs.commit }}
+                  name: ${{ steps.release_vars.outputs.TITLE_PREFIX }} ${{ steps.restored.outputs.tag }}
                   generate_release_notes: true
                   body: |
                       ## ${{ steps.release_vars.outputs.BODY_PREFIX }}
@@ -914,12 +1146,39 @@ jobs:
               env:
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-            - name: Publish verified release draft
-              if: steps.existing.outputs.published != 'true'
+            - name: Verify the uploaded bookmarklet manifest
+              if: needs.sign-bookmarklet.result == 'success'
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                  TAG: ${{ steps.release_name.outputs.RELEASE_NAME }}
-                  BUMP_SHA: ${{ steps.bump_commit.outputs.sha }}
+                  RELEASE_ID: ${{ steps.draft.outputs.id }}
+                  CURRENT_ARCHIVE: artifacts/bookmarklet/bookmarklet-archive.json
+                  CURRENT_TAG: ${{ needs.create-release.outputs.tag }}
+                  CURRENT_SOURCE: ${{ github.sha }}
+                  CURRENT_COMMIT: ${{ needs.create-release.outputs.commit }}
+                  BOOKMARKLET_PUBLIC_KEY: ${{ vars.BOOKMARKLET_PUBLIC_KEY }}
+              run: |
+                  set -euo pipefail
+                  digest=$(sha256sum artifacts/bookmarklet/bookmarklet-manifest.json | cut -d ' ' -f1)
+                  release=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID")
+                  asset=$(jq -er '[.assets[] | select(.name == "bookmarklet-manifest.json")] | if length == 1 and .[0].state == "uploaded" and (.[0].id | type == "number" and . > 0) and (.[0].digest | type == "string" and test("^sha256:[0-9a-f]{64}$")) then .[0] | [.id, .digest] | @tsv else error("Expected one uploaded bookmarklet manifest") end' <<< "$release")
+                  IFS=$'\t' read -r asset_id asset_digest <<< "$asset"
+                  if [[ "$asset_digest" != "sha256:$digest" ]]; then
+                    existing=$(mktemp "$RUNNER_TEMP/bookmarklet-manifest.XXXXXXXX")
+                    trap 'rm -f "$existing"' EXIT
+                    gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" > "$existing"
+                    [[ "sha256:$(sha256sum "$existing" | cut -d ' ' -f1)" == "$asset_digest" ]]
+                    export CURRENT_MANIFEST="$existing"
+                    export CURRENT_ARCHIVE_SHA256
+                    CURRENT_ARCHIVE_SHA256=$(jq -er '[.assets[] | select(.name == "bookmarklet-archive.json") | .sha256] | if length == 1 then .[0] else error("Expected one bookmarklet archive") end' release-inventory.json)
+                    node --import tsx scripts/bookmarklet-release.ts verify
+                  fi
+
+            - name: Publish verified release draft
+              if: steps.restored.outputs.published != 'true'
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TAG: ${{ steps.restored.outputs.tag }}
+                  BUMP_SHA: ${{ steps.restored.outputs.commit }}
                   RELEASE_ID: ${{ steps.draft.outputs.id }}
                   RELEASE_PRERELEASE: ${{ env.MAC_PENDING == 'true' || env.ATTEST_PENDING == 'true' || needs.version-bump.outputs.is-beta == 'true' }}
                   RELEASE_LATEST: ${{ env.MAC_PENDING == 'false' && env.ATTEST_PENDING == 'false' && needs.version-bump.outputs.is-beta != 'true' }}

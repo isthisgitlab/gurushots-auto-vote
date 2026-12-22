@@ -35,7 +35,7 @@ describe('bookmarklet presentation', () => {
 
     it('accepts only versioned production loader URLs', () => {
         expect(loaderBase('https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/1.2.3/loader.js')?.href).toBe(
-            'https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/',
+            'https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/1.2.3/',
         );
         for (const url of [
             'https://other.example/gurushots-auto-vote/bookmarklet/1/loader.js',

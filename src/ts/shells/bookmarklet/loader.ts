@@ -24,7 +24,6 @@ const DEV_ORIGIN = typeof __BOOKMARKLET_DEV_ORIGIN__ === 'string' ? __BOOKMARKLE
 const DEV_CAPABILITY = typeof __BOOKMARKLET_DEV_CAPABILITY__ === 'string' ? __BOOKMARKLET_DEV_CAPABILITY__ : '';
 
 const PAGES_ORIGIN = 'https://isthisgitlab.github.io';
-const PAGES_PATH = '/gurushots-auto-vote/bookmarklet/';
 const HOST_ORIGIN = 'https://gurushots.com';
 const FRAME_ID = 'gurushots-auto-vote-bookmarklet';
 const INSTANCE = Symbol.for('gurushots-auto-vote.bookmarklet');
@@ -83,7 +82,7 @@ export function loaderBase(source: string, devOrigin = DEV_ORIGIN): URL | null {
             url.password
         )
             return null;
-        return new URL(PAGES_PATH, url.origin);
+        return new URL('./', url);
     } catch {
         return null;
     }

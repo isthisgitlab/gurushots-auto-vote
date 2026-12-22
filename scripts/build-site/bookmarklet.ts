@@ -4,8 +4,14 @@ import path from 'node:path';
 import { remoteCsp } from '../build-react/csp';
 import { REMOTE_PAGES_ORIGIN } from '../../src/ts/core/remote/relays';
 
-const rawBookmarkletHref = (url: string, integrity: string): string => {
-    const script = `javascript:(()=>{const s=document.createElement('script');s.src=${JSON.stringify(url)};s.integrity=${JSON.stringify(integrity)};s.crossOrigin='anonymous';s.referrerPolicy='no-referrer';document.head.appendChild(s)})()`;
+const rawBookmarkletHref = (url: string, integrity: string, stable = false): string => {
+    const gate = stable
+        ? `if(window.top!==window||location.origin!=='https://gurushots.com'){alert('Open this bookmark on the top-level GuruShots page.');return}`
+        : '';
+    const failure = stable
+        ? `s.onerror=()=>alert('Could not load the bookmarklet. Check your connection and try again.');`
+        : '';
+    const script = `javascript:(()=>{${gate}const s=document.createElement('script');s.src=${JSON.stringify(url)};s.integrity=${JSON.stringify(integrity)};s.crossOrigin='anonymous';s.referrerPolicy='no-referrer';${failure}document.head.appendChild(s)})()`;
     return script;
 };
 
@@ -45,6 +51,7 @@ const buildBookmarkletSite = (out: string, dist: string, root: string, version: 
         fs.copyFileSync(path.join(bundles, `${name}-bundle.js`), path.join(page, `${name}-bundle.js`));
         fs.copyFileSync(path.join(dist, 'styles.css'), path.join(page, 'styles.css'));
         fs.copyFileSync(path.join(dist, 'THIRD_PARTY_NOTICES.txt'), path.join(page, 'THIRD_PARTY_NOTICES.txt'));
+        fs.cpSync(page, path.join(versionDir, dir), { recursive: true });
     }
     for (const name of ['LICENSE', 'NOTICE']) fs.copyFileSync(path.join(root, name), path.join(target, name));
 };

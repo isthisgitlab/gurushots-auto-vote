@@ -56,6 +56,9 @@ test.each(['master', 'develop'])(
         expect(fs.readFileSync(path.join(out, 'bookmarklet', '1.0.0', 'loader.js'), 'utf8')).toBe(
             '1.0.0 bookmarkletLoader-bundle.js',
         );
+        expect(fs.readFileSync(path.join(out, 'bookmarklet', '1.0.0', 'remote', 'index.html'), 'utf8')).toContain(
+            'bookmarkletPanel-bundle.js',
+        );
         expect(fs.readFileSync(path.join(out, 'bookmarklet', '1.0.0', 'THIRD_PARTY_NOTICES.txt'), 'utf8')).toBe(
             '1.0.0 THIRD_PARTY_NOTICES.txt',
         );

@@ -62,6 +62,8 @@ Where the pairing key is kept, and how to remove it, is described under [Where y
 
 Automatic spending is unavailable. If GuruShots asks for verification, complete it on the site. If the result of a vote is uncertain, check the last vote on GuruShots before confirming that you checked it. Settings and pending vote records are stored in the browser. Clearing site data removes them.
 
+When the signed bookmarklet becomes available, replace the old bookmark once using the HTTPS install page. Later releases use the same bookmark. If the signing key is lost or compromised, install the replacement bookmark from that page.
+
 #### Open Remote access from GuruShots
 
 1. Add the bookmark from the [bookmarklet install page](https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/).

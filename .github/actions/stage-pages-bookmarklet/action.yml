@@ -4,6 +4,15 @@ inputs:
     github-token:
         description: Read access to published releases.
         required: true
+    signed:
+        description: Enable signed bookmarklet releases.
+        required: false
+    public-key:
+        description: Independent P-256 public key for release verification.
+        required: false
+    first-signed-tag:
+        description: Tag of the first signed bookmarklet release.
+        required: false
 runs:
     using: composite
     steps:
@@ -21,6 +30,10 @@ runs:
           run: |
               set -euo pipefail
               gh api --paginate --slurp "repos/$REPO/releases?per_page=100" > "$RUNNER_TEMP/master-releases.json"
+              if [[ "$SIGNED" != true ]] && { [[ -n "$FIRST_SIGNED_TAG" ]] || jq -e 'any(.[][]; .draft == false and any(.assets[]?; .name == "bookmarklet-manifest.json"))' "$RUNNER_TEMP/master-releases.json" > /dev/null; }; then
+                  echo 'Signed bookmarklet releases already exist; signed staging is required.' >&2
+                  exit 1
+              fi
               IFS=$'\t' read -r tag sha < <(bash .github/scripts/select-pages-release.sh "$RUNNER_TEMP/master-releases.json" master-history master)
               [ -n "$tag" ] && [ -n "$sha" ]
               echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -28,8 +41,11 @@ runs:
           env:
               GH_TOKEN: ${{ inputs.github-token }}
               REPO: ${{ github.repository }}
+              SIGNED: ${{ inputs.signed }}
+              FIRST_SIGNED_TAG: ${{ inputs.first-signed-tag }}
 
         - name: Checkout the master release
+          if: inputs.signed != 'true'
           uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
           with:
               ref: ${{ steps.master-tag.outputs.sha }}
@@ -38,6 +54,7 @@ runs:
               persist-credentials: false
 
         - name: Resolve the previous bookmarklet release
+          if: inputs.signed != 'true'
           id: previous-tag
           shell: bash
           run: |
@@ -58,17 +75,19 @@ runs:
               CURRENT: ${{ steps.master-tag.outputs.tag }}
 
         - name: Install master release dependencies
+          if: inputs.signed != 'true'
           working-directory: master-src
           shell: bash
           run: pnpm install --frozen-lockfile
 
         - name: Build master release site
+          if: inputs.signed != 'true'
           working-directory: master-src
           shell: bash
           run: pnpm build:site
 
         - name: Checkout the previous bookmarklet release
-          if: steps.previous-tag.outputs.tag != ''
+          if: inputs.signed != 'true' && steps.previous-tag.outputs.tag != ''
           uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
           with:
               ref: ${{ steps.previous-tag.outputs.sha }}
@@ -76,18 +95,19 @@ runs:
               persist-credentials: false
 
         - name: Install previous release dependencies
-          if: steps.previous-tag.outputs.tag != ''
+          if: inputs.signed != 'true' && steps.previous-tag.outputs.tag != ''
           working-directory: previous-src
           shell: bash
           run: pnpm install --frozen-lockfile
 
         - name: Build previous release site
-          if: steps.previous-tag.outputs.tag != ''
+          if: inputs.signed != 'true' && steps.previous-tag.outputs.tag != ''
           working-directory: previous-src
           shell: bash
           run: pnpm build:site
 
         - name: Stage and verify the master bookmarklet
+          if: inputs.signed != 'true'
           shell: bash
           run: |
               set -euo pipefail
@@ -103,3 +123,16 @@ runs:
           env:
               AVAILABLE: ${{ steps.previous-tag.outputs.available }}
               PREVIOUS: ${{ steps.previous-tag.outputs.tag }}
+
+        - name: Download and verify signed releases
+          if: inputs.signed == 'true'
+          shell: bash
+          env:
+              GH_TOKEN: ${{ inputs.github-token }}
+              REPO: ${{ github.repository }}
+              CURRENT_TAG: ${{ steps.master-tag.outputs.tag }}
+              CURRENT_COMMIT: ${{ steps.master-tag.outputs.sha }}
+              FIRST_SIGNED_TAG: ${{ inputs.first-signed-tag }}
+              BOOKMARKLET_PUBLIC_KEY: ${{ inputs.public-key }}
+              BOOKMARKLET_OUTPUT: dist-site
+          run: bash .github/scripts/stage-signed-bookmarklet.sh
