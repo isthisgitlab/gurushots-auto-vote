@@ -69,6 +69,8 @@ const commonOptions: BuildOptions = {
     define: {
         'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV || 'development'),
         __GS_BUILD_SUFFIX__: JSON.stringify(resolveBuildSuffix()),
+        __BOOKMARKLET_DEV_ORIGIN__: JSON.stringify(''),
+        __BOOKMARKLET_DEV_CAPABILITY__: JSON.stringify(''),
     },
 };
 

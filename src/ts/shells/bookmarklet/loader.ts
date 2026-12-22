@@ -1,4 +1,4 @@
-import { canStart, isCommand } from './messages';
+import { canStart, isCommand, isDevMessage } from './messages';
 import { bookmarkletStandalone as en } from '../../core/translations/english';
 import { bookmarkletStandalone as lv } from '../../core/translations/latvian';
 import { readPendingState } from './run/pending';
@@ -17,6 +17,11 @@ export interface StandaloneControls {
         save(key: 'exposure' | 'exposureTarget', value: number): boolean;
     };
 }
+
+declare const __BOOKMARKLET_DEV_ORIGIN__: string;
+declare const __BOOKMARKLET_DEV_CAPABILITY__: string;
+const DEV_ORIGIN = typeof __BOOKMARKLET_DEV_ORIGIN__ === 'string' ? __BOOKMARKLET_DEV_ORIGIN__ : '';
+const DEV_CAPABILITY = typeof __BOOKMARKLET_DEV_CAPABILITY__ === 'string' ? __BOOKMARKLET_DEV_CAPABILITY__ : '';
 
 const PAGES_ORIGIN = 'https://isthisgitlab.github.io';
 const PAGES_PATH = '/gurushots-auto-vote/bookmarklet/';
@@ -65,9 +70,10 @@ function editSetting(
         win.alert(text.invalidSetting);
 }
 
-export function loaderBase(source: string): URL | null {
+export function loaderBase(source: string, devOrigin = DEV_ORIGIN): URL | null {
     try {
         const url = new URL(source);
+        if (devOrigin && source === `${devOrigin}/loader.js`) return new URL('/', devOrigin);
         if (
             url.origin !== PAGES_ORIGIN ||
             !/^\/gurushots-auto-vote\/bookmarklet\/[a-zA-Z0-9._-]+\/loader\.js$/.test(url.pathname) ||
@@ -90,6 +96,7 @@ type PanelOptions = {
     hostOrigin: string;
     controls?: StandaloneControls;
     fallbackStatus?: 'unavailable' | 'pending-unavailable';
+    capability?: string;
 };
 
 export function formatLimits(limits: ActiveLimits, language: string): string {
@@ -110,13 +117,16 @@ export function formatLimits(limits: ActiveLimits, language: string): string {
 }
 
 export async function bootStandalone(win: Window, doc: Document, base: URL, hostOrigin: string): Promise<void> {
+    const capability = DEV_CAPABILITY;
     if (win.location.origin !== hostOrigin || win.top !== win) return;
     const instances = win as Window & { [INSTANCE]?: () => void; angular?: SiteAngular };
     if (instances[INSTANCE]) {
+        if (capability) return;
         instances[INSTANCE]();
         return;
     }
     if (doc.getElementById(FRAME_ID)) {
+        if (capability) return;
         openPanel(win, doc, base, hostOrigin);
         return;
     }
@@ -153,14 +163,65 @@ export async function bootStandalone(win: Window, doc: Document, base: URL, host
               settings: { read: runtime.settings, save: runtime.setSetting },
           }
         : undefined;
-    openStandalonePanel({ win, doc, base, hostOrigin, controls, fallbackStatus: runtime ? undefined : fallbackStatus });
+    openStandalonePanel({
+        win,
+        doc,
+        base,
+        hostOrigin,
+        controls,
+        fallbackStatus: runtime ? undefined : fallbackStatus,
+        capability,
+    });
+}
+
+function createPanelMessages(
+    frame: HTMLIFrameElement,
+    base: URL,
+    capability: string,
+    initialStatus: () => StandaloneStatus | undefined,
+    dispatch: (command: PanelCommand) => void,
+) {
+    let authenticated = !capability;
+    const sendInit = (): void => {
+        const status = initialStatus();
+        // oxlint-disable-next-line frame-guard/no-unfiltered-frame-send -- initialization goes only to the verified frame
+        frame.contentWindow?.postMessage(status ? { type: 'init', status } : { type: 'init' }, base.origin);
+    };
+    const onMessage = (event: MessageEvent<unknown>): void => {
+        if (!frame.contentWindow || event.origin !== base.origin || event.source !== frame.contentWindow) return;
+        if (capability) {
+            if (!isDevMessage(event.data, capability)) return;
+            if (event.data.type === 'ready') {
+                authenticated = true;
+                sendInit();
+            } else if (authenticated) dispatch(event.data.type);
+            return;
+        }
+        if (isCommand(event.data)) dispatch(event.data.type);
+    };
+    const onLoad = (): void => {
+        authenticated = !capability;
+        if (capability) {
+            // oxlint-disable-next-line frame-guard/no-unfiltered-frame-send -- probe contains no secret and targets the panel origin
+            frame.contentWindow?.postMessage({ type: 'probe' }, base.origin);
+        } else sendInit();
+    };
+    return { onMessage, onLoad, isAuthenticated: () => authenticated };
 }
 
 export function openPanel(win: Window, doc: Document, base: URL, hostOrigin: string): void {
     openStandalonePanel({ win, doc, base, hostOrigin });
 }
 
-export function openStandalonePanel({ win, doc, base, hostOrigin, controls, fallbackStatus }: PanelOptions): void {
+export function openStandalonePanel({
+    win,
+    doc,
+    base,
+    hostOrigin,
+    controls,
+    fallbackStatus,
+    capability = DEV_CAPABILITY,
+}: PanelOptions): void {
     if (win.location.origin !== hostOrigin || win.top !== win) return;
     const instances = win as Window & { [INSTANCE]?: () => void };
     if (instances[INSTANCE]) {
@@ -196,7 +257,7 @@ export function openStandalonePanel({ win, doc, base, hostOrigin, controls, fall
         if (closed || (controls && !controls.requestClose())) return;
         closed = true;
         observer.disconnect();
-        win.removeEventListener('message', onMessage);
+        win.removeEventListener('message', messages.onMessage);
         win.removeEventListener('pagehide', onPageHide);
         subscription.unsubscribe?.();
         delete instances[INSTANCE];
@@ -234,28 +295,21 @@ export function openStandalonePanel({ win, doc, base, hostOrigin, controls, fall
             else if (command === 'reconcile') approveReconcile(win, controls, open);
             else editSetting(win, controls, command === 'edit-exposure' ? 'exposure' : 'exposureTarget', open);
         }
-        if (controls && !closed) {
+        if (controls && !closed && messages.isAuthenticated()) {
             // oxlint-disable-next-line frame-guard/no-unfiltered-frame-send -- status goes only to the Pages frame
             frame.contentWindow?.postMessage({ type: 'status', status: controls.status() }, base.origin);
         }
     };
-    const onMessage = (event: MessageEvent<unknown>): void => {
-        if (
-            !frame.contentWindow ||
-            event.origin !== base.origin ||
-            event.source !== frame.contentWindow ||
-            !isCommand(event.data)
-        )
-            return;
-        dispatchCommand(event.data.type);
-    };
+    const messages = createPanelMessages(
+        frame,
+        base,
+        capability,
+        () => controls?.status() ?? fallbackStatus,
+        dispatchCommand,
+    );
     frame.addEventListener('bookmarklet-close', close);
-    frame.addEventListener('load', () => {
-        const status = controls?.status() ?? fallbackStatus;
-        // oxlint-disable-next-line frame-guard/no-unfiltered-frame-send -- initialization goes only to the Pages origin and this frame
-        frame.contentWindow?.postMessage(status ? { type: 'init', status } : { type: 'init' }, base.origin);
-    });
-    win.addEventListener('message', onMessage);
+    frame.addEventListener('load', messages.onLoad);
+    win.addEventListener('message', messages.onMessage);
     win.addEventListener('pagehide', onPageHide);
     instances[INSTANCE] = close;
     try {
@@ -263,12 +317,12 @@ export function openStandalonePanel({ win, doc, base, hostOrigin, controls, fall
         observer.observe(doc.documentElement, { childList: true, subtree: true });
         subscription.unsubscribe = controls?.subscribe((status) => {
             // oxlint-disable-next-line frame-guard/no-unfiltered-frame-send -- status goes only to the Pages frame
-            frame.contentWindow?.postMessage({ type: 'status', status }, base.origin);
+            if (messages.isAuthenticated()) frame.contentWindow?.postMessage({ type: 'status', status }, base.origin);
             if (closing && status !== 'starting' && status !== 'running' && status !== 'stopping') finishClose();
         });
     } catch (error) {
         observer.disconnect();
-        win.removeEventListener('message', onMessage);
+        win.removeEventListener('message', messages.onMessage);
         win.removeEventListener('pagehide', onPageHide);
         delete instances[INSTANCE];
         frame.remove();

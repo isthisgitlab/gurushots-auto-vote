@@ -4,11 +4,14 @@ import path from 'node:path';
 import { remoteCsp } from '../build-react/csp';
 import { REMOTE_PAGES_ORIGIN } from '../../src/ts/core/remote/relays';
 
-const bookmarkletHref = (version: string, integrity: string): string => {
-    const url = `${REMOTE_PAGES_ORIGIN}/bookmarklet/${version}/loader.js`;
+const rawBookmarkletHref = (url: string, integrity: string): string => {
     const script = `javascript:(()=>{const s=document.createElement('script');s.src=${JSON.stringify(url)};s.integrity=${JSON.stringify(integrity)};s.crossOrigin='anonymous';s.referrerPolicy='no-referrer';document.head.appendChild(s)})()`;
-    return script.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+    return script;
 };
+
+const escapeBookmarkletHref = (href: string): string => href.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+const bookmarkletHref = (version: string, integrity: string): string =>
+    escapeBookmarkletHref(rawBookmarkletHref(`${REMOTE_PAGES_ORIGIN}/bookmarklet/${version}/loader.js`, integrity));
 
 const buildBookmarkletSite = (out: string, dist: string, root: string, version: string, bundles = dist): void => {
     const names = ['bookmarkletLoader-bundle.js', 'bookmarkletPanel-bundle.js', 'bookmarkletControl-bundle.js'];
@@ -46,4 +49,4 @@ const buildBookmarkletSite = (out: string, dist: string, root: string, version: 
     for (const name of ['LICENSE', 'NOTICE']) fs.copyFileSync(path.join(root, name), path.join(target, name));
 };
 
-export { bookmarkletHref, buildBookmarkletSite };
+export { rawBookmarkletHref, escapeBookmarkletHref, bookmarkletHref, buildBookmarkletSite };

@@ -40,6 +40,15 @@ export function isCommand(value: unknown): value is { type: PanelCommand } {
     );
 }
 
+export function isDevMessage(
+    value: unknown,
+    capability: string,
+): value is { type: PanelCommand | 'ready'; capability: string } {
+    if (!value || typeof value !== 'object' || Object.keys(value).length !== 2) return false;
+    if (!('capability' in value) || value.capability !== capability || !('type' in value)) return false;
+    return value.type === 'ready' || isCommand({ type: value.type });
+}
+
 export function isPanelMessage(value: unknown): value is PanelMessage {
     if (value === null || typeof value !== 'object' || !('type' in value)) return false;
     if (value.type === 'init' && Object.keys(value).length === 1) return true;

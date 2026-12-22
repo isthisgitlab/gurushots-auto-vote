@@ -6,8 +6,27 @@ import {
     openPanel,
     openStandalonePanel,
 } from '../../src/ts/shells/bookmarklet/loader';
+import { isDevMessage } from '../../src/ts/shells/bookmarklet/messages';
 import type { StandaloneStatus } from '../../src/ts/shells/bookmarklet/messages';
 import { startPanel } from '../../src/ts/shells/bookmarklet/panel';
+
+const devBoot = (...args: Parameters<typeof bootStandalone>): Promise<void> => {
+    const key = '__BOOKMARKLET_DEV_CAPABILITY__';
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value: 'secret' });
+    try {
+        let boot = bootStandalone;
+        jest.isolateModules(() => {
+            boot = (
+                require('../../src/ts/shells/bookmarklet/loader') as typeof import('../../src/ts/shells/bookmarklet/loader')
+            ).bootStandalone;
+        });
+        return boot(...args);
+    } finally {
+        if (original) Object.defineProperty(globalThis, key, original);
+        else Reflect.deleteProperty(globalThis, key);
+    }
+};
 
 describe('bookmarklet presentation', () => {
     afterEach(() => {
@@ -28,6 +47,127 @@ describe('bookmarklet presentation', () => {
             'invalid',
         ])
             expect(loaderBase(url)).toBeNull();
+    });
+
+    it('accepts only the exact development loader URL', () => {
+        const origin = 'http://127.0.0.1:12345';
+        expect(loaderBase(`${origin}/loader.js`, origin)?.href).toBe(`${origin}/`);
+        for (const suffix of ['/loader.js?x=1', '/loader.js#x', '/other.js'])
+            expect(loaderBase(`${origin}${suffix}`, origin)).toBeNull();
+        expect(loaderBase(`${origin}/loader.js`)).toBeNull();
+    });
+
+    it('validates development message shapes', () => {
+        expect(isDevMessage({ type: 'ready', capability: 'secret' }, 'secret')).toBe(true);
+        expect(isDevMessage({ type: 'stop', capability: 'secret' }, 'secret')).toBe(true);
+        for (const value of [
+            null,
+            'ready',
+            {},
+            { type: 'ready' },
+            { type: 'ready', capability: 'wrong' },
+            { capability: 'secret' },
+            { type: 'ready', capability: 'secret', extra: 1 },
+            { type: 'unexpected', capability: 'secret' },
+        ])
+            expect(isDevMessage(value, 'secret')).toBe(false);
+    });
+
+    it('reads compiled development constants when they are defined', () => {
+        const originKey = '__BOOKMARKLET_DEV_ORIGIN__';
+        const capabilityKey = '__BOOKMARKLET_DEV_CAPABILITY__';
+        const originDescriptor = Object.getOwnPropertyDescriptor(globalThis, originKey);
+        const capabilityDescriptor = Object.getOwnPropertyDescriptor(globalThis, capabilityKey);
+        Object.defineProperty(globalThis, originKey, { configurable: true, value: 'http://127.0.0.1:12345' });
+        Object.defineProperty(globalThis, capabilityKey, { configurable: true, value: 'secret' });
+        try {
+            jest.isolateModules(() => {
+                const loader =
+                    require('../../src/ts/shells/bookmarklet/loader') as typeof import('../../src/ts/shells/bookmarklet/loader');
+                require('../../src/ts/shells/bookmarklet/panel');
+                expect(loader.loaderBase('http://127.0.0.1:12345/loader.js')?.origin).toBe('http://127.0.0.1:12345');
+            });
+        } finally {
+            if (originDescriptor) Object.defineProperty(globalThis, originKey, originDescriptor);
+            else Reflect.deleteProperty(globalThis, originKey);
+            if (capabilityDescriptor) Object.defineProperty(globalThis, capabilityKey, capabilityDescriptor);
+            else Reflect.deleteProperty(globalThis, capabilityKey);
+        }
+    });
+
+    it('does not cancel a pending release boot', async () => {
+        const key = Symbol.for('gurushots-auto-vote.bookmarklet');
+        const cancel = jest.fn();
+        Reflect.set(window, key, cancel);
+        try {
+            await devBoot(window, document, new URL('http://127.0.0.1:12345/'), window.location.origin);
+            expect(cancel).not.toHaveBeenCalled();
+        } finally {
+            Reflect.deleteProperty(window, key);
+        }
+    });
+
+    it('authenticates the development panel and rejects a replacement', () => {
+        const base = new URL('http://127.0.0.1:12345/');
+        const command = jest.fn();
+        let publish: (status: StandaloneStatus) => void = () => {};
+        const controls = {
+            status: () => 'idle' as const,
+            limits: () => 'limits',
+            command,
+            requestClose: () => true,
+            subscribe: (update: (status: StandaloneStatus) => void) => {
+                publish = update;
+                return () => {};
+            },
+        };
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        openStandalonePanel({
+            win: window,
+            doc: document,
+            base,
+            hostOrigin: window.location.origin,
+            controls,
+            capability: 'secret',
+        });
+        const frame = document.querySelector('iframe')!;
+        const postMessage = jest.fn();
+        const frameWindow = { postMessage } as Pick<Window, 'postMessage'> as Window;
+        Object.defineProperty(frame, 'contentWindow', { value: frameWindow });
+        const send = (data: object, origin = base.origin, source = frameWindow) =>
+            window.dispatchEvent(new MessageEvent('message', { origin, source, data }));
+        frame.dispatchEvent(new Event('load'));
+        expect(postMessage).toHaveBeenLastCalledWith({ type: 'probe' }, base.origin);
+        publish('running');
+        send({ type: 'stop', capability: 'secret' });
+        send({ type: 'ready', capability: 'wrong' });
+        send({ type: 'ready', capability: 'secret' }, 'http://wrong.example');
+        expect(command).not.toHaveBeenCalled();
+        expect(postMessage).toHaveBeenCalledTimes(1);
+        send({ type: 'ready', capability: 'secret' });
+        expect(postMessage).toHaveBeenLastCalledWith({ type: 'init', status: 'idle' }, base.origin);
+        send({ type: 'stop', capability: 'secret' });
+        expect(command).toHaveBeenCalledWith('stop');
+        command.mockClear();
+        frame.dispatchEvent(new Event('load'));
+        send({ type: 'stop', capability: 'secret' });
+        send({ type: 'stop' });
+        expect(command).not.toHaveBeenCalled();
+        frame.dispatchEvent(new Event('bookmarklet-close'));
+        consoleError.mockRestore();
+    });
+
+    it('refuses a development launch while a release frame exists', async () => {
+        const frame = document.createElement('iframe');
+        frame.id = 'gurushots-auto-vote-bookmarklet';
+        const close = jest.fn();
+        frame.addEventListener('bookmarklet-close', close);
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        document.body.append(frame);
+        await devBoot(window, document, new URL('http://127.0.0.1:12345/'), window.location.origin);
+        consoleError.mockRestore();
+        expect(close).not.toHaveBeenCalled();
+        expect(document.querySelectorAll('iframe')).toHaveLength(1);
     });
 
     it('does not open a panel on another origin or inside a frame', () => {
@@ -720,6 +860,37 @@ describe('bookmarklet presentation', () => {
         expect(command).toHaveBeenCalledWith('stop');
         expect(document.querySelector('iframe')).toBeNull();
         consoleError.mockRestore();
+    });
+
+    it('proves the development capability only to its parent and omits pairing', () => {
+        const postMessage = jest.fn();
+        const parent = { postMessage } as Pick<Window, 'postMessage'> as Window;
+        const original = Object.getOwnPropertyDescriptor(window, 'parent');
+        Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+        document.body.innerHTML = '<div id="root"></div>';
+        const origin = 'https://host.example';
+        try {
+            startPanel(window, document, origin, 'secret');
+            window.dispatchEvent(
+                new MessageEvent('message', {
+                    origin: 'https://wrong.example',
+                    source: parent,
+                    data: { type: 'probe' },
+                }),
+            );
+            window.dispatchEvent(new MessageEvent('message', { origin, source: window, data: { type: 'probe' } }));
+            expect(postMessage).not.toHaveBeenCalled();
+            window.dispatchEvent(new MessageEvent('message', { origin, source: parent, data: { type: 'probe' } }));
+            expect(postMessage).toHaveBeenCalledWith({ type: 'ready', capability: 'secret' }, origin);
+            window.dispatchEvent(
+                new MessageEvent('message', { origin, source: parent, data: { type: 'init', status: 'idle' } }),
+            );
+            expect(document.querySelector('a')).toBeNull();
+            document.querySelector('button')?.click();
+            expect(postMessage).toHaveBeenLastCalledWith({ type: 'start', capability: 'secret' }, origin);
+        } finally {
+            if (original) Object.defineProperty(window, 'parent', original);
+        }
     });
 
     it('provides Latvian controls and targets the verified parent on close', () => {

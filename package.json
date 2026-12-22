@@ -66,6 +66,7 @@
         "cli:start": "pnpm run prepare:video-decoder && node --import tsx src/ts/shells/cli/cli.ts start",
         "cli:status": "node --import tsx src/ts/shells/cli/cli.ts status",
         "cli:vote": "pnpm run prepare:video-decoder && node --import tsx src/ts/shells/cli/cli.ts vote",
+        "bookmarklet:dev": "node --import tsx scripts/bookmarklet-dev.ts",
         "dev": "pnpm run turbo run dev:electron",
         "dev:no-watch": "pnpm run turbo run dev:no-watch:electron",
         "format": "prettier --write . --no-cache",

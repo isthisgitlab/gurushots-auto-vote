@@ -3,14 +3,30 @@ import { bookmarkletStandalone as lv } from '../../core/translations/latvian';
 import { canStart, isPanelMessage } from './messages';
 import type { PanelCommand, StandaloneStatus } from './messages';
 
+declare const __BOOKMARKLET_DEV_CAPABILITY__: string;
+const DEV_CAPABILITY = typeof __BOOKMARKLET_DEV_CAPABILITY__ === 'string' ? __BOOKMARKLET_DEV_CAPABILITY__ : '';
+
 const HOST_ORIGIN = 'https://gurushots.com';
 
-export function startPanel(win: Window, doc: Document, hostOrigin: string): void {
+export function startPanel(win: Window, doc: Document, hostOrigin: string, capability = DEV_CAPABILITY): void {
     if (win.parent === win) return;
     let initialized = false;
     let updateStatus: ((status: StandaloneStatus) => void) | undefined;
     const onMessage = (event: MessageEvent<unknown>): void => {
-        if (event.origin !== hostOrigin || event.source !== win.parent || !isPanelMessage(event.data)) return;
+        if (event.origin !== hostOrigin || event.source !== win.parent) return;
+        if (
+            capability &&
+            event.data &&
+            typeof event.data === 'object' &&
+            Object.keys(event.data).length === 1 &&
+            'type' in event.data &&
+            event.data.type === 'probe'
+        ) {
+            // oxlint-disable-next-line frame-guard/no-unfiltered-frame-send -- proof goes only to the verified GuruShots parent
+            win.parent.postMessage({ type: 'ready', capability }, hostOrigin);
+            return;
+        }
+        if (!isPanelMessage(event.data)) return;
         if (event.data.type === 'status') {
             if (initialized) updateStatus?.(event.data.status);
             return;
@@ -19,7 +35,7 @@ export function startPanel(win: Window, doc: Document, hostOrigin: string): void
         const root = doc.getElementById('root');
         if (!root) return;
         initialized = true;
-        updateStatus = mountControls(win, doc, root, hostOrigin);
+        updateStatus = mountControls(win, doc, root, hostOrigin, capability);
         if (event.data.status) updateStatus(event.data.status);
     };
     win.addEventListener('message', onMessage);
@@ -30,6 +46,7 @@ function mountControls(
     doc: Document,
     root: HTMLElement,
     hostOrigin: string,
+    capability: string,
 ): (status: StandaloneStatus) => void {
     const isLatvian = win.navigator.language.toLowerCase().startsWith('lv');
     const text = isLatvian ? lv : en;
@@ -44,7 +61,7 @@ function mountControls(
     limits.textContent = text.limits;
     const send = (type: PanelCommand): void => {
         // oxlint-disable-next-line frame-guard/no-unfiltered-frame-send -- commands go only to the verified GuruShots parent
-        win.parent.postMessage({ type }, hostOrigin);
+        win.parent.postMessage(capability ? { type, capability } : { type }, hostOrigin);
     };
     const button = (label: string, command: PanelCommand): HTMLButtonElement => {
         const element = doc.createElement('button');
@@ -114,8 +131,7 @@ function mountControls(
         reconcile,
         editExposure,
         editTarget,
-        remoteHelp,
-        link,
+        ...(!capability ? [remoteHelp, link] : []),
         close,
     );
     close.focus();

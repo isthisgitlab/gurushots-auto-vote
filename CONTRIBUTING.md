@@ -240,6 +240,18 @@ Thank you for contributing! 🚀
 
 ## Agent development reference
 
+### Development bookmarklet
+
+Run `pnpm bookmarklet:dev` with the pinned Node version. Open the printed address in the Chrome profile you use for GuruShots and drag **GuruShots Auto Vote (Dev)** to its bookmarks bar. Sign in to GuruShots and open **Current challenges**. Close any open Auto Vote panel before clicking the Dev bookmark. If Chrome asks for access to apps or services on this device, choose **Allow**. If you previously blocked access, change the permission in the GuruShots site settings.
+
+Keep the command running while you test. Click **Stop** and wait for the current action to finish before pressing Ctrl+C. The browser runs the voting timer independently of the local server. After a rebuild, remove the old Dev bookmark and install the new one. The released bookmark is a separate entry. The browser stores standalone settings and pending submissions per GuruShots account.
+
+### Izstrādes grāmatzīme
+
+Palaidiet `pnpm bookmarklet:dev` ar projektā norādīto Node versiju. Atveriet parādīto adresi Chrome profilā, kuru izmantojat GuruShots, un ievelciet **GuruShots Auto Vote (Dev)** grāmatzīmju joslā. Pierakstieties GuruShots un atveriet **Current challenges**. Pirms Dev grāmatzīmes atvēršanas aizveriet jau atvērtu Auto Vote paneli. Ja Chrome prasa piekļuvi šīs ierīces lietotnēm vai pakalpojumiem, izvēlieties **Atļaut**. Ja piekļuve iepriekš tika bloķēta, mainiet atļauju GuruShots vietnes iestatījumos.
+
+Testēšanas laikā atstājiet komandu darboties. Pirms Ctrl+C nospiešanas izvēlieties **Apturēt** un pagaidiet, līdz pašreizējā darbība beidzas. Balsošanas taimeris darbojas pārlūkā neatkarīgi no lokālā servera. Pēc atkārtotas būvēšanas izdzēsiet veco Dev grāmatzīmi un pievienojiet jauno. Publicētā grāmatzīme ir atsevišķs ieraksts. Pārlūks saglabā patstāvīgās balsošanas iestatījumus un nepabeigtos iesniegumus katram GuruShots kontam atsevišķi.
+
 ### Development command reference
 
 > Package manager: **pnpm 12+** (pinned via `packageManager` in `package.json`, bootstrap with `corepack enable`). Use `pnpm <script>` everywhere — the `npm` CLI is not supported.

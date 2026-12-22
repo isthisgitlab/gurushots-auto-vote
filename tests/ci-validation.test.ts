@@ -274,9 +274,14 @@ describe('sends toward the Logs window', () => {
         ],
         [
             'src/ts/shells/bookmarklet/loader.ts',
-            "frame.contentWindow?.postMessage({ type: 'status', status }, base.origin);",
+            "if (messages.isAuthenticated()) frame.contentWindow?.postMessage({ type: 'status', status }, base.origin);",
         ],
-        ['src/ts/shells/bookmarklet/panel.ts', 'win.parent.postMessage({ type }, hostOrigin);'],
+        ['src/ts/shells/bookmarklet/loader.ts', "frame.contentWindow?.postMessage({ type: 'probe' }, base.origin);"],
+        ['src/ts/shells/bookmarklet/panel.ts', "win.parent.postMessage({ type: 'ready', capability }, hostOrigin);"],
+        [
+            'src/ts/shells/bookmarklet/panel.ts',
+            'win.parent.postMessage(capability ? { type, capability } : { type }, hostOrigin);',
+        ],
         ['src/ts/shells/remote/bookmarklet.tsx', 'if (window.top === window && window.opener === null) {'],
         ['src/ts/shells/remote/bookmarkletControl.tsx', 'send: announcements.send,'],
         ['src/ts/shells/remote/announcements.ts', 'return await raw.send(message, target);'],
