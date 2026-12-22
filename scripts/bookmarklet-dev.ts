@@ -1,5 +1,5 @@
 import { randomBytes, createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -107,7 +107,11 @@ const startBookmarkletDev = async () => {
 
 const main = async () => {
     const { origin, server } = await startBookmarkletDev();
-    console.log(`Open ${origin}/ in Chrome to install the development bookmark.`);
+    const url = `${origin}/`;
+    const opened =
+        os.platform() === 'darwin' &&
+        spawnSync('/usr/bin/open', ['-b', 'com.google.Chrome', url], { stdio: 'ignore' }).status === 0;
+    console.log(opened ? 'Opened the installer in Google Chrome.' : `Paste ${url} into Google Chrome.`);
     return server;
 };
 const runCli = () =>

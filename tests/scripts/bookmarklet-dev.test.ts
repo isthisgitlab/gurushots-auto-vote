@@ -3,6 +3,12 @@ jest.unmock('node:fs');
 jest.unmock('path');
 jest.unmock('node:path');
 
+jest.mock('node:child_process', () => ({
+    __esModule: true,
+    ...jest.requireActual<typeof import('node:child_process')>('node:child_process'),
+    spawnSync: jest.fn(),
+}));
+
 jest.mock('esbuild', () => ({
     __esModule: true,
     ...jest.requireActual<typeof import('esbuild')>('esbuild'),
@@ -10,8 +16,10 @@ jest.mock('esbuild', () => ({
 }));
 
 import { build } from 'esbuild';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import http from 'node:http';
+import os from 'node:os';
 import { main, runCli, startBookmarkletDev } from '../../scripts/bookmarklet-dev';
 
 jest.setTimeout(120000);
@@ -63,14 +71,36 @@ test('rejects startup when loader verification fails', async () => {
     }
 });
 
-test('prints the installer after startup', async () => {
+test.each([
+    { platform: 'darwin', status: 0 },
+    { platform: 'darwin', status: 1 },
+    { platform: 'linux', status: 0 },
+] as const)('handles the installer launch on $platform with exit status $status', async ({ platform, status }) => {
+    const platformSpy = jest.spyOn(os, 'platform').mockReturnValue(platform);
     const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    const launch = jest.mocked(spawnSync);
+    launch.mockReturnValue({ pid: 1, output: [], stdout: '', stderr: '', status, signal: null });
+    const server = await main();
     try {
-        const server = await main();
-        expect(log).toHaveBeenCalledWith(expect.stringContaining('in Chrome'));
-        await new Promise<void>((resolve) => server.close(() => resolve()));
+        const address = server.address();
+        if (!address || typeof address === 'string') throw new Error('Expected a TCP server address');
+        const url = `http://127.0.0.1:${address.port}/`;
+        if (platform === 'darwin') {
+            expect(launch).toHaveBeenCalledWith('/usr/bin/open', ['-b', 'com.google.Chrome', url], { stdio: 'ignore' });
+        } else {
+            expect(launch).not.toHaveBeenCalled();
+        }
+        expect(log).toHaveBeenCalledWith(
+            platform === 'darwin' && status === 0
+                ? 'Opened the installer in Google Chrome.'
+                : `Paste ${url} into Google Chrome.`,
+        );
+        expect(await (await fetch(url)).text()).toContain('GuruShots Auto Vote (Dev)');
     } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+        launch.mockReset();
         log.mockRestore();
+        platformSpy.mockRestore();
     }
 });
 
