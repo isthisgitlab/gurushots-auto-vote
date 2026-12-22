@@ -179,6 +179,16 @@ Ja **Saglabāt pieteikšanos** ir izslēgts (pēc noklusējuma) un automātiskā
 
 ## 🎯 Ātrais sākums
 
+### Pārlūka grāmatzīme
+
+Balsojiet automātiski GuruShots cilnē bez darbvirsmas lietotnes instalēšanas.
+
+1. Atveriet [grāmatzīmes iestatīšanas lapu](https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/) un ievelciet **GuruShots automātiskā balsošana** grāmatzīmju joslā.
+2. Piesakieties vietnē GuruShots, atveriet **Current challenges** un noklikšķiniet uz grāmatzīmes.
+3. Izvēlieties **Sākt**, pārskatiet ierobežojumus un apstipriniet tos GuruShots cilnē. Balsošanas laikā atstājiet cilni atvērtu. Lai apturētu balsošanu, izvēlieties **Apturēt**.
+
+Grāmatzīme pati tikai balso. Savienošana pārī nav obligāta. Lai atsevišķā logā vadītu datorā atvērtu lietotni, izvēlieties **Atvērt attālināto piekļuvi**. Plašākus norādījumus skatiet [lietošanas ceļvedī](docs/usage.lv.md#balsošana-vietnē-gurushots).
+
 ### Grafiskā lietotne
 
 1. **Piesakieties** ar savu GuruShots e-pasta adresi un paroli.

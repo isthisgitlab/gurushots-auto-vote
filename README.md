@@ -190,6 +190,16 @@ With **Stay Logged In** off (the default) and auto-vote off, reopening the app a
 
 ## 🎯 Quick Start
 
+### Browser bookmarklet
+
+Auto-vote in a signed-in GuruShots tab without installing the desktop app.
+
+1. Open the [bookmarklet install page](https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/) and drag **GuruShots Auto Vote** to your bookmarks bar.
+2. Sign in to GuruShots, open **Current challenges**, and click the bookmark.
+3. Choose **Start**, review the limits, and confirm in the GuruShots tab. Keep the tab open while voting. Choose **Stop** to end the run.
+
+The bookmarklet handles voting only. Pairing is optional. Choose **Open Remote access** to control a running desktop app in a separate window. See the [usage guide](docs/usage.md#vote-from-gurushots) for details.
+
 ### GUI
 
 1. **Log in** with your GuruShots email and password.
