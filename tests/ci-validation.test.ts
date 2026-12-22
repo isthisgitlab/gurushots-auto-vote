@@ -262,6 +262,13 @@ describe('sends toward the Logs window', () => {
             'send: (message, target) => action.send(message as JsonValue, target === undefined ? {} : { target }),',
         ],
         ['src/ts/react/api/remoteHostPeers.ts', 'await transport.send(message, peerId);'],
+        // The bookmarklet sends only presentation messages to exact origins. Its control
+        // window requires a null opener and sends commands only over the desktop transport.
+        ['src/ts/shells/bookmarklet/loader.ts', "frame.contentWindow?.postMessage({ type: 'init' }, base.origin);"],
+        ['src/ts/shells/bookmarklet/panel.ts', "win.parent.postMessage({ type: 'close' }, hostOrigin);"],
+        ['src/ts/shells/remote/bookmarklet.tsx', 'if (window.top === window && window.opener === null) {'],
+        ['src/ts/shells/remote/bookmarkletControl.tsx', 'send: announcements.send,'],
+        ['src/ts/shells/remote/announcements.ts', 'return await raw.send(message, target);'],
         [
             'src/ts/shells/remote/bridge/invokes.ts',
             'for (const held of heldSends.splice(0)) void transport.send(held.message, to);',

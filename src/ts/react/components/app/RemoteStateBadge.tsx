@@ -33,7 +33,8 @@ const runsAsInstalledApp = (): boolean =>
 
 const firstVisit = (): boolean => {
     // Already on the Home Screen, or inside the Android app (its Disconnect is installed): nothing to add.
-    if (runsAsInstalledApp() || phoneRemoteMode()?.disconnect !== undefined) return false;
+    const mode = phoneRemoteMode();
+    if (runsAsInstalledApp() || mode?.disconnect !== undefined || mode?.hideHomeScreenHint === true) return false;
     try {
         if (globalThis.sessionStorage?.getItem(HOME_HINT_FLAG) === '1') return false;
         globalThis.sessionStorage?.setItem(HOME_HINT_FLAG, '1');

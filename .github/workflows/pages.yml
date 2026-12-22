@@ -120,6 +120,11 @@ jobs:
                   rm -rf dist-site/remote
                   cp -R remote-src/dist-site/remote dist-site/remote
 
+            - name: Stage the published master bookmarklet
+              uses: ./.github/actions/stage-pages-bookmarklet
+              with:
+                  github-token: ${{ secrets.GITHUB_TOKEN }}
+
             - name: Configure Pages
               uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
 

@@ -15,7 +15,7 @@ import { NOSTR_RELAY_URLS, STUN_SERVER_URLS, TRYSTERO_APP_ID } from './relays';
 
 import type { RemoteTransport, RemoteTransportFactory } from './relays';
 import type { SocketLike } from './relaySockets';
-import type { JsonValue, Room, RoomError } from 'trystero';
+import type { JsonValue, MessageAction, Room, RoomError } from 'trystero';
 
 /** Trystero's one protocol namespace: every remote message rides it. */
 export const TRYSTERO_ACTION_NAMESPACE = 'gs-remote';
@@ -63,10 +63,17 @@ const forwardPeerRoomError = (
 };
 
 /** Adapts the WebRTC room (signalled over the Nostr relays) as the direct transport path. */
-const joinDirect = (room: Room): RemoteTransport => {
+const joinDirect = (room: Room, signal?: AbortSignal): RemoteTransport => {
     const startupErrors: RoomError[] = [];
     const stopStartupCollector = room.onError((error) => startupErrors.push(error));
-    const action = room.makeAction<JsonValue>(TRYSTERO_ACTION_NAMESPACE);
+    let action: MessageAction<JsonValue>;
+    try {
+        signal?.throwIfAborted();
+        action = room.makeAction<JsonValue>(TRYSTERO_ACTION_NAMESPACE);
+    } catch (error) {
+        stopStartupCollector();
+        throw error;
+    }
 
     const takeStartupErrors = (): RoomError[] => {
         stopStartupCollector();
@@ -102,6 +109,7 @@ const buildRelayLink = async (
     key: string,
     roomId: string,
     role: 'host' | 'phone',
+    signal?: AbortSignal,
 ): Promise<RemoteTransport | null> => {
     if (typeof CompressionStream === 'undefined') return null;
     const [
@@ -115,8 +123,12 @@ const buildRelayLink = async (
         import('./relaySockets'),
         import('./nostrFrames'),
     ]);
+    signal?.throwIfAborted();
     const { createEvent, subscribeFrame } = createNostrFrames();
     const { peerId: selfId } = await room.getSelf();
+    signal?.throwIfAborted();
+    const topic = await relayTopic(roomId);
+    signal?.throwIfAborted();
     return createRelayLink({
         io: createRelaySockets({
             urls: NOSTR_RELAY_URLS,
@@ -127,7 +139,7 @@ const buildRelayLink = async (
             maxListening: listeningLimit(role, NOSTR_RELAY_URLS.length),
         }),
         codec: createRelayCodec(key),
-        topic: await relayTopic(roomId),
+        topic,
         selfId,
         role,
     });
@@ -143,6 +155,7 @@ export const createTrysteroTransport: RemoteTransportFactory = async (options) =
     const trystero = (await import('trystero')) as typeof import('trystero');
     const roomId = await roomIdForKey(options.key);
     const { createHybridTransport } = await import('./hybridTransport');
+    options.signal?.throwIfAborted();
     const room = trystero.joinRoom(
         {
             appId: TRYSTERO_APP_ID,
@@ -153,11 +166,33 @@ export const createTrysteroTransport: RemoteTransportFactory = async (options) =
         },
         roomId,
     );
-    return createHybridTransport({
-        direct: joinDirect(room),
-        relay: await buildRelayLink(room, options.key, roomId, options.role),
-        role: options.role,
-        // The desktop sends a second copy of what the phone shrugs off; the phone sends invokes, which a duplicate would harm.
-        isSafeDuplicate: options.role === 'host' ? isSafeToSendTwice : undefined,
-    });
+    let relay: RemoteTransport | null = null;
+    let direct: RemoteTransport | null = null;
+    let closingRoom: Promise<void> | null = null;
+    const closeRoom = () => {
+        closingRoom ??= direct === null ? room.leave() : direct.leave();
+        return closingRoom;
+    };
+    const abort = () => {
+        void closeRoom().catch(() => undefined);
+    };
+    options.signal?.addEventListener('abort', abort, { once: true });
+    try {
+        options.signal?.throwIfAborted();
+        direct = joinDirect(room, options.signal);
+        relay = await buildRelayLink(room, options.key, roomId, options.role, options.signal);
+        options.signal?.throwIfAborted();
+        return createHybridTransport({
+            direct,
+            relay,
+            role: options.role,
+            // The desktop sends a second copy of what the phone shrugs off; the phone sends invokes, which a duplicate would harm.
+            isSafeDuplicate: options.role === 'host' ? isSafeToSendTwice : undefined,
+        });
+    } catch (error) {
+        await Promise.allSettled([closeRoom(), ...(relay === null ? [] : [relay.leave()])]);
+        throw error;
+    } finally {
+        options.signal?.removeEventListener('abort', abort);
+    }
 };

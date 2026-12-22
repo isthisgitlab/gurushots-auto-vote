@@ -6,6 +6,8 @@
 
 import { render, fireEvent, waitFor, screen } from './helpers/test-utils';
 import { AsyncActionButton } from '@/components/ui/AsyncActionButton';
+import { Modal } from '@/components/ui/Modal';
+import { useState } from 'react';
 
 const renderButton = (over = {}) => {
     const props = {
@@ -45,14 +47,50 @@ describe('AsyncActionButton', () => {
         const button = container.querySelector('button')!;
         fireEvent.click(button);
 
-        await waitFor(() => expect(button.disabled).toBe(true));
+        await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+        fireEvent.click(button);
+        expect(action).toHaveBeenCalledTimes(1);
         expect(button.textContent).toContain('busy…');
         expect(button.querySelector('.loading.loading-spinner')).not.toBeNull();
 
         resolve!({ success: true });
-        await waitFor(() => expect(button.disabled).toBe(false));
+        await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('false'));
         expect(props.onSuccess).toHaveBeenCalledTimes(1);
         expect(window.api.logError).not.toHaveBeenCalled();
+    });
+
+    test('returns focus to the pending action after its confirmation closes', async () => {
+        const approval = Promise.withResolvers<{ success: boolean }>();
+        function ConfirmedAction() {
+            const [open, setOpen] = useState(false);
+            return (
+                <>
+                    <AsyncActionButton
+                        className="btn"
+                        action={() => {
+                            setOpen(true);
+                            return approval.promise;
+                        }}
+                        onSuccess={() => undefined}
+                        onError={() => undefined}
+                        failureLogPrefix="failed"
+                        errorLogPrefix="error"
+                        loadingLabel="busy"
+                        idleContent="run"
+                    />
+                    <Modal isOpen={open} onClose={() => setOpen(false)}>
+                        <button onClick={() => setOpen(false)}>cancel</button>
+                    </Modal>
+                </>
+            );
+        }
+        render(<ConfirmedAction />);
+        const trigger = screen.getByText('run');
+        trigger.focus();
+        fireEvent.click(trigger);
+        fireEvent.click(await screen.findByText('cancel'));
+        await waitFor(() => expect(document.activeElement).toBe(trigger));
+        approval.resolve({ success: true });
     });
 
     test('logs an unsuccessful result with the failure prefix and skips onSuccess', async () => {
@@ -75,7 +113,7 @@ describe('AsyncActionButton', () => {
         fireEvent.click(container.querySelector('button')!);
 
         await waitFor(() => expect(window.api.logError).toHaveBeenCalledWith(logged));
-        expect(screen.getByText('go')).toBeTruthy(); // back to idle
+        expect(await screen.findByText('go')).toBeTruthy(); // back to idle
     });
 
     test('tells the caller nothing on a press that succeeds, apart from clearing the last message', async () => {

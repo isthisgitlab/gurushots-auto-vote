@@ -195,6 +195,60 @@ describe('createTrysteroTransport', () => {
         expect(isConnectionFailureJoinError('handshake failed after exchanging SDP')).toBe(false);
     });
 
+    test('leaves the room when relay setup fails', async () => {
+        Object.defineProperty(globalThis, 'CompressionStream', { configurable: true, value: class {} });
+        room.getSelf.mockRejectedValueOnce(new Error('setup failed'));
+
+        await expect(createTrysteroTransport({ key: 'pairing-key', role: 'phone' })).rejects.toThrow('setup failed');
+        expect(room.leave).toHaveBeenCalledTimes(1);
+    });
+
+    test('aborting relay setup closes the room before the pending identity returns', async () => {
+        Object.defineProperty(globalThis, 'CompressionStream', { configurable: true, value: class {} });
+        room.leave.mockRejectedValueOnce(new Error('close failed'));
+        const identity = Promise.withResolvers<SelfInfo>();
+        const started = Promise.withResolvers<void>();
+        room.getSelf.mockImplementation(() => {
+            started.resolve();
+            return identity.promise;
+        });
+        const controller = new AbortController();
+        const pending = createTrysteroTransport({ key: 'pairing-key', role: 'phone', signal: controller.signal });
+        await started.promise;
+        controller.abort();
+        expect(room.leave).toHaveBeenCalled();
+        identity.resolve(self());
+        await expect(pending).rejects.toThrow();
+        expect(mockCreateRelaySockets).not.toHaveBeenCalled();
+        expect(mockCreateRelayLink).not.toHaveBeenCalled();
+    });
+
+    test('aborting during direct setup closes the room and removes the startup watcher', async () => {
+        const controller = new AbortController();
+        const off = jest.fn();
+        jest.spyOn(room, 'onError').mockImplementation(() => {
+            controller.abort();
+            return off;
+        });
+        await expect(
+            createTrysteroTransport({ key: 'pairing-key', role: 'phone', signal: controller.signal }),
+        ).rejects.toThrow();
+        expect(room.leave).toHaveBeenCalledTimes(1);
+        expect(off).toHaveBeenCalledTimes(1);
+        expect(room.makeAction).not.toHaveBeenCalled();
+    });
+
+    test('leaves both paths when hybrid setup fails', async () => {
+        Object.defineProperty(globalThis, 'CompressionStream', { configurable: true, value: class {} });
+        mockCreateHybridTransport.mockImplementationOnce(() => {
+            throw new Error('hybrid failed');
+        });
+
+        await expect(createTrysteroTransport({ key: 'pairing-key', role: 'phone' })).rejects.toThrow('hybrid failed');
+        expect(room.leave).toHaveBeenCalledTimes(1);
+        expect(relay.left).toBe(true);
+    });
+
     test.each(['host', 'phone'] as const)(
         'uses the public room configuration and shared room peer id for %s',
         async (role) => {

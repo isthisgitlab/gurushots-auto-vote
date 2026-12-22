@@ -32,6 +32,9 @@ const entryPoints = {
     preload: path.join(shellsDir, 'electron', 'preload.ts'),
     // The Logs window's reduced preload (only the log-feed subset of the manifest).
     preloadLogs: path.join(shellsDir, 'electron', 'preloadLogs.ts'),
+    bookmarkletControl: path.join(shellsDir, 'remote', 'bookmarklet.tsx'),
+    bookmarkletLoader: path.join(shellsDir, 'bookmarklet', 'loader.ts'),
+    bookmarkletPanel: path.join(shellsDir, 'bookmarklet', 'panel.ts'),
 };
 
 type EntryName = keyof typeof entryPoints;
@@ -129,6 +132,9 @@ const perEntryOptions: Record<EntryName, BuildOptions> = {
     // Remote phone page and loader: they join the pairing room, so trystero is bundled.
     remote: { external: [...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS], banner: REQUIRE_SHIM },
     remoteLoader: { external: [...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS], banner: REQUIRE_SHIM },
+    bookmarkletControl: { external: [...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS], banner: REQUIRE_SHIM },
+    bookmarkletLoader: { external: [...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS], banner: REQUIRE_SHIM },
+    bookmarkletPanel: { external: [...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS], banner: REQUIRE_SHIM },
     // Headless background entry: like the Electron entries, externalize
     // Capacitor packages — the headless cycle never touches them (it
     // uses the native AndroidHeadless* @JavascriptInterfaces), so the

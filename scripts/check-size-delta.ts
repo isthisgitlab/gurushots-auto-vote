@@ -93,6 +93,24 @@ const BUNDLES = [
     },
 ];
 
+const BOOKMARKLET_BUNDLES = [
+    {
+        name: 'bookmarkletLoader',
+        path: path.relative(ROOT, path.join(rendererDir, 'bookmarkletLoader-bundle.js')),
+        label: 'bookmarkletLoader (GuruShots loader)',
+    },
+    {
+        name: 'bookmarkletPanel',
+        path: path.relative(ROOT, path.join(rendererDir, 'bookmarkletPanel-bundle.js')),
+        label: 'bookmarkletPanel (embedded panel)',
+    },
+    {
+        name: 'bookmarkletControl',
+        path: path.relative(ROOT, path.join(rendererDir, 'bookmarkletControl-bundle.js')),
+        label: 'bookmarkletControl (control window)',
+    },
+];
+
 const THRESHOLD_KB = Number.parseFloat(process.env.SIZE_DELTA_KB || '5');
 const THRESHOLD_BYTES = Math.round(THRESHOLD_KB * 1024);
 
@@ -127,7 +145,7 @@ const main = () => {
     let failed = false;
     let missingBaseline = false;
 
-    for (const bundle of BUNDLES) {
+    for (const bundle of [...BUNDLES, ...BOOKMARKLET_BUNDLES]) {
         const abs = path.join(ROOT, bundle.path);
         if (!fs.existsSync(abs)) {
             console.error(

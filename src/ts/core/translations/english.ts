@@ -2381,3 +2381,21 @@ export const about = {
     importSome:
         'These references to profiles and scenarios were kept and still do not apply, as before the import. Create or fix the profile or scenario each one names:',
 };
+export const bookmarkletControl = {
+    title: 'Remote access',
+    instructions: 'Paste the pairing link from the computer.',
+    reset: 'Reset pairing on the computer to revoke copied links. Closing this window does not stop voting.',
+    label: 'Pairing link',
+    pair: 'Connect',
+    forget: 'Forget pairing',
+    invalid: 'This pairing link is invalid. Copy a new link from the computer.',
+    failed: 'Could not connect. Check the computer and try again.',
+    connecting: 'Connecting…',
+    confirmTitle: 'Confirm action',
+    confirmBody: 'This action can spend account resources. Continue?',
+    cancel: 'Cancel',
+    approve: 'Continue',
+    cancelled: 'Cancelled',
+    pending: 'Command sent. Waiting for the computer.',
+    acknowledged: 'The computer answered the command.',
+};

@@ -109,4 +109,8 @@ export type RemoteTransport = {
  * Builds one transport over the room the pairing key names (the trystero adapter in production).
  * `role` is the side of the pairing the transport is for: the desktop host, or a phone page.
  */
-export type RemoteTransportFactory = (options: { key: string; role: 'host' | 'phone' }) => Promise<RemoteTransport>;
+export type RemoteTransportFactory = (options: {
+    key: string;
+    role: 'host' | 'phone';
+    signal?: AbortSignal;
+}) => Promise<RemoteTransport>;

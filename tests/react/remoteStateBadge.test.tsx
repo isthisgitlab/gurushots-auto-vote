@@ -148,6 +148,12 @@ describe('RemoteStateBadge', () => {
             expect(screen.queryByText('app.remoteAddToHomeScreen')).toBeNull();
         });
 
+        test('the bookmarklet control window gets no Home Screen offer', () => {
+            installPhoneRemoteMode({ hideHomeScreenHint: true });
+            connectFresh();
+            expect(screen.queryByText('app.remoteAddToHomeScreen')).toBeNull();
+        });
+
         test('an iPhone Home Screen app (navigator.standalone) gets no offer', () => {
             Object.defineProperty(window.navigator, 'standalone', { value: true, configurable: true });
             connectFresh();

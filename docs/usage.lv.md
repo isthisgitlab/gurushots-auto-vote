@@ -54,6 +54,14 @@ Kamēr telefons ir savienots, darbvirsmas lietotnes augšējā joslā redzams **
 
 Kur tiek glabāta savienošanas atslēga un kā to noņemt, aprakstīts sadaļā [Kur tiek glabāti jūsu dati](#️-kur-tiek-glabāti-jūsu-dati--kā-tos-dzēst) un [privātuma lapā](privacy.lv.md).
 
+#### Attālinātā piekļuve no GuruShots
+
+1. Pievienojiet grāmatzīmi no [grāmatzīmes iestatīšanas lapas](https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/).
+2. Atveriet `https://gurushots.com` un noklikšķiniet uz grāmatzīmes. Panelī izvēlieties **Atvērt attālināto piekļuvi**. Ja pārlūks bloķē jauno logu, izvēlieties **Atvērt šajā cilnē**.
+3. Darbvirsmas lietotnē izvēlieties **Kopēt saiti**. Ielīmējiet saiti tikai attālinātās vadības logā vietnē `isthisgitlab.github.io`.
+
+Darbvirsmas lietotnei jāpaliek atvērtai. Paneli varat aizvērt, kamēr vadības logs ir atvērts. Aizverot vadības logu vai noņemot savienojumu pārī, attālinātais savienojums beidzas. Darbvirsmas lietotne turpina balsošanu, ja tā bija ieslēgta. Ja atverat vadības logu no jauna vai pārlādējat lapu, ielīmējiet saiti vēlreiz. Ja kāds cits varētu būt nokopējis saiti, darbvirsmas lietotnē izvēlieties **Atiestatīt savienošanu pārī**.
+
 ### CLI komandas
 
 > **⚠️** Vienlaikus darbiniet tikai VIENU eksemplāru (grafisko lietotni vai CLI).

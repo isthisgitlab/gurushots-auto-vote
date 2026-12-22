@@ -1,0 +1,105 @@
+name: Stage the published master bookmarklet
+description: Build and verify the desktop Remote access bookmarklet from the published master release.
+inputs:
+    github-token:
+        description: Read access to published releases.
+        required: true
+runs:
+    using: composite
+    steps:
+        - name: Checkout master history
+          uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+          with:
+              ref: master
+              path: master-history
+              fetch-depth: 0
+              persist-credentials: false
+
+        - name: Resolve the master release
+          id: master-tag
+          shell: bash
+          run: |
+              set -euo pipefail
+              gh api --paginate --slurp "repos/$REPO/releases?per_page=100" > "$RUNNER_TEMP/master-releases.json"
+              IFS=$'\t' read -r tag sha < <(bash .github/scripts/select-pages-release.sh "$RUNNER_TEMP/master-releases.json" master-history master)
+              [ -n "$tag" ] && [ -n "$sha" ]
+              echo "tag=$tag" >> "$GITHUB_OUTPUT"
+              echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          env:
+              GH_TOKEN: ${{ inputs.github-token }}
+              REPO: ${{ github.repository }}
+
+        - name: Checkout the master release
+          uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+          with:
+              ref: ${{ steps.master-tag.outputs.sha }}
+              path: master-src
+              fetch-depth: 0
+              persist-credentials: false
+
+        - name: Resolve the previous bookmarklet release
+          id: previous-tag
+          shell: bash
+          run: |
+              set -euo pipefail
+              if [ ! -f master-src/scripts/build-site/bookmarklet.ts ]; then
+                  echo "available=false" >> "$GITHUB_OUTPUT"
+                  exit 0
+              fi
+              echo "available=true" >> "$GITHUB_OUTPUT"
+              selected=$(bash .github/scripts/select-pages-release.sh "$RUNNER_TEMP/master-releases.json" master-src previous "$CURRENT")
+              if [ -n "$selected" ]; then
+                  IFS=$'\t' read -r tag sha <<< "$selected"
+                  [ -n "$tag" ] && [ -n "$sha" ]
+                  echo "tag=$tag" >> "$GITHUB_OUTPUT"
+                  echo "sha=$sha" >> "$GITHUB_OUTPUT"
+              fi
+          env:
+              CURRENT: ${{ steps.master-tag.outputs.tag }}
+
+        - name: Install master release dependencies
+          working-directory: master-src
+          shell: bash
+          run: pnpm install --frozen-lockfile
+
+        - name: Build master release site
+          working-directory: master-src
+          shell: bash
+          run: pnpm build:site
+
+        - name: Checkout the previous bookmarklet release
+          if: steps.previous-tag.outputs.tag != ''
+          uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+          with:
+              ref: ${{ steps.previous-tag.outputs.sha }}
+              path: previous-src
+              persist-credentials: false
+
+        - name: Install previous release dependencies
+          if: steps.previous-tag.outputs.tag != ''
+          working-directory: previous-src
+          shell: bash
+          run: pnpm install --frozen-lockfile
+
+        - name: Build previous release site
+          if: steps.previous-tag.outputs.tag != ''
+          working-directory: previous-src
+          shell: bash
+          run: pnpm build:site
+
+        - name: Stage and verify the master bookmarklet
+          shell: bash
+          run: |
+              set -euo pipefail
+              rm -rf dist-site/bookmarklet
+              if [ "$AVAILABLE" = true ]; then
+                  previous="-"
+                  if [ -n "$PREVIOUS" ]; then previous="previous-src"; fi
+                  node --import tsx scripts/build-site/stage-bookmarklet.ts master-src "$previous" dist-site
+                  node --import tsx scripts/build-site/stage-bookmarklet.ts --verify-deployed master-src "$previous" dist-site
+              else
+                  cp master-src/dist-site/privacy.html master-src/dist-site/privacy.lv.html dist-site/
+              fi
+          env:
+              AVAILABLE: ${{ steps.previous-tag.outputs.available }}
+              PREVIOUS: ${{ steps.previous-tag.outputs.tag }}

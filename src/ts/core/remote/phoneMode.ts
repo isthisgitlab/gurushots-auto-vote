@@ -14,6 +14,8 @@ export type RemoteModeEntry = {
 
 /** The actions the Android remote mode's shell has installed, per document. */
 export type PhoneRemoteMode = {
+    /** A standalone session that requires fresh pairing has no keep-on-Home-Screen hint. */
+    hideHomeScreenHint?: true;
     /** Enters remote mode from a pasted pairing link (the app's normal mode). */
     enter?: (link: string) => Promise<RemoteModeEntry>;
     /** Leaves remote mode back to the normal app (the bundled remote page). */

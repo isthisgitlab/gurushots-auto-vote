@@ -54,6 +54,14 @@ While a phone is connected, the top bar of the desktop app shows **Remote: N con
 
 Where the pairing key is kept, and how to remove it, is described under [Where your data is stored](#️-where-your-data-is-stored--how-to-erase-it) and on the [privacy page](privacy.md).
 
+#### Open Remote access from GuruShots
+
+1. Add the bookmark from the [bookmarklet install page](https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/).
+2. Open `https://gurushots.com` and click the bookmark. Choose **Open Remote access** in the panel. If your browser blocks the new window, choose **Open in this tab**.
+3. Use **Copy link** in the desktop app. Paste the link only in the Remote access window on `isthisgitlab.github.io`.
+
+The desktop app must stay open. You can close the panel while the control window is open. Closing the control window or forgetting the pairing ends that connection and leaves desktop voting alone. Paste the link again after reopening or reloading the control window. Use **Reset pairing** on the desktop if someone else may have copied your link.
+
 ### CLI commands
 
 > **⚠️** Only run ONE instance (GUI or CLI) at a time.

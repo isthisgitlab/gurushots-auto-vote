@@ -2414,3 +2414,21 @@ export const about: typeof english.about = {
     importSome:
         'Šīs atsauces uz profiliem un scenārijiem ir paturētas, un tās joprojām netiek piemērotas, tāpat kā pirms importa. Izveido vai salabo profilu vai scenāriju, ko katra no tām nosauc:',
 };
+export const bookmarkletControl: typeof english.bookmarkletControl = {
+    title: 'Attālinātā piekļuve',
+    instructions: 'Ielīmē savienošanas saiti no datora.',
+    reset: 'Atiestati savienošanu datorā, lai atsauktu nokopētās saites. Loga aizvēršana neaptur balsošanu.',
+    label: 'Savienošanas saite',
+    pair: 'Savienot',
+    forget: 'Aizmirst savienojumu',
+    invalid: 'Savienošanas saite nav derīga. Nokopē jaunu saiti no datora.',
+    failed: 'Neizdevās savienoties. Pārbaudi datoru un mēģini vēlreiz.',
+    connecting: 'Savienojas…',
+    confirmTitle: 'Apstiprini darbību',
+    confirmBody: 'Šī darbība var tērēt konta resursus. Vai turpināt?',
+    cancel: 'Atcelt',
+    approve: 'Turpināt',
+    cancelled: 'Atcelts',
+    pending: 'Komanda nosūtīta. Gaida atbildi no datora.',
+    acknowledged: 'Dators atbildēja uz komandu.',
+};

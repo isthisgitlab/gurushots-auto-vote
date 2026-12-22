@@ -30,6 +30,14 @@ The **remote-control page** (`/remote/`) also keeps these items, and only when y
     - `gs-remote-skipped-to` — the link version the tab already went straight to, so the page does not loop between two pages.
     - `remote-add-home-hint` — a flag so the Add to Home Screen hint is offered once per tab.
 
+## Bookmarklet on GuruShots
+
+When you click the bookmark, your browser requests the loader and panel from GitHub Pages with the referrer suppressed. The loader request identifies `https://gurushots.com` as its origin. GitHub may log your IP address and the requested files. The panel only opens the separate Remote access window. The GuruShots page can see that the panel is open and can cover or remove it.
+
+When you paste a pairing link and choose **Connect**, the control window contacts the Nostr relays and STUN servers listed above. They receive connection data even if pairing fails. The relays see the browser's IP address and encrypted signaling. The STUN servers see the browser's public IP address. The control window keeps the pasted key in memory. It does not save the key in browser storage, include it in the window address, or share it with the panel. **Forget pairing** clears the key and closes the connection. **Reset pairing** in the desktop app revokes copied links.
+
+The control window uses the same local display preferences as the phone page under `gs-remote-view-prefs`. These preferences contain no pairing key.
+
 ## Links to other sites
 
 Links to GitHub and other sites are ordinary links: once you follow one, that site's own policy applies.

@@ -27,6 +27,7 @@ export type ConnectionWatch = {
 };
 
 export type ConnectionWatchApi = {
+    readonly dispose: () => void;
     /** Settles every pending invoke once and reads offline — the bye path drives this too. */
     readonly settlePendingForLostConnection: () => void;
     /** Stops this bridge after a host declares a non-current link version. */
@@ -132,28 +133,43 @@ const onJoinError = (watch: ConnectionWatch, error: string, peerId: string): voi
 
 export const watchConnection = (watch: ConnectionWatch): ConnectionWatchApi => {
     const { ctx, hello } = watch;
-    ctx.transport.onPeerJoin((peerId) => {
-        if (ctx.stopped) return;
-        ctx.waiting.add(peerId);
-        hello.join(peerId);
-    });
-    ctx.transport.onPeerLeave((peerId) => {
-        if (!ctx.stopped) onPeerLeave(watch, peerId);
-    });
-    // The desktop moved from the relay to WebRTC with no leave: the badge's path follows, nothing is settled.
-    ctx.transport.onPathChange?.((peerId, path) => {
-        if (!ctx.stopped && peerId === ctx.hostPeerId) setRemoteHostPath(path);
-    });
-    ctx.transport.onJoinError(({ error, peerId }) => {
-        if (!ctx.stopped) onJoinError(watch, error, peerId);
-    });
+    const unsubscribe: (() => void)[] = [];
+    try {
+        unsubscribe.push(
+            ctx.transport.onPeerJoin((peerId) => {
+                if (ctx.stopped) return;
+                ctx.waiting.add(peerId);
+                hello.join(peerId);
+            }),
+        );
+        unsubscribe.push(
+            ctx.transport.onPeerLeave((peerId) => {
+                if (!ctx.stopped) onPeerLeave(watch, peerId);
+            }),
+        );
+        // The desktop moved from the relay to WebRTC with no leave: the badge's path follows, nothing is settled.
+        const offPath = ctx.transport.onPathChange?.((peerId, path) => {
+            if (!ctx.stopped && peerId === ctx.hostPeerId) setRemoteHostPath(path);
+        });
+        if (offPath) unsubscribe.push(offPath);
+        unsubscribe.push(
+            ctx.transport.onJoinError(({ error, peerId }) => {
+                if (!ctx.stopped) onJoinError(watch, error, peerId);
+            }),
+        );
+        // Nobody answered in time: the desktop is offline (or the link was reset).
+        waitForDesktop(watch);
 
-    // Nobody answered in time: the desktop is offline (or the link was reset).
-    waitForDesktop(watch);
-
-    return {
-        settlePendingForLostConnection: () => settlePendingForLostConnection(watch),
-        stopForIncompatibility: (state) => stopForIncompatibility(watch, state),
-        reconnect: (peerId) => reconnect(watch, peerId),
-    };
+        return {
+            dispose: () => unsubscribe.forEach((off) => off()),
+            settlePendingForLostConnection: () => settlePendingForLostConnection(watch),
+            stopForIncompatibility: (state) => stopForIncompatibility(watch, state),
+            reconnect: (peerId) => reconnect(watch, peerId),
+        };
+    } catch (error) {
+        unsubscribe.forEach((off) => off());
+        hello.stop();
+        hello.clear();
+        throw error;
+    }
 };

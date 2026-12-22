@@ -986,6 +986,18 @@ repeated six times is one that gets forgotten at one of them.
 
 ### Remote access (the pairing surface)
 
+The GuruShots bookmarklet delivers a small cross-origin panel. The panel verifies its parent and
+accepts presentation messages only. The parent can observe, cover, or remove the panel, so pairing,
+live status, and desktop commands run in a separate Pages window without an opener. The control window
+holds the pasted key in memory and discards it when the session ends. It uses the existing desktop
+allowlist and confirms spend-capable commands before sending them. Disconnecting leaves desktop voting
+alone. See [the website privacy notice](privacy.md#bookmarklet-on-gurushots).
+
+Pages stages the complete bookmarklet tree from a published master release. Loader integrity pins
+the exact loader bytes referenced by the installed bookmark. Before publishing, Pages compares the
+staged loaders with any bytes already served at those versioned URLs. Trust in the installer, the
+panel and the standalone control window still depends on the published Pages content.
+
 When Remote access is on (off by default), the desktop main window's renderer joins a WebRTC room signalled
 over the public Nostr relays through Trystero (exact-pinned at 0.27.0; the one adapter is `core/remote/trystero.ts`),
 with the pairing key as the room's AES-GCM password and the room id derived as SHA-256 of it, so the key itself

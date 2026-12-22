@@ -32,6 +32,7 @@ const prepareAssembly = async (distDir: string, bundleSourceDir: string) => {
     fs.rmSync(distDir, { recursive: true, force: true });
     fs.mkdirSync(distDir, { recursive: true });
     for (const name of Object.keys(entryPoints)) {
+        if (name.startsWith('bookmarklet')) continue;
         const source = path.join(bundleSourceDir, `${name}-bundle.js`);
         if (fs.existsSync(source)) fs.copyFileSync(source, path.join(distDir, `${name}-bundle.js`));
     }

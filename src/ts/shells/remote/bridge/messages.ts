@@ -143,8 +143,8 @@ const handleBye = (message: ByeMessage, peerId: string, watch: MessageWatch): vo
     watch.settlePendingForLostConnection();
 };
 
-export const watchPeerMessages = (watch: MessageWatch): void => {
-    watch.ctx.transport.onMessage((peerId, raw) => {
+export const watchPeerMessages = (watch: MessageWatch): (() => void) => {
+    return watch.ctx.transport.onMessage((peerId, raw) => {
         if (watch.ctx.stopped) return;
         const message = parsePeerMessage(raw);
         if (message === null) return;

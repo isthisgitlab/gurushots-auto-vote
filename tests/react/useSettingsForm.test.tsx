@@ -9,6 +9,10 @@
 import { renderHook, act, waitFor } from '@testing-library/preact';
 import { useSettingsForm, DEFAULT_UI_VALUES } from '@/hooks/useSettingsForm';
 import { invalid } from '../helpers/invalid';
+import { TransportStub } from '../helpers/remoteTransport';
+import { installStandalonePeerBridge } from '../../src/ts/shells/remote/bridge/peer';
+import { markPlatformKind, platformKind } from '../../src/ts/core/platform/kind';
+import { remoteConnectionState, setRemoteConnectionState } from '../../src/ts/core/remote/connectionState';
 
 type FormProps = Parameters<typeof useSettingsForm>[0];
 
@@ -36,6 +40,34 @@ const renderForm = (props: FormProps) =>
 
 beforeEach(() => {
     document.documentElement.removeAttribute('data-theme');
+});
+
+test('cancelling a standalone remote settings write leaves the form dirty and sends nothing', async () => {
+    const originalApi = window.api;
+    const originalPlatform = platformKind();
+    const originalState = remoteConnectionState();
+    const transport = new TransportStub('standalone');
+    const confirmation = jest.fn().mockResolvedValue(() => false);
+    const dispose = installStandalonePeerBridge(transport, {
+        confirm: confirmation,
+        started: jest.fn(),
+        settled: jest.fn(),
+    });
+    try {
+        const { result } = renderForm(baseProps());
+        act(() => result.current.handleFormChange('exposure', 42));
+        await act(async () => {
+            await expect(result.current.commit()).resolves.toEqual(['exposure']);
+        });
+        expect(confirmation).toHaveBeenCalledWith('set-global-default');
+        expect(result.current.isDirty()).toBe(true);
+        expect(transport.sent).toHaveLength(0);
+    } finally {
+        dispose();
+        window.api = originalApi;
+        markPlatformKind(originalPlatform);
+        setRemoteConnectionState(originalState);
+    }
 });
 
 describe('useSettingsForm — open lifecycle', () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import * as ipc from '@/api/ipc';
 import { ipcErrorText } from '@/api/ipcErrorText';
 import { useTranslation } from '@/contexts/TranslationContext';
@@ -27,8 +27,35 @@ export interface AsyncActionButtonProps {
     loadingLabel: ComponentChildren;
     /** button content when idle */
     idleContent: ComponentChildren;
-    /** extra disable condition (ORed with loading) */
+    /** Disables the button independently of a pending action. */
     disabled?: boolean;
+}
+
+async function runAction(
+    { action, onSuccess, onError, failureLogPrefix, errorLogPrefix }: AsyncActionButtonProps,
+    t: ReturnType<typeof useTranslation>['t'],
+): Promise<void> {
+    const logThrown = (err: unknown) => ipc.logRendererError(`${errorLogPrefix}: ${errorMessage(err) || err}`);
+    onError(null);
+    let result;
+    try {
+        result = await action();
+    } catch (err) {
+        await logThrown(err);
+        onError(t('errors.actionFailed'));
+        return;
+    }
+    if (!result?.success) {
+        await ipc.logRendererError(`${failureLogPrefix}: ${result?.error || 'Unknown error'}`);
+        onError(ipcErrorText(result?.error, t) || t('errors.actionFailed'));
+        return;
+    }
+    // The action landed even if the follow-up refresh fails.
+    try {
+        await onSuccess();
+    } catch (err) {
+        await logThrown(err);
+    }
 }
 
 /**
@@ -39,59 +66,29 @@ export interface AsyncActionButtonProps {
  * Vote All / Run buttons in ChallengesSection — each caller supplies its
  * own label, icon, and DaisyUI classes.
  */
-export function AsyncActionButton({
-    className,
-    title,
-    action,
-    onSuccess,
-    onError,
-    failureLogPrefix,
-    errorLogPrefix,
-    loadingLabel,
-    idleContent,
-    disabled = false,
-}: AsyncActionButtonProps) {
+export function AsyncActionButton(props: AsyncActionButtonProps) {
+    const { className, title, loadingLabel, idleContent, disabled = false } = props;
     const { t } = useTranslation();
     const [loading, setLoading] = useState(false);
-
-    // No useCallback: every caller passes inline `action`/`onSuccess`
-    // props, so memoizing on them would never hold — and the handler only
-    // feeds a plain <button> onClick, where identity doesn't matter.
-    const logThrown = (err: unknown) => ipc.logRendererError(`${errorLogPrefix}: ${errorMessage(err) || err}`);
+    const pending = useRef(false);
 
     const handleClick = async () => {
+        if (pending.current) return;
+        pending.current = true;
         setLoading(true);
-        onError(null);
-        try {
-            let result;
-            try {
-                result = await action();
-            } catch (err) {
-                await logThrown(err);
-                onError(t('errors.actionFailed'));
-                return;
-            }
-            if (!result?.success) {
-                await ipc.logRendererError(`${failureLogPrefix}: ${result?.error || 'Unknown error'}`);
-                onError(ipcErrorText(result?.error, t) || t('errors.actionFailed'));
-                return;
-            }
-            // The action landed: a refetch that fails now is not the action's failure.
-            try {
-                await onSuccess();
-            } catch (err) {
-                await logThrown(err);
-            }
-        } finally {
+        await runAction(props, t).finally(() => {
+            pending.current = false;
             setLoading(false);
-        }
+        });
     };
 
+    // Keep a pending trigger focusable so a confirmation can return focus to it.
     return (
         <button
             className={className}
             onClick={() => void handleClick()}
-            disabled={loading || disabled}
+            disabled={disabled}
+            aria-disabled={loading || disabled}
             aria-busy={loading}
             title={title}
         >

@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Tokens } from 'marked';
 import { runIfMain } from './lib/run-if-main';
+import { rendererBundleDir } from './lib/build-paths';
 import {
     BADGE_DIR,
     BADGES,
@@ -36,6 +37,7 @@ import {
     toRepoPath,
 } from './build-site/pages';
 import { buildRemoteSite } from './build-site/remote';
+import { buildBookmarkletSite } from './build-site/bookmarklet';
 
 const root = path.join(__dirname, '..');
 const outDir = path.join(root, 'dist-site');
@@ -160,6 +162,9 @@ const main = async ({
     console.log(`✓ copied logo.png\n✓ rendered ${PAGES.length} page(s) to dist-site/ for v${version}`);
 
     buildRemoteSite(out, remoteDist);
+    const dist = remoteDist ?? path.join(rootDir, 'dist');
+    const bundles = remoteDist ?? path.join(rootDir, path.relative(root, rendererBundleDir(true)));
+    buildBookmarkletSite(out, dist, rootDir, version, bundles);
 };
 
 const runCli = () =>

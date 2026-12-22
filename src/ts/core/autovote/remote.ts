@@ -15,7 +15,7 @@
  */
 
 import { ACTIONS, autovoteReducer, initialState } from './state';
-import { remoteConnectionState, remoteHostPeerId } from '../remote/connectionState';
+import { remoteConnectionState, remoteHostPeerId, subscribeRemoteConnectionState } from '../remote/connectionState';
 import { parsePeerMessage } from '../remote/protocol';
 import { classifyRemoteCommand } from '../remote/allowlist';
 import { newRequestId } from '../remote/requestId';
@@ -29,7 +29,9 @@ import type { AutovoteController } from './types';
 
 export type RemoteAutovoteDeps = {
     /** The shared peer transport (the same one the peer bridge uses). */
-    transport: RemoteTransport;
+    transport: RemoteTransport & {
+        approveRemoteCommand?: (command: 'start' | 'rearm') => Promise<() => boolean>;
+    };
     /** Read on each relayed cycle change, so the caller's latest identity is the one called. */
     getOnChallengesRefresh: () => (() => unknown) | undefined;
 };
@@ -40,6 +42,33 @@ const REQUESTED: StopResult = { outcome: 'requested', durable: false };
 /** Whether a host state shows a Stop newer than the epoch the phone knew: stopped, and under a higher epoch. */
 const stoppedSince = (next: AutovoteState, epoch: number | null): boolean =>
     next.executionMode === 'stopped' && next.stopEpoch !== null && (epoch === null || next.stopEpoch > epoch);
+
+type Approval = RemoteAutovoteDeps['transport']['approveRemoteCommand'];
+type CommandSnapshot = { disposed: boolean; order: number };
+
+const requestApproval = (
+    command: AutovoteCommandName,
+    approve: Approval,
+    order: number,
+): { confirmed: Promise<() => boolean>; order: number } | undefined => {
+    if (command === 'stop' || !approve) return undefined;
+    return { confirmed: approve(command), order };
+};
+
+const approvalIsCurrent = (confirmed: () => boolean, order: number, current: CommandSnapshot): boolean =>
+    confirmed() && !current.disposed && current.order === order && remoteConnectionState() === 'connected';
+
+const watchStandaloneLoss = (approve: Approval, onLoss: () => void): (() => void) =>
+    approve
+        ? subscribeRemoteConnectionState((connection) => {
+              if (connection !== 'connected') onLoss();
+          })
+        : () => undefined;
+
+const sendFailureKey = (approve: Approval, command: AutovoteCommandName) => {
+    if (approve && command !== 'stop') return 'errors.remoteSpendUnclear';
+    return 'errors.remoteNotConnected';
+};
 
 export const createRemoteAutovoteController = (deps: RemoteAutovoteDeps): AutovoteController => {
     let state: AutovoteState = initialState;
@@ -60,21 +89,30 @@ export const createRemoteAutovoteController = (deps: RemoteAutovoteDeps): Autovo
         for (const listener of listeners) listener();
     };
 
-    const notConnected = (): void =>
+    const showError = (key: 'errors.remoteNotConnected' | 'errors.remoteSpendUnclear'): void =>
         // The command would reach nobody. Say so on the status instead of resolving as if it ran.
         apply(
             autovoteReducer(state, {
                 type: ACTIONS.SET_ERROR,
-                payload: rendererTranslator.t('errors.remoteNotConnected'),
+                payload: rendererTranslator.t(key),
             }),
         );
+
+    const unsubscribeConnection = watchStandaloneLoss(deps.transport.approveRemoteCommand, () => {
+        if (pendingStart === null) return;
+        pendingStart = null;
+        showError('errors.remoteSpendUnclear');
+    });
 
     const sendCommand = async (command: AutovoteCommandName): Promise<void> => {
         if (disposed) return;
         if (remoteConnectionState() !== 'connected') {
-            notConnected();
+            showError('errors.remoteNotConnected');
             return;
         }
+        const approval = requestApproval(command, deps.transport.approveRemoteCommand, commandOrder);
+        if (approval && !approvalIsCurrent(await approval.confirmed, approval.order, { disposed, order: commandOrder }))
+            return;
         const requestId = newRequestId();
         const epoch = state.stopEpoch;
         const order = ++commandOrder;
@@ -100,7 +138,7 @@ export const createRemoteAutovoteController = (deps: RemoteAutovoteDeps): Autovo
         } catch {
             // The host left between the connected check and the send.
             if (pendingStart?.requestId === requestId) pendingStart = null;
-            notConnected();
+            showError(sendFailureKey(deps.transport.approveRemoteCommand, command));
         }
     };
 
@@ -153,6 +191,7 @@ export const createRemoteAutovoteController = (deps: RemoteAutovoteDeps): Autovo
             disposed = true;
             listeners.clear();
             unsubscribeMessage();
+            unsubscribeConnection();
         },
         getState: () => state,
         subscribe: (listener) => {

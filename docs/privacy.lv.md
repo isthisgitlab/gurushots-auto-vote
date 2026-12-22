@@ -30,6 +30,14 @@ Ja atverat **attālinātās vadības savienošanas saiti**, savienošanas atslē
     - `gs-remote-skipped-to` — saites versija, uz kuru cilne jau pārgāja uzreiz, lai lapa nepārlēkātu starp divām lapām.
     - `remote-add-home-hint` — karodziņš, lai ieteikumu pievienot lapu sākuma ekrānam piedāvātu vienu reizi cilnē.
 
+## Grāmatzīme vietnē GuruShots
+
+Noklikšķinot uz grāmatzīmes, pārlūks ielādē skriptu un paneli no GitHub Pages, nenosūtot atsauces adresi. Skripta pieprasījumā pārlūks norāda `https://gurushots.com` kā izcelsmes adresi. GitHub var reģistrēt jūsu IP adresi un pieprasītos failus. Panelis tikai atver attālināto vadību atsevišķā logā. GuruShots lapa var redzēt, ka panelis ir atvērts, kā arī to aizsegt vai noņemt.
+
+Kad ielīmējat savienošanas saiti un izvēlaties **Savienot**, vadības logs sazinās ar iepriekš minētajiem Nostr retranslatoriem un STUN serveriem. Tie saņem savienojuma datus arī tad, ja savienošana pārī neizdodas. Retranslatori redz pārlūka IP adresi un šifrētu signālu apmaiņu. STUN serveri redz pārlūka publisko IP adresi. Ielīmētā atslēga paliek vadības loga atmiņā. Logs to nesaglabā pārlūka krātuvē, neiekļauj adresē un nenosūta panelim. Noņemot savienojumu pārī, logs izdzēš atslēgu un pārtrauc savienojumu. Darbvirsmas lietotnes darbība **Atiestatīt savienošanu pārī** padara nokopētās saites nederīgas.
+
+Vadības logs lieto tos pašus skata iestatījumus, ko telefona vadības lapa. Tie glabājas lokālajā krātuvē ar nosaukumu `gs-remote-view-prefs` un nesatur savienošanas atslēgu.
+
 ## Saites uz citām vietnēm
 
 Saites uz GitHub un citām vietnēm ir parastas saites: pēc to atvēršanas attiecas attiecīgās vietnes pašas noteikumi.

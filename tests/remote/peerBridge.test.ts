@@ -6,7 +6,7 @@
  * tells a fellow phone from the desktop.
  */
 
-import { installPeerBridge, LOCAL_CHANNELS } from '../../src/ts/shells/remote/bridge/peer';
+import { installPeerBridge, installStandalonePeerBridge, LOCAL_CHANNELS } from '../../src/ts/shells/remote/bridge/peer';
 import { HELLO_RETRY_MS, HOST_ANSWER_TIMEOUT_MS } from '../../src/ts/core/remote/helloRepeat';
 import {
     APP_VERSION,
@@ -77,6 +77,150 @@ afterEach(() => {
 const flushAsync = async (): Promise<void> => {
     for (let i = 0; i < 20; i++) await Promise.resolve();
 };
+
+test('standalone bridge cancels an invoke without sending and releases the session', async () => {
+    jest.useFakeTimers();
+    const phone = new TransportStub('phone');
+    jest.spyOn(phone, 'leave').mockRejectedValueOnce(new Error('close failed'));
+    const dispose = installStandalonePeerBridge(phone, {
+        confirm: async () => () => false,
+        started: () => 1,
+        settled: jest.fn(),
+    });
+    const api = (globalThis as { api?: Record<string, (...args: unknown[]) => unknown> }).api;
+    if (!api) throw new Error('Bridge did not install');
+    await expect(api.fillExposure('challenge')).rejects.toThrow();
+    await expect(api.setGlobalDefault('boostTime', 10)).resolves.toBe(false);
+    await expect(api.setSetting('boostTime', 10)).resolves.toBe(false);
+    expect(phone.sent).toHaveLength(0);
+    dispose();
+    dispose();
+    await flushAsync();
+    expect(phone.leave).toHaveBeenCalledTimes(1);
+    expect((globalThis as { api?: object }).api).toBeUndefined();
+    jest.useRealTimers();
+    setRemoteConnectionState('connecting');
+    setRemoteHostPeerId(null);
+});
+
+test('a failed connection watcher registration removes earlier listeners', () => {
+    jest.useFakeTimers();
+    const phone = new TransportStub('phone');
+    const unsubscribe = jest.fn();
+    jest.spyOn(phone, 'onPeerJoin').mockReturnValue(unsubscribe);
+    jest.spyOn(phone, 'onPeerLeave').mockImplementation(() => {
+        throw new Error('registration failed');
+    });
+    expect(() =>
+        installStandalonePeerBridge(phone, { confirm: async () => () => true, started: () => 1, settled: jest.fn() }),
+    ).toThrow('registration failed');
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
+    jest.useRealTimers();
+});
+
+test('a transport without path-change notifications connects and disposes', () => {
+    jest.useFakeTimers();
+    const phone = new TransportStub('phone');
+    Object.defineProperty(phone, 'onPathChange', { value: undefined });
+    const dispose = installStandalonePeerBridge(phone, {
+        confirm: async () => () => true,
+        started: () => 1,
+        settled: jest.fn(),
+    });
+    phone.receiveFromPeer(hostHello, 'host');
+    expect(remoteConnectionState()).toBe('connected');
+    dispose();
+    expect(phone.left).toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
+    jest.useRealTimers();
+    setRemoteConnectionState('connecting');
+    setRemoteHostPeerId(null);
+});
+
+test('a rejected desktop response settles the standalone announcement', async () => {
+    jest.useFakeTimers();
+    const phone = new TransportStub('phone');
+    const settled = jest.fn();
+    const dispose = installStandalonePeerBridge(phone, { confirm: async () => () => true, started: () => 7, settled });
+    const api = (globalThis as { api?: Record<string, (...args: unknown[]) => unknown> }).api;
+    if (!api) throw new Error('Bridge did not install');
+    phone.receiveFromPeer(hostHello, 'host');
+    const pending = api.getSettings() as Promise<unknown>;
+    await flushAsync();
+    const sent = phone.sent.find(({ message }) => (message as { channel?: string }).channel === 'get-settings');
+    if (!sent) throw new Error('Invoke was not sent');
+    phone.receiveFromPeer({ t: 'result', id: (sent.message as { id: number }).id, ok: false, error: 'failed' }, 'host');
+    await expect(pending).rejects.toThrow('failed');
+    expect(settled).toHaveBeenCalledWith('get-settings', 7, undefined);
+    dispose();
+    jest.useRealTimers();
+    setRemoteConnectionState('connecting');
+    setRemoteHostPeerId(null);
+});
+
+test.each(['setGlobalDefault', 'setSetting'])(
+    'a reconnect between approval and %s dispatch cancels the write',
+    async (method) => {
+        jest.useFakeTimers();
+        const phone = new TransportStub('phone');
+        const decision = Promise.withResolvers<void>();
+        let generation = 0;
+        const dispose = installStandalonePeerBridge(phone, {
+            confirm: async () => {
+                const before = generation;
+                await decision.promise;
+                return () => generation === before;
+            },
+            started: () => 1,
+            settled: jest.fn(),
+        });
+        const api = (globalThis as { api?: Record<string, (...args: unknown[]) => unknown> }).api;
+        if (!api) throw new Error('Bridge did not install');
+        phone.receiveFromPeer(hostHello, 'host');
+        const pending = api[method]('boostTime', 10) as Promise<unknown>;
+        const reconnect = decision.promise.then(() => {
+            setRemoteConnectionState('offline');
+            generation++;
+            setRemoteConnectionState('connected');
+        });
+        decision.resolve();
+        await reconnect;
+        await expect(pending).resolves.toBe(false);
+        expect(phone.sent.filter(({ message }) => (message as { t?: string }).t === 'invoke')).toHaveLength(0);
+        dispose();
+        jest.useRealTimers();
+        setRemoteConnectionState('connecting');
+        setRemoteHostPeerId(null);
+    },
+);
+
+test.each([
+    ['runVotingCycleForChallenge', 'run-voting-cycle-for-challenge'],
+    ['voteAllChallengesManual', 'vote-all-challenges-manual'],
+])('standalone %s is sent once and remains unclear after reconnect', async (method, channel) => {
+    jest.useFakeTimers();
+    const phone = new TransportStub('phone');
+    const dispose = installStandalonePeerBridge(phone, {
+        confirm: async () => () => true,
+        started: () => 1,
+        settled: jest.fn(),
+    });
+    const api = (globalThis as { api?: Record<string, (...args: unknown[]) => unknown> }).api;
+    if (!api) throw new Error('Bridge did not install');
+    phone.receiveFromPeer(hostHello, 'host');
+    const pending = api[method]('challenge') as Promise<unknown>;
+    await flushAsync();
+    expect(phone.sent.filter(({ message }) => (message as { channel?: string }).channel === channel)).toHaveLength(1);
+    phone.emitLeave('host');
+    await expect(pending).resolves.toEqual(expect.objectContaining({ success: false, unclear: true }));
+    phone.receiveFromPeer(hostHello, 'host');
+    expect(phone.sent.filter(({ message }) => (message as { channel?: string }).channel === channel)).toHaveLength(1);
+    dispose();
+    jest.useRealTimers();
+    setRemoteConnectionState('connecting');
+    setRemoteHostPeerId(null);
+});
 
 describe('installPeerBridge (the phone bridge)', () => {
     let host: TransportStub;

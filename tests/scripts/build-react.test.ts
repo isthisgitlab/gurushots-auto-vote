@@ -57,6 +57,9 @@ const ENTRY_NAMES = [
     'headless',
     'preload',
     'preloadLogs',
+    'bookmarkletControl',
+    'bookmarkletLoader',
+    'bookmarkletPanel',
 ];
 
 const flush = async () => {
@@ -331,7 +334,7 @@ describe('scripts/build-react.ts', () => {
                 banner: {},
             });
 
-            expect(logged()).toContain('React build completed! (10 bundles)');
+            expect(logged()).toContain('React build completed! (13 bundles)');
             expect(exitSpy).not.toHaveBeenCalled();
         });
 
@@ -390,7 +393,7 @@ describe('scripts/build-react.ts', () => {
             expect(opts.sourcemap).toBe(true);
             expect(opts.define!['process.env.NODE_ENV']).toBe('"development"');
             expect(logged()).toContain('Skipping logs');
-            expect(logged()).toContain('(9 bundles)');
+            expect(logged()).toContain('(12 bundles)');
         });
 
         test('warns when no entry point exists', async () => {
