@@ -2468,7 +2468,7 @@ export const bookmarkletStandalone: typeof english.bookmarkletStandalone = {
     limits: 'Automātiska resursu tērēšana nav pieejama. Balsošanas laikā atstājiet šo cilni atvērtu.',
     reinstall: 'Lai izmantotu atsevišķu balsošanu, instalējiet jaunāko grāmatzīmi.',
     unavailable:
-        'Piesakieties un atveriet balsošanu vietnē GuruShots. Aizveriet paneli un vēlreiz atveriet grāmatzīmi.',
+        'Auto Vote nevarēja nolasīt šo lapu. Atveriet GuruShots sadaļu Active, aizveriet paneli un vēlreiz atveriet grāmatzīmi.',
     'pending-unavailable':
         'Vietnē GuruShots atveriet Current challenges un pārbaudiet pēdējo balsojumu. Pēc tam vēlreiz atveriet grāmatzīmi.',
     idle: 'Gatavs sākt.',

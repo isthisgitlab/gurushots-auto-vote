@@ -113,7 +113,7 @@ test('treats a refresh during the success event as uncertain', async () => {
 
 test('validates challenge timing and opens only the bound Vote control', () => {
     document.body.innerHTML =
-        '<my-challenges-current><challenges-item><app-active-challenge-action-button-component [type]="$ctrl.ActiveChallengeActionButtonType.VOTE"><div class="action-button"><i class="icon-voting"></i></div></app-active-challenge-action-button-component></challenges-item></my-challenges-current>';
+        '<ng1-challenges-joined><challenges-item><app-active-challenge-action-button-component [type]="$ctrl.ActiveChallengeActionButtonType.VOTE"><div class="action-button"><i class="icon-voting"></i></div></app-active-challenge-action-button-component></challenges-item></ng1-challenges-joined>';
     const member = { id: 'account', logged_in: true };
     const controller = {
         challenge: {
@@ -211,7 +211,7 @@ test('reads the current account and rejects logout', () => {
 
 test('refuses disabled, ambiguous, and missing Vote controls', () => {
     document.body.innerHTML =
-        '<my-challenges-current><challenges-item><app-active-challenge-action-button-component [type]="$ctrl.ActiveChallengeActionButtonType.VOTE"><div class="action-button"><i class="icon-voting"></i></div></app-active-challenge-action-button-component></challenges-item></my-challenges-current>';
+        '<ng1-challenges-joined><challenges-item><app-active-challenge-action-button-component [type]="$ctrl.ActiveChallengeActionButtonType.VOTE"><div class="action-button"><i class="icon-voting"></i></div></app-active-challenge-action-button-component></challenges-item></ng1-challenges-joined>';
     const controller = {
         challenge: {
             id: 'c',
@@ -435,7 +435,7 @@ test('a second ballot is blocked while a dispatch is in flight', async () => {
 
 test('does not open a Vote control while another dialog is visible', () => {
     document.body.innerHTML =
-        '<my-challenges-current><challenges-item><app-active-challenge-action-button-component [type]="$ctrl.ActiveChallengeActionButtonType.VOTE"><div class="action-button"><i class="icon-voting"></i></div></app-active-challenge-action-button-component></challenges-item></my-challenges-current><div role="dialog"></div>';
+        '<ng1-challenges-joined><challenges-item><app-active-challenge-action-button-component [type]="$ctrl.ActiveChallengeActionButtonType.VOTE"><div class="action-button"><i class="icon-voting"></i></div></app-active-challenge-action-button-component></challenges-item></ng1-challenges-joined><div role="dialog"></div>';
     const controller = {
         challenge: {
             id: 'c',
@@ -561,7 +561,7 @@ test('current account lookup supports numeric identities and fails closed on ser
     expect(readPageAccount(document, broken)).toBeNull();
     modal.remove();
     expect(readPageAccount(document, numeric)).toBeNull();
-    document.body.innerHTML = '<my-challenges-current></my-challenges-current>';
+    document.body.innerHTML = '<ng1-challenges-joined></ng1-challenges-joined>';
     expect(readPageAccount(document, numeric)).toBe('12');
 });
 
@@ -693,7 +693,7 @@ test('reports uncertain when the submit control throws after dispatch begins', a
 
 test('lists a mobile challenge and rejects a duplicate challenge row', () => {
     document.body.innerHTML =
-        '<my-challenges-current><challenges-item-mobile></challenges-item-mobile></my-challenges-current>';
+        '<ng1-challenges-joined><challenges-item-mobile></challenges-item-mobile></ng1-challenges-joined>';
     const controller = {
         challenge: {
             id: 2,
@@ -713,14 +713,14 @@ test('lists a mobile challenge and rejects a duplicate challenge row', () => {
         }),
     };
     expect(listPageChallenges(document, angular, 'account')?.[0].id).toBe('2');
-    const page = document.querySelector('my-challenges-current')!;
+    const page = document.querySelector('ng1-challenges-joined')!;
     page.append(page.firstElementChild!.cloneNode());
     expect(listPageChallenges(document, angular, 'account')).toBeNull();
 });
 
 test('uses the existing page injector when the modal does not inherit it', () => {
     const { modal } = fixture();
-    const page = document.createElement('my-challenges-current');
+    const page = document.createElement('ng1-challenges-joined');
     document.body.append(page);
     const angular: SiteAngular = {
         element: (element) => ({
@@ -835,7 +835,7 @@ test('account lookup failure after dispatch produces an uncertain result', async
 });
 
 test('rejects a malformed challenge controller and exposure', () => {
-    document.body.innerHTML = '<my-challenges-current><challenges-item></challenges-item></my-challenges-current>';
+    document.body.innerHTML = '<ng1-challenges-joined><challenges-item></challenges-item></ng1-challenges-joined>';
     const controller = {
         challenge: {
             id: 'c',

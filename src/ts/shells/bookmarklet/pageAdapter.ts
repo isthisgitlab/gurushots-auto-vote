@@ -10,6 +10,7 @@ export interface SiteAngular {
 }
 
 type SiteRecord = Record<string, unknown>;
+const ACTIVE_CHALLENGES_HOST = 'ng1-challenges-joined';
 
 export interface PageBallot {
     accountId: string;
@@ -60,7 +61,7 @@ function visible(doc: Document, candidate: Element): boolean {
 
 function existingMemberService(angular: SiteAngular, element: Element): { getCurrentMember(): unknown } | null {
     try {
-        const pages = element.ownerDocument.querySelectorAll('my-challenges-current');
+        const pages = element.ownerDocument.querySelectorAll(ACTIVE_CHALLENGES_HOST);
         const injector =
             angular.element(element).injector() ??
             (pages.length === 1 ? angular.element(pages[0]).injector() : undefined);
@@ -86,7 +87,7 @@ export function readPageAccount(doc: Document, angular: SiteAngular): string | n
     const modals = doc.querySelectorAll('modal-vote');
     if (modals.length > 1) return null;
     if (modals.length === 1) return account(angular, modals[0]);
-    const pages = doc.querySelectorAll('my-challenges-current');
+    const pages = doc.querySelectorAll(ACTIVE_CHALLENGES_HOST);
     return pages.length === 1 ? account(angular, pages[0]) : null;
 }
 
@@ -428,7 +429,7 @@ export interface PageChallenge {
 }
 
 export function listPageChallenges(doc: Document, angular: SiteAngular, runAccountId: string): PageChallenge[] | null {
-    const pages = doc.querySelectorAll('my-challenges-current');
+    const pages = doc.querySelectorAll(ACTIVE_CHALLENGES_HOST);
     if (pages.length !== 1 || account(angular, pages[0]) !== runAccountId) return null;
     const rows = [...pages[0].querySelectorAll('challenges-item, challenges-item-mobile')];
     const challenges: PageChallenge[] = [];

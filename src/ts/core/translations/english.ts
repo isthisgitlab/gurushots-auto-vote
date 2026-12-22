@@ -2432,7 +2432,8 @@ export const bookmarkletStandalone = {
     remoteWait: 'Stop voting and check the last vote if needed before opening Remote access.',
     limits: 'Automatic spending is unavailable. Keep this tab open while voting.',
     reinstall: 'Install the current bookmark to use standalone voting.',
-    unavailable: 'Sign in and open voting on GuruShots. Close this panel, then open the bookmark again.',
+    unavailable:
+        'Auto Vote could not read this page. Open Active challenges on GuruShots, then close and reopen this panel.',
     'pending-unavailable': 'Open Current challenges on GuruShots and check the last vote. Then reopen the bookmark.',
     idle: 'Ready to start.',
     starting: 'Starting voting.',

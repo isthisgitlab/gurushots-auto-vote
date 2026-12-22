@@ -22,7 +22,7 @@ test('installs a scoped platform and runs an offline page fixture', async () => 
         },
     });
     let account = 'account-fixture';
-    document.body.innerHTML = '<my-challenges-current></my-challenges-current>';
+    document.body.innerHTML = '<ng1-challenges-joined></ng1-challenges-joined>';
     const angular: SiteAngular = {
         element: () => ({
             controller: () => null,
