@@ -32,7 +32,7 @@ Ja atverat **attālinātās vadības savienošanas saiti**, savienošanas atslē
 
 ## Grāmatzīme vietnē GuruShots
 
-Noklikšķinot uz grāmatzīmes, pārlūks ielādē skriptu un paneli no GitHub Pages, nenosūtot atsauces adresi. Skripta pieprasījumā pārlūks norāda `https://gurushots.com` kā izcelsmes adresi. GitHub var reģistrēt jūsu IP adresi un pieprasītos failus. Panelis tikai atver attālināto vadību atsevišķā logā. GuruShots lapa var redzēt, ka panelis ir atvērts, kā arī to aizsegt vai noņemt.
+Noklikšķinot uz grāmatzīmes, pārlūks ielādē skriptu un paneli no GitHub Pages, nenosūtot atsauces adresi. Skripta pieprasījumā pārlūks norāda `https://gurushots.com` kā izcelsmes adresi. GitHub var reģistrēt jūsu IP adresi un pieprasītos failus. Panelis vada atsevišķo balsošanu un var atvērt attālināto vadību citā logā. Atsevišķās balsošanas iestatījumi un nepabeigta balsojuma atzīme glabājas pārlūkā. Atzīme nesatur balsojuma datus un bloķē citas tā paša konta cilnes. Vietnes datu dzēšana tos noņem. Konta un balsojuma dati paliek GuruShots cilnē un netiek sūtīti panelim. GuruShots lapa var redzēt, ka panelis ir atvērts, kā arī to aizsegt vai noņemt.
 
 Kad ielīmējat savienošanas saiti un izvēlaties **Savienot**, vadības logs sazinās ar iepriekš minētajiem Nostr retranslatoriem un STUN serveriem. Tie saņem savienojuma datus arī tad, ja savienošana pārī neizdodas. Retranslatori redz pārlūka IP adresi un šifrētu signālu apmaiņu. STUN serveri redz pārlūka publisko IP adresi. Ielīmētā atslēga paliek vadības loga atmiņā. Logs to nesaglabā pārlūka krātuvē, neiekļauj adresē un nenosūta panelim. Noņemot savienojumu pārī, logs izdzēš atslēgu un pārtrauc savienojumu. Darbvirsmas lietotnes darbība **Atiestatīt savienošanu pārī** padara nokopētās saites nederīgas.
 

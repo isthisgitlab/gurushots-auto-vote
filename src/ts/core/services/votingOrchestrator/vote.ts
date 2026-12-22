@@ -35,7 +35,11 @@ const submitVoteImages = async (
         );
 
     // Submit votes to target exposure (dynamic based on voting rules)
-    await pass.api.submitVotes(voteImages, pass.token, targetExposure, maxVotes);
+    const result = await pass.api.submitVotes(voteImages, pass.token, targetExposure, maxVotes);
+
+    if (result && 'outcome' in result && result.outcome !== 'confirmed') {
+        return { success: false, submissionOutcome: result.outcome, challenges: pass.allChallenges };
+    }
 
     if (cancellation.isCancelled()) {
         // The vote already went through, so the trigger is spent —

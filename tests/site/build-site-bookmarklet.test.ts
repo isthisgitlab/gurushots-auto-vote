@@ -30,6 +30,9 @@ test('stages the bookmarklet documents and pins the loader digest', () => {
         expect(installer).toContain(`sha384-${digest}`);
         expect(installer).toContain('/bookmarklet/1.2.3/loader.js');
         expect(installer).toContain('no-referrer');
+        expect(installer).toContain('Desktop pairing is optional.');
+        expect(installer).toContain('GuruShots automātiskā balsošana');
+        expect(installer).toContain('clearing site data removes them');
         for (const [dir, name] of [
             ['remote', 'bookmarkletPanel'],
             ['control', 'bookmarkletControl'],

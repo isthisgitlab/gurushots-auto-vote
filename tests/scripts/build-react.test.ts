@@ -343,6 +343,10 @@ describe('scripts/build-react.ts', () => {
             expect(mockVisionAssets.stageVisionWebAssets).toHaveBeenCalledWith(DIST);
             expect(mockVisionAssets.removeVisionWebAssets).not.toHaveBeenCalled();
             expect(esbuild.build.mock.calls[3][0].external).not.toContain('@huggingface/transformers');
+            const loader = esbuild.build.mock.calls.find(([options]) =>
+                options.outfile?.endsWith('bookmarkletLoader-bundle.js'),
+            );
+            expect(loader?.[0].external).toContain('@huggingface/transformers');
         });
 
         test('--lite clears the vision assets and leaves transformers out of every bundle', async () => {

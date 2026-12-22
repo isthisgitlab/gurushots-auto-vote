@@ -1199,6 +1199,19 @@ describe('cancellation checkpoints', () => {
 });
 
 describe('voting path', () => {
+    test('a failed vote pool read does not submit a vote', async () => {
+        const api = makeApi([makeChallenge()]);
+        api.getVoteImages.mockResolvedValue(invalid(null));
+        votingLogic.evaluateVotingDecision.mockReturnValue(
+            invalid({ shouldVote: true, voteReason: 'below threshold', targetExposure: 100 }),
+        );
+
+        const result = await runVotingPass('tok', null, deps(api));
+
+        expect(result.success).toBe(true);
+        expect(api.submitVotes).not.toHaveBeenCalled();
+    });
+
     test('votes to the evaluated target and paces via the injected delay', async () => {
         const api = makeApi([makeChallenge()]);
         const delayFn = jest.fn(() => 0);
@@ -1543,6 +1556,71 @@ describe('voteOnNewEntry — gate, arm, record', () => {
         await runVotingPass('tok', null, deps(api, { entryTracker: tracker }));
 
         expect(api.submitVotes).toHaveBeenCalled();
+        expect(tracker.set).toHaveBeenCalledWith('101', ['a', 'b']);
+    });
+
+    test.each([
+        ['blocked', false],
+        ['blocked', true],
+        ['uncertain', false],
+        ['uncertain', true],
+    ] as const)(
+        '%s submission stops the pass without recording (Stop during submission: %s)',
+        async (outcome, stop) => {
+            enableSetting();
+            const api = makeApi([withEntries(['a', 'b']), makeChallenge({ id: 202 })]);
+            const tracker = makeTracker({ 101: ['a'] });
+            votingLogic.evaluateVotingDecision.mockReturnValue({
+                shouldVote: true,
+                voteReason: 'new entry detected',
+                targetExposure: 100,
+                forcedByNewEntry: true,
+            });
+            const submitVotes: VotingPassDeps['api']['submitVotes'] = jest.fn(async () => {
+                cancellation.isCancelled.mockReturnValue(stop);
+                return { outcome };
+            });
+            const result = await runVotingPass(
+                'tok',
+                null,
+                deps(api, {
+                    api: { ...deps(api).api, submitVotes },
+                    entryTracker: tracker,
+                }),
+            );
+
+            expect(result).toMatchObject({ success: false, submissionOutcome: outcome });
+            expect(submitVotes).toHaveBeenCalledTimes(1);
+            expect(tracker.set).not.toHaveBeenCalled();
+            expect(votingLogic.evaluateVotingDecision).toHaveBeenCalledTimes(1);
+        },
+    );
+
+    test.each([false, true])('confirmed submission records the vote (Stop during submission: %s)', async (stop) => {
+        enableSetting();
+        const api = makeApi([withEntries(['a', 'b'])]);
+        const tracker = makeTracker({ 101: ['a'] });
+        votingLogic.evaluateVotingDecision.mockReturnValue({
+            shouldVote: true,
+            voteReason: 'new entry detected',
+            targetExposure: 100,
+            forcedByNewEntry: true,
+        });
+        const submitVotes: VotingPassDeps['api']['submitVotes'] = jest.fn(async () => {
+            cancellation.isCancelled.mockReturnValue(stop);
+            return { outcome: 'confirmed' as const };
+        });
+        const result = await runVotingPass(
+            'tok',
+            null,
+            deps(api, {
+                api: { ...deps(api).api, submitVotes },
+                entryTracker: tracker,
+            }),
+        );
+
+        expect(result.success).toBe(!stop);
+        if (stop) expect(result.message).toBe('Voting cancelled by user');
         expect(tracker.set).toHaveBeenCalledWith('101', ['a', 'b']);
     });
 

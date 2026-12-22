@@ -6,6 +6,7 @@ import { logsDir, currentLogFiles } from './files';
 import { logKind, writeDebug } from './debugLog';
 import { formatConsoleMessage, getTimeString, withIcon, LEVEL_ICONS } from './format';
 import { sanitizeForLog, redactMessage } from './sanitize';
+import { platform } from '../platform/port';
 
 import type { GuiLogSink, LogEntry, LogLevel } from './types';
 
@@ -55,6 +56,7 @@ const writeLog = (
     icon: string = LEVEL_ICONS[level],
     template?: LogEntry['template'],
 ) => {
+    if (platform().capabilities.suppressLogs) return;
     // The debug log gets the entry as passed in, before redaction, the length cap and the icon.
     const originalMessage = message;
     const originalData = data;
@@ -175,6 +177,7 @@ const startOperation = (
     category: string | null = null,
 ): number => {
     const startTime = Date.now();
+    if (platform().capabilities.suppressLogs) return startTime;
     operations.set(operationId, { startTime, message, level, category });
     writeLog(level, `🔄 ${message}...`, null, category);
     return startTime;
@@ -189,6 +192,7 @@ const endOperation = (
     successMessage: string | null = null,
     errorMessage: string | null = null,
 ): number | undefined => {
+    if (platform().capabilities.suppressLogs) return;
     const operation = operations.get(operationId);
     if (!operation) return;
 

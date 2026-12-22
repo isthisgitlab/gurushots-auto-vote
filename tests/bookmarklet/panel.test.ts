@@ -1,5 +1,12 @@
 /** @jest-environment @happy-dom/jest-environment */
-import { loaderBase, openPanel } from '../../src/ts/shells/bookmarklet/loader';
+import {
+    bootStandalone,
+    formatLimits,
+    loaderBase,
+    openPanel,
+    openStandalonePanel,
+} from '../../src/ts/shells/bookmarklet/loader';
+import type { StandaloneStatus } from '../../src/ts/shells/bookmarklet/messages';
 import { startPanel } from '../../src/ts/shells/bookmarklet/panel';
 
 describe('bookmarklet presentation', () => {
@@ -23,6 +30,225 @@ describe('bookmarklet presentation', () => {
             expect(loaderBase(url)).toBeNull();
     });
 
+    it('does not open a panel on another origin or inside a frame', () => {
+        const base = new URL('https://pages.example/bookmarklet/');
+        openPanel(window, document, base, 'https://wrong.example');
+        expect(document.querySelector('iframe')).toBeNull();
+        const original = Object.getOwnPropertyDescriptor(window, 'top');
+        Object.defineProperty(window, 'top', { configurable: true, value: {} });
+        try {
+            openPanel(window, document, base, window.location.origin);
+            expect(document.querySelector('iframe')).toBeNull();
+        } finally {
+            if (original) Object.defineProperty(window, 'top', original);
+            else Reflect.deleteProperty(window, 'top');
+        }
+    });
+
+    it('shows localized limits and explains zero targets', () => {
+        const limits = {
+            exposure: [50],
+            target: [0, 80],
+            finalExposure: [60],
+            finalTarget: [0],
+            finalWindow: [true, false],
+            finalWindowDuration: [3600],
+            lastMinuteThreshold: [10],
+            voteOnlyInLastMinute: [false, true],
+            voteBeforeFinalWindow: [false, true],
+            voteBeforeFinalWindowLeadMin: [15],
+        };
+        expect(formatLimits(limits, 'en')).toContain('A target of 0 uses its trigger.');
+        expect(formatLimits(limits, 'en')).toContain('Final window enabled: Yes, No');
+        expect(formatLimits(limits, 'lv')).toContain('Ja mērķis ir 0, izmanto tā slieksni.');
+        expect(formatLimits(limits, 'lv')).toContain('Beigu periods ieslēgts: Jā, Nē');
+    });
+
+    it('fails closed without a runtime while retaining the control window', async () => {
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const base = new URL('https://pages.example/bookmarklet/');
+        await bootStandalone(window, document, base, 'https://wrong.example');
+        expect(document.querySelector('iframe')).toBeNull();
+        await bootStandalone(window, document, base, window.location.origin);
+        const frame = document.querySelector('iframe')!;
+        const postMessage = jest.fn();
+        const frameWindow = { postMessage } as Pick<Window, 'postMessage'> as Window;
+        Object.defineProperty(frame, 'contentWindow', { value: frameWindow });
+        frame.dispatchEvent(new Event('load'));
+        expect(postMessage).toHaveBeenCalledWith({ type: 'init', status: 'unavailable' }, base.origin);
+        window.dispatchEvent(
+            new MessageEvent('message', { origin: base.origin, source: frameWindow, data: { type: 'start' } }),
+        );
+        expect(postMessage).toHaveBeenCalledTimes(1);
+        frame.dispatchEvent(new Event('bookmarklet-close'));
+        consoleError.mockRestore();
+    });
+
+    it('blocks handoff when a pending marker exists or storage is inaccessible', async () => {
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const base = new URL('https://pages.example/bookmarklet/');
+        const original = Object.getOwnPropertyDescriptor(window, 'localStorage');
+        try {
+            window.localStorage.setItem('gurushots-bookmarklet:pending:opaque', 'pending');
+            for (const inaccessible of [false, true]) {
+                if (inaccessible)
+                    Object.defineProperty(window, 'localStorage', {
+                        configurable: true,
+                        get: () => {
+                            throw new Error('blocked');
+                        },
+                    });
+                await bootStandalone(window, document, base, window.location.origin);
+                const frame = document.querySelector('iframe')!;
+                const postMessage = jest.fn();
+                const frameWindow = { postMessage } as Pick<Window, 'postMessage'> as Window;
+                Object.defineProperty(frame, 'contentWindow', { value: frameWindow });
+                frame.dispatchEvent(new Event('load'));
+                expect(postMessage).toHaveBeenCalledWith({ type: 'init', status: 'pending-unavailable' }, base.origin);
+                window.dispatchEvent(
+                    new MessageEvent('message', {
+                        origin: base.origin,
+                        source: frameWindow,
+                        data: { type: 'reconcile' },
+                    }),
+                );
+                expect(postMessage).toHaveBeenCalledTimes(1);
+                frame.dispatchEvent(new Event('bookmarklet-close'));
+            }
+        } finally {
+            if (original) Object.defineProperty(window, 'localStorage', original);
+            else Reflect.deleteProperty(window, 'localStorage');
+            window.localStorage.removeItem('gurushots-bookmarklet:pending:opaque');
+            consoleError.mockRestore();
+        }
+    });
+
+    it('cancels a pending boot on repeat launch without constructing a second runtime', async () => {
+        jest.resetModules();
+        const base = new URL('https://pages.example/bookmarklet/');
+        let finish: (value: null) => void = () => {};
+        const create = jest.fn(
+            () =>
+                new Promise<null>((resolve) => {
+                    finish = resolve;
+                }),
+        );
+        jest.doMock('../../src/ts/shells/bookmarklet/run/runtime', () => ({ createStandaloneRuntime: create }));
+        Object.defineProperty(window, 'angular', { configurable: true, value: { element: () => ({}) } });
+        try {
+            const pending = bootStandalone(window, document, base, window.location.origin);
+            await bootStandalone(window, document, base, window.location.origin);
+            expect(create).toHaveBeenCalledTimes(1);
+            finish(null);
+            await pending;
+            expect(document.querySelector('iframe')).toBeNull();
+        } finally {
+            Reflect.deleteProperty(window, 'angular');
+            jest.dontMock('../../src/ts/shells/bookmarklet/run/runtime');
+        }
+    });
+
+    it('disposes a runtime that finishes after boot was cancelled', async () => {
+        jest.resetModules();
+        const base = new URL('https://pages.example/bookmarklet/');
+        const dispose = jest.fn().mockResolvedValue(undefined);
+        let finish: (value: { controller: { dispose: typeof dispose } }) => void = () => {};
+        const create = jest.fn(
+            () =>
+                new Promise<{ controller: { dispose: typeof dispose } }>((resolve) => {
+                    finish = resolve;
+                }),
+        );
+        jest.doMock('../../src/ts/shells/bookmarklet/run/runtime', () => ({ createStandaloneRuntime: create }));
+        Object.defineProperty(window, 'angular', { configurable: true, value: { element: () => ({}) } });
+        try {
+            const pending = bootStandalone(window, document, base, window.location.origin);
+            await bootStandalone(window, document, base, window.location.origin);
+            finish({ controller: { dispose } });
+            await pending;
+            expect(dispose).toHaveBeenCalledTimes(1);
+            expect(document.querySelector('iframe')).toBeNull();
+        } finally {
+            Reflect.deleteProperty(window, 'angular');
+            jest.dontMock('../../src/ts/shells/bookmarklet/run/runtime');
+        }
+    });
+
+    it('shows unavailable if runtime initialization throws', async () => {
+        jest.resetModules();
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const base = new URL('https://pages.example/bookmarklet/');
+        jest.doMock('../../src/ts/shells/bookmarklet/run/runtime', () => ({
+            createStandaloneRuntime: jest.fn().mockRejectedValue(new Error('failed')),
+        }));
+        Object.defineProperty(window, 'angular', { configurable: true, value: { element: () => ({}) } });
+        try {
+            await bootStandalone(window, document, base, window.location.origin);
+            const frame = document.querySelector('iframe')!;
+            const postMessage = jest.fn();
+            Object.defineProperty(frame, 'contentWindow', { value: { postMessage } });
+            frame.dispatchEvent(new Event('load'));
+            expect(postMessage).toHaveBeenCalledWith({ type: 'init', status: 'unavailable' }, base.origin);
+            frame.dispatchEvent(new Event('bookmarklet-close'));
+        } finally {
+            Reflect.deleteProperty(window, 'angular');
+            jest.dontMock('../../src/ts/shells/bookmarklet/run/runtime');
+            consoleError.mockRestore();
+        }
+    });
+
+    it('connects a successful runtime to the panel and shows its effective limits', async () => {
+        jest.resetModules();
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const base = new URL('https://pages.example/bookmarklet/');
+        const command = jest.fn();
+        const limits = {
+            exposure: [35],
+            target: [0],
+            finalExposure: [50],
+            finalTarget: [75],
+            finalWindow: [true],
+            finalWindowDuration: [3600],
+            lastMinuteThreshold: [10],
+            voteOnlyInLastMinute: [false],
+            voteBeforeFinalWindow: [false],
+            voteBeforeFinalWindowLeadMin: [15],
+        };
+        const controls = {
+            status: () => 'idle' as const,
+            limits: () => formatLimits(limits, 'en'),
+            command,
+            requestClose: () => true,
+            subscribe: () => () => {},
+        };
+        const create = jest.fn().mockResolvedValue({
+            controller: { dispose: jest.fn().mockResolvedValue(undefined) },
+            settings: () => ({ exposure: 80, exposureTarget: 0 }),
+            setSetting: jest.fn().mockReturnValue(true),
+            controls: (format: (value: typeof limits) => string) => {
+                expect(format(limits)).toContain('Exposure trigger (%): 35');
+                return controls;
+            },
+        });
+        jest.doMock('../../src/ts/shells/bookmarklet/run/runtime', () => ({ createStandaloneRuntime: create }));
+        Object.defineProperty(window, 'angular', { configurable: true, value: { element: () => ({}) } });
+        try {
+            await bootStandalone(window, document, base, window.location.origin);
+            expect(create).toHaveBeenCalledTimes(1);
+            const frame = document.querySelector('iframe')!;
+            const postMessage = jest.fn();
+            const frameWindow = { postMessage } as Pick<Window, 'postMessage'> as Window;
+            Object.defineProperty(frame, 'contentWindow', { value: frameWindow });
+            frame.dispatchEvent(new Event('load'));
+            expect(postMessage).toHaveBeenCalledWith({ type: 'init', status: 'idle' }, base.origin);
+            frame.dispatchEvent(new Event('bookmarklet-close'));
+        } finally {
+            Reflect.deleteProperty(window, 'angular');
+            jest.dontMock('../../src/ts/shells/bookmarklet/run/runtime');
+            consoleError.mockRestore();
+        }
+    });
+
     it('removes its own script after loading, including when its script URL is rejected', () => {
         for (const src of [
             'https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/1/loader.js',
@@ -40,6 +266,109 @@ describe('bookmarklet presentation', () => {
             } finally {
                 Reflect.deleteProperty(document, 'currentScript');
             }
+        }
+    });
+
+    it.each([
+        [true, false],
+        [false, true],
+        [true, true],
+    ])('preserves attachment failure when stop=%s and close=%s throw', (stopThrows, closeThrows) => {
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const setupError = new Error('attach failed');
+        const command = jest.fn(() => {
+            if (stopThrows) throw new Error('stop failed');
+        });
+        const requestClose = jest.fn(() => {
+            if (closeThrows) throw new Error('close failed');
+            return true;
+        });
+        const controls = {
+            status: () => 'idle' as const,
+            limits: () => '80%',
+            command,
+            requestClose,
+            subscribe: () => () => {},
+        };
+        const base = new URL('https://pages.example/bookmarklet/');
+        const append = jest.spyOn(document.body, 'append').mockImplementationOnce(() => {
+            throw setupError;
+        });
+        try {
+            let caught: unknown;
+            try {
+                openStandalonePanel({ win: window, doc: document, base, hostOrigin: window.location.origin, controls });
+            } catch (error) {
+                caught = error;
+            }
+            expect(caught).toBe(setupError);
+            expect(command).toHaveBeenCalledWith('stop');
+            expect(requestClose).toHaveBeenCalledTimes(1);
+            append.mockRestore();
+            openPanel(window, document, base, window.location.origin);
+            const frame = document.querySelector('iframe');
+            expect(frame).not.toBeNull();
+            frame?.dispatchEvent(new Event('bookmarklet-close'));
+        } finally {
+            append.mockRestore();
+            consoleError.mockRestore();
+        }
+    });
+
+    it('contains an entry boot attachment failure and permits a later launch', async () => {
+        jest.resetModules();
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const originalOrigin = Object.getOwnPropertyDescriptor(window.location, 'origin');
+        const command = jest.fn();
+        const requestClose = jest.fn().mockReturnValue(true);
+        const controls = {
+            status: () => 'idle' as const,
+            limits: () => '80%',
+            command,
+            requestClose,
+            subscribe: () => () => {},
+        };
+        const create = jest.fn().mockResolvedValue({
+            controller: { dispose: jest.fn().mockResolvedValue(undefined) },
+            settings: () => ({ exposure: 80, exposureTarget: 0 }),
+            setSetting: jest.fn().mockReturnValue(true),
+            controls: () => controls,
+        });
+        jest.doMock('../../src/ts/shells/bookmarklet/run/runtime', () => ({ createStandaloneRuntime: create }));
+        Object.defineProperty(window, 'angular', { configurable: true, value: { element: () => ({}) } });
+        Object.defineProperty(window.location, 'origin', { configurable: true, value: 'https://gurushots.com' });
+        const script = document.createElement('script');
+        script.src = 'https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/1.2.3/loader.js';
+        Object.defineProperty(document, 'currentScript', { configurable: true, value: script });
+        const append = jest.spyOn(document.body, 'append').mockImplementationOnce(() => {
+            throw new Error('attach failed');
+        });
+        try {
+            jest.isolateModules(() => {
+                jest.requireActual('../../src/ts/shells/bookmarklet/loader');
+            });
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+            expect(command).toHaveBeenCalledWith('stop');
+            expect(requestClose).toHaveBeenCalledTimes(1);
+            append.mockRestore();
+            Reflect.deleteProperty(document, 'currentScript');
+            await bootStandalone(
+                window,
+                document,
+                new URL('https://pages.example/bookmarklet/'),
+                'https://gurushots.com',
+            );
+            const frame = document.querySelector('iframe');
+            expect(frame).not.toBeNull();
+            frame?.dispatchEvent(new Event('bookmarklet-close'));
+        } finally {
+            append.mockRestore();
+            Reflect.deleteProperty(document, 'currentScript');
+            Reflect.deleteProperty(window, 'angular');
+            if (originalOrigin) Object.defineProperty(window.location, 'origin', originalOrigin);
+            else Reflect.deleteProperty(window.location, 'origin');
+            jest.dontMock('../../src/ts/shells/bookmarklet/run/runtime');
+            consoleError.mockRestore();
         }
     });
 
@@ -86,6 +415,26 @@ describe('bookmarklet presentation', () => {
         consoleError.mockRestore();
     });
 
+    it('closes a frame left by the retained loader', () => {
+        const frame = document.createElement('div');
+        frame.id = 'gurushots-auto-vote-bookmarklet';
+        const close = jest.fn();
+        frame.addEventListener('bookmarklet-close', close);
+        document.body.append(frame);
+        openPanel(window, document, new URL('https://pages.example/bookmarklet/'), window.location.origin);
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
+    it('routes a retained loader frame through the existing close event during boot', async () => {
+        const frame = document.createElement('div');
+        frame.id = 'gurushots-auto-vote-bookmarklet';
+        const close = jest.fn();
+        frame.addEventListener('bookmarklet-close', close);
+        document.body.append(frame);
+        await bootStandalone(window, document, new URL('https://pages.example/bookmarklet/'), window.location.origin);
+        expect(close).toHaveBeenCalledTimes(1);
+    });
+
     it('mounts only after the parent sends the exact initialization message', () => {
         const postMessage = jest.fn();
         const parent = { postMessage } as Pick<Window, 'postMessage'> as Window;
@@ -113,7 +462,264 @@ describe('bookmarklet presentation', () => {
         );
         if (original) Object.defineProperty(window, 'parent', original);
         expect(root.querySelector('a')?.rel).toBe('noopener noreferrer');
-        expect(root.querySelector('button')?.textContent).toBe('Close');
+        expect(root.querySelector('[role="status"]')?.textContent).toContain('Install the current bookmark');
+        expect(root.querySelector<HTMLButtonElement>('button')?.disabled).toBe(true);
+    });
+
+    it('passes validated commands to the control port and keeps the panel open during settlement', () => {
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const base = new URL('https://pages.example/bookmarklet/');
+        const command = jest.fn();
+        const close = jest.fn().mockReturnValueOnce(false).mockReturnValue(true);
+        const unsubscribe = jest.fn();
+        const save = jest.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+        let publish: (status: StandaloneStatus) => void = () => {};
+        let state: StandaloneStatus = 'idle';
+        let limits = 'Exposure target: 80%';
+        const controls = {
+            status: () => state,
+            limits: () => limits,
+            command,
+            requestClose: close,
+            settings: { read: () => ({ exposure: 80, exposureTarget: 0 }), save },
+            subscribe: (listener: (status: StandaloneStatus) => void) => {
+                publish = listener;
+                return unsubscribe;
+            },
+        };
+        openStandalonePanel({ win: window, doc: document, base, hostOrigin: window.location.origin, controls });
+        const frame = document.querySelector('iframe')!;
+        const postMessage = jest.fn();
+        const frameWindow = { postMessage } as Pick<Window, 'postMessage'> as Window;
+        Object.defineProperty(frame, 'contentWindow', { value: frameWindow });
+        frame.dispatchEvent(new Event('load'));
+        expect(postMessage).toHaveBeenCalledWith({ type: 'init', status: 'idle' }, base.origin);
+        publish('running');
+        expect(postMessage).toHaveBeenLastCalledWith({ type: 'status', status: 'running' }, base.origin);
+        for (const data of [{ type: 'start', extra: 1 }, { type: 'unknown' }])
+            window.dispatchEvent(new MessageEvent('message', { origin: base.origin, source: frameWindow, data }));
+        expect(command).not.toHaveBeenCalled();
+        const confirm = jest.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+        Object.defineProperty(window, 'confirm', { configurable: true, value: confirm });
+        state = 'running';
+        window.dispatchEvent(
+            new MessageEvent('message', { origin: base.origin, source: frameWindow, data: { type: 'start' } }),
+        );
+        state = 'idle';
+        limits = '';
+        window.dispatchEvent(
+            new MessageEvent('message', { origin: base.origin, source: frameWindow, data: { type: 'start' } }),
+        );
+        expect(confirm).not.toHaveBeenCalled();
+        limits = 'Exposure target: 80%';
+        window.dispatchEvent(
+            new MessageEvent('message', { origin: base.origin, source: frameWindow, data: { type: 'start' } }),
+        );
+        expect(command).not.toHaveBeenCalled();
+        const language = jest.spyOn(window.navigator, 'language', 'get').mockReturnValue('lv-LV');
+        window.dispatchEvent(
+            new MessageEvent('message', { origin: base.origin, source: frameWindow, data: { type: 'start' } }),
+        );
+        expect(command).toHaveBeenCalledWith('start');
+        expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('Exposure target: 80%'));
+        expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('Sākt automātisko balsošanu'));
+        expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('Vispirms apturiet citas Auto Vote sesijas.'));
+        language.mockRestore();
+        confirm.mockClear();
+        window.dispatchEvent(
+            new MessageEvent('message', { origin: base.origin, source: frameWindow, data: { type: 'reconcile' } }),
+        );
+        expect(confirm).not.toHaveBeenCalled();
+        state = 'uncertain';
+        confirm.mockReset().mockReturnValueOnce(false).mockReturnValueOnce(true);
+        command.mockClear();
+        const reconcileLanguage = jest.spyOn(window.navigator, 'language', 'get').mockReturnValue('lv-LV');
+        window.dispatchEvent(
+            new MessageEvent('message', { origin: base.origin, source: frameWindow, data: { type: 'reconcile' } }),
+        );
+        expect(command).not.toHaveBeenCalled();
+        expect(confirm).toHaveBeenLastCalledWith('Vai pārbaudījāt pēdējo balsojumu vietnē GuruShots?');
+        reconcileLanguage.mockRestore();
+        window.dispatchEvent(
+            new MessageEvent('message', { origin: base.origin, source: frameWindow, data: { type: 'reconcile' } }),
+        );
+        expect(command).toHaveBeenCalledTimes(1);
+        expect(command).toHaveBeenCalledWith('reconcile');
+        expect(confirm).toHaveBeenLastCalledWith('Have you checked the last vote on GuruShots?');
+        state = 'idle';
+        command.mockClear();
+        confirm.mockImplementationOnce(() => {
+            window.dispatchEvent(new Event('pagehide'));
+            return true;
+        });
+        window.dispatchEvent(
+            new MessageEvent('message', { origin: base.origin, source: frameWindow, data: { type: 'start' } }),
+        );
+        expect(command).toHaveBeenCalledWith('stop');
+        expect(command).not.toHaveBeenCalledWith('start');
+        command.mockClear();
+        const prompt = jest
+            .fn()
+            .mockReturnValueOnce(null)
+            .mockReturnValueOnce('bad')
+            .mockReturnValueOnce('75')
+            .mockReturnValueOnce('0');
+        const alert = jest.fn();
+        Object.defineProperty(window, 'prompt', { configurable: true, value: prompt });
+        Object.defineProperty(window, 'alert', { configurable: true, value: alert });
+        state = 'running';
+        window.dispatchEvent(
+            new MessageEvent('message', { origin: base.origin, source: frameWindow, data: { type: 'edit-exposure' } }),
+        );
+        expect(prompt).not.toHaveBeenCalled();
+        state = 'idle';
+        for (const type of ['edit-exposure', 'edit-exposure', 'edit-exposure', 'edit-target'])
+            window.dispatchEvent(
+                new MessageEvent('message', { origin: base.origin, source: frameWindow, data: { type } }),
+            );
+        expect(save).toHaveBeenNthCalledWith(1, 'exposure', 75);
+        expect(save).toHaveBeenNthCalledWith(2, 'exposureTarget', 0);
+        expect(alert).toHaveBeenCalledTimes(2);
+        expect(command).not.toHaveBeenCalled();
+        const editLanguage = jest.spyOn(window.navigator, 'language', 'get').mockReturnValue('lv-LV');
+        prompt.mockReturnValueOnce(null);
+        window.dispatchEvent(
+            new MessageEvent('message', { origin: base.origin, source: frameWindow, data: { type: 'edit-target' } }),
+        );
+        expect(prompt).toHaveBeenLastCalledWith(expect.stringContaining('Kopējais ekspozīcijas mērķis'), '0');
+        editLanguage.mockRestore();
+        Reflect.deleteProperty(window, 'prompt');
+        Reflect.deleteProperty(window, 'alert');
+        window.dispatchEvent(
+            new MessageEvent('message', { origin: base.origin, source: frameWindow, data: { type: 'stop' } }),
+        );
+        expect(command).toHaveBeenLastCalledWith('stop');
+        command.mockClear();
+        window.dispatchEvent(new Event('pagehide'));
+        expect(command).toHaveBeenCalledWith('stop');
+        Reflect.deleteProperty(window, 'confirm');
+        openStandalonePanel({ win: window, doc: document, base, hostOrigin: window.location.origin, controls });
+        expect(document.querySelector('iframe')).toBe(frame);
+        expect(command).toHaveBeenLastCalledWith('stop');
+        publish('idle');
+        expect(document.querySelector('iframe')).toBeNull();
+        frame.dispatchEvent(new Event('bookmarklet-close'));
+        expect(unsubscribe).toHaveBeenCalledTimes(1);
+        command.mockClear();
+        window.dispatchEvent(new Event('pagehide'));
+        expect(command).not.toHaveBeenCalled();
+        consoleError.mockRestore();
+    });
+
+    it('stops and restores a removed panel until settlement finishes', async () => {
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const base = new URL('https://pages.example/bookmarklet/');
+        let publish: (status: StandaloneStatus) => void = () => {};
+        const command = jest.fn();
+        const close = jest.fn().mockReturnValueOnce(false).mockReturnValue(true);
+        const controls = {
+            status: () => 'running' as const,
+            limits: () => 'Exposure target: 80%',
+            command,
+            requestClose: close,
+            subscribe: (listener: (status: StandaloneStatus) => void) => {
+                publish = listener;
+                return () => {};
+            },
+        };
+        openStandalonePanel({ win: window, doc: document, base, hostOrigin: window.location.origin, controls });
+        const frame = document.querySelector('iframe')!;
+        frame.remove();
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        expect(command).toHaveBeenCalledWith('stop');
+        expect(document.querySelector('iframe')).toBe(frame);
+        publish('idle');
+        expect(document.querySelector('iframe')).toBeNull();
+        consoleError.mockRestore();
+    });
+
+    it('cleans up an unexpectedly removed panel when no submission is settling', async () => {
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const base = new URL('https://pages.example/bookmarklet/');
+        const command = jest.fn();
+        const controls = {
+            status: () => 'idle' as const,
+            limits: () => '80%',
+            command,
+            requestClose: () => true,
+            subscribe: () => () => {},
+        };
+        openStandalonePanel({ win: window, doc: document, base, hostOrigin: window.location.origin, controls });
+        document.querySelector('iframe')!.remove();
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        expect(command).toHaveBeenCalledWith('stop');
+        expect(document.querySelector('iframe')).toBeNull();
+        consoleError.mockRestore();
+    });
+
+    it('stops when an ancestor containing the panel is removed', async () => {
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const base = new URL('https://pages.example/bookmarklet/');
+        const wrapper = document.createElement('div');
+        document.body.append(wrapper);
+        const append = jest.spyOn(document.body, 'append').mockImplementation((...nodes) => wrapper.append(...nodes));
+        const command = jest.fn();
+        const controls = {
+            status: () => 'idle' as const,
+            limits: () => '80%',
+            command,
+            requestClose: () => true,
+            subscribe: () => () => {},
+        };
+        openStandalonePanel({ win: window, doc: document, base, hostOrigin: window.location.origin, controls });
+        wrapper.remove();
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        expect(command).toHaveBeenCalledWith('stop');
+        append.mockRestore();
+        consoleError.mockRestore();
+    });
+
+    it('ignores a settings command when the port has no settings', () => {
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const base = new URL('https://pages.example/bookmarklet/');
+        const controls = {
+            status: () => 'idle' as const,
+            limits: () => '80%',
+            command: jest.fn(),
+            requestClose: () => true,
+            subscribe: () => () => {},
+        };
+        openStandalonePanel({ win: window, doc: document, base, hostOrigin: window.location.origin, controls });
+        const frame = document.querySelector('iframe')!;
+        const frameWindow = { postMessage: jest.fn() } as Pick<Window, 'postMessage'> as Window;
+        Object.defineProperty(frame, 'contentWindow', { value: frameWindow });
+        window.dispatchEvent(
+            new MessageEvent('message', { origin: base.origin, source: frameWindow, data: { type: 'edit-exposure' } }),
+        );
+        expect(controls.command).not.toHaveBeenCalled();
+        frame.dispatchEvent(new Event('bookmarklet-close'));
+        consoleError.mockRestore();
+    });
+
+    it('stops if the site removes and immediately reinserts the panel', async () => {
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const base = new URL('https://pages.example/bookmarklet/');
+        const command = jest.fn();
+        const controls = {
+            status: () => 'running' as const,
+            limits: () => '80%',
+            command,
+            requestClose: () => true,
+            subscribe: () => () => {},
+        };
+        openStandalonePanel({ win: window, doc: document, base, hostOrigin: window.location.origin, controls });
+        const frame = document.querySelector('iframe')!;
+        frame.remove();
+        document.body.append(frame);
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        expect(command).toHaveBeenCalledWith('stop');
+        expect(document.querySelector('iframe')).toBeNull();
+        consoleError.mockRestore();
     });
 
     it('provides Latvian controls and targets the verified parent on close', () => {
@@ -125,6 +731,9 @@ describe('bookmarklet presentation', () => {
         const origin = 'https://host.example';
         try {
             startPanel(window, document, origin);
+            window.dispatchEvent(
+                new MessageEvent('message', { origin, source: parent, data: { type: 'status', status: 'idle' } }),
+            );
             for (const data of [null, 'init', { unrelated: 'init' }, { type: 'close' }, { type: 'init' }]) {
                 window.dispatchEvent(new MessageEvent('message', { origin, source: parent, data }));
             }
@@ -132,12 +741,88 @@ describe('bookmarklet presentation', () => {
             window.dispatchEvent(new MessageEvent('message', { origin, source: parent, data: { type: 'init' } }));
             expect(document.documentElement.lang).toBe('lv');
             expect(document.querySelector('a')?.textContent).toBe('Atvērt attālināto piekļuvi');
-            document.querySelector('button')?.click();
+            [...document.querySelectorAll('button')].find((button) => button.textContent === 'Aizvērt')?.click();
             expect(postMessage).toHaveBeenCalledWith({ type: 'close' }, origin);
         } finally {
             if (original) Object.defineProperty(window, 'parent', original);
             document.documentElement.lang = '';
             language.mockRestore();
+        }
+    });
+
+    it('accepts bounded status only from the parent and sends distinct commands', () => {
+        const postMessage = jest.fn();
+        const parent = { postMessage } as Pick<Window, 'postMessage'> as Window;
+        const original = Object.getOwnPropertyDescriptor(window, 'parent');
+        Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+        document.body.innerHTML = '<div id="root"></div>';
+        const origin = 'https://host.example';
+        try {
+            startPanel(window, document, origin);
+            const send = (data: object, source = parent, from = origin): void => {
+                window.dispatchEvent(new MessageEvent('message', { origin: from, source, data }));
+            };
+            send({ type: 'init' });
+            const buttons = [...document.querySelectorAll('button')];
+            const [start, stop, reconcile] = buttons;
+            const link = document.querySelector('a')!;
+            expect(link.hasAttribute('href')).toBe(true);
+            for (const data of [
+                { type: 'status', status: 'idle', extra: 1 },
+                { type: 'status', status: 'other' },
+            ])
+                send(data);
+            send({ type: 'status', status: 'idle' }, window);
+            send({ type: 'status', status: 'idle' }, parent, 'https://wrong.example');
+            expect(start.disabled).toBe(true);
+            send({ type: 'status', status: 'idle' });
+            expect(start.disabled).toBe(false);
+            start.click();
+            expect(postMessage).toHaveBeenLastCalledWith({ type: 'start' }, origin);
+            expect(link.hasAttribute('href')).toBe(false);
+            send({ type: 'status', status: 'stopping' });
+            expect(stop.disabled).toBe(false);
+            stop.click();
+            expect(postMessage).toHaveBeenLastCalledWith({ type: 'stop' }, origin);
+            send({ type: 'status', status: 'uncertain' });
+            expect(link.getAttribute('aria-disabled')).toBe('true');
+            expect(reconcile.hidden).toBe(false);
+            reconcile.click();
+            expect(postMessage).toHaveBeenLastCalledWith({ type: 'reconcile' }, origin);
+            send({ type: 'status', status: 'idle' });
+            expect(link.target).toBe('_blank');
+            expect(link.rel).toBe('noopener noreferrer');
+            expect(link.hasAttribute('href')).toBe(true);
+            send({ type: 'status', status: 'pending-unavailable' });
+            expect(start.hidden).toBe(true);
+            expect(reconcile.hidden).toBe(true);
+            expect(buttons[3].hidden).toBe(true);
+            expect(buttons[4].hidden).toBe(true);
+            expect(link.hasAttribute('href')).toBe(false);
+            expect(link.hidden).toBe(true);
+        } finally {
+            if (original) Object.defineProperty(window, 'parent', original);
+        }
+    });
+
+    it('applies the initial standalone status before allowing pairing', () => {
+        const parent = { postMessage: jest.fn() } as Pick<Window, 'postMessage'> as Window;
+        const original = Object.getOwnPropertyDescriptor(window, 'parent');
+        Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+        document.body.innerHTML = '<div id="root"></div>';
+        try {
+            startPanel(window, document, 'https://host.example');
+            window.dispatchEvent(
+                new MessageEvent('message', {
+                    origin: 'https://host.example',
+                    source: parent,
+                    data: { type: 'init', status: 'uncertain' },
+                }),
+            );
+            expect(document.querySelector('a')?.hasAttribute('href')).toBe(false);
+            expect(document.querySelector('[role="status"]')?.textContent).toContain('Check the last vote');
+        } finally {
+            if (original) Object.defineProperty(window, 'parent', original);
         }
     });
 });

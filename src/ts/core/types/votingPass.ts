@@ -48,7 +48,9 @@ import type { OperationRecord } from '../scenarios/runtime';
 export interface VotingPassApi {
     getActiveChallenges(...args: Parameters<typeof GetActiveChallenges>): ReturnType<typeof GetActiveChallenges>;
     getVoteImages(...args: Parameters<typeof GetVoteImages>): ReturnType<typeof GetVoteImages>;
-    submitVotes(...args: Parameters<typeof SubmitVotes>): ReturnType<typeof SubmitVotes>;
+    submitVotes(
+        ...args: Parameters<typeof SubmitVotes>
+    ): Promise<Awaited<ReturnType<typeof SubmitVotes>> | VoteSubmissionOutcome>;
     applyBoost(...args: Parameters<typeof ApplyBoost>): ReturnType<typeof ApplyBoost>;
     applyBoostToEntry(...args: Parameters<typeof ApplyBoostToEntry>): ReturnType<typeof ApplyBoostToEntry>;
     applyTurbo(...args: Parameters<typeof ApplyTurbo>): ReturnType<typeof ApplyTurbo>;
@@ -72,6 +74,8 @@ export interface VotingPassApi {
     ): ReturnType<typeof GetMyCompletedChallenges>;
     getMyMissions?(...args: Parameters<typeof GetMyMissions>): ReturnType<typeof GetMyMissions>;
 }
+
+export type VoteSubmissionOutcome = { outcome: 'confirmed' | 'blocked' | 'uncertain' };
 
 export type ScenarioStateLedger = ReturnType<typeof CreateScenarioStateLedger>;
 
@@ -111,6 +115,7 @@ export interface VotingPassDeps {
 /** What a voting pass resolves with. `challenges` is the full active list this cycle fetched. */
 export interface VotingPassResult {
     success: boolean;
+    submissionOutcome?: 'blocked' | 'uncertain';
     message?: string;
     error?: string;
     challenges?: Challenge[];

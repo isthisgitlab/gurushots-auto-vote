@@ -32,7 +32,7 @@ The **remote-control page** (`/remote/`) also keeps these items, and only when y
 
 ## Bookmarklet on GuruShots
 
-When you click the bookmark, your browser requests the loader and panel from GitHub Pages with the referrer suppressed. The loader request identifies `https://gurushots.com` as its origin. GitHub may log your IP address and the requested files. The panel only opens the separate Remote access window. The GuruShots page can see that the panel is open and can cover or remove it.
+When you click the bookmark, your browser requests the loader and panel from GitHub Pages with the referrer suppressed. The loader request identifies `https://gurushots.com` as its origin. GitHub may log your IP address and the requested files. The panel controls standalone voting and can open the separate Remote access window. Standalone settings and a pending vote marker are stored in your browser. The marker contains no ballot details and blocks other tabs of the same account. Clearing site data removes them. Account and ballot details stay in the GuruShots tab and are not sent to the panel. The GuruShots page can see that the panel is open and can cover or remove it.
 
 When you paste a pairing link and choose **Connect**, the control window contacts the Nostr relays and STUN servers listed above. They receive connection data even if pairing fails. The relays see the browser's IP address and encrypted signaling. The STUN servers see the browser's public IP address. The control window keeps the pasted key in memory. It does not save the key in browser storage, include it in the window address, or share it with the panel. **Forget pairing** clears the key and closes the connection. **Reset pairing** in the desktop app revokes copied links.
 

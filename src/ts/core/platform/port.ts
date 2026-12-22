@@ -333,6 +333,8 @@ export type PlatformWindows = {
  * on state that changes at runtime is a function; the rest are constants.
  */
 export type PlatformCapabilities = {
+    /** Suppress log payloads before they reach any logger sink or operation state. */
+    suppressLogs?: boolean;
     /**
      * Which runtime this is, as the installation scenario names its owner (types/config.ts InstallationExecutor): only the
      * runtime the assignment names publishes the installation's settings. Every shell supplies its own.

@@ -133,7 +133,10 @@ const perEntryOptions: Record<EntryName, BuildOptions> = {
     remote: { external: [...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS], banner: REQUIRE_SHIM },
     remoteLoader: { external: [...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS], banner: REQUIRE_SHIM },
     bookmarkletControl: { external: [...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS], banner: REQUIRE_SHIM },
-    bookmarkletLoader: { external: [...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS], banner: REQUIRE_SHIM },
+    bookmarkletLoader: {
+        external: [...new Set([...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS, '@huggingface/transformers'])],
+        banner: REQUIRE_SHIM,
+    },
     bookmarkletPanel: { external: [...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS], banner: REQUIRE_SHIM },
     // Headless background entry: like the Electron entries, externalize
     // Capacitor packages — the headless cycle never touches them (it
