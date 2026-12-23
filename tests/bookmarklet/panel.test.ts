@@ -632,6 +632,21 @@ describe('bookmarklet presentation', () => {
             await load();
             expect(dispose).toHaveBeenCalledTimes(9);
             expect(host.isConnected).toBe(false);
+
+            Reflect.deleteProperty(globalThis, cssKey);
+            const mountedCount = mount.mock.calls.length;
+            for (const trigger of ['pagehide', 'repeat']) {
+                const pending = Promise.withResolvers<void>();
+                dispose.mockReturnValueOnce(pending.promise);
+                await load();
+                if (trigger === 'pagehide') window.dispatchEvent(new Event('pagehide'));
+                else await load();
+                pending.resolve();
+                await Promise.resolve();
+                expect(document.querySelector('iframe')).toBeNull();
+                expect(mount).toHaveBeenCalledTimes(mountedCount);
+            }
+            expect(dispose).toHaveBeenCalledTimes(11);
         } finally {
             window.dispatchEvent(new Event('pagehide'));
             interval.mockRestore();

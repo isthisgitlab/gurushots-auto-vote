@@ -356,10 +356,8 @@ async function bootApplication(win: Window, doc: Document, base: URL): Promise<v
     if (instances[INSTANCE]) return instances[INSTANCE]();
     if (doc.getElementById(FRAME_ID)) return;
 
-    let closing = false;
-    const cancel = () => {
-        closing = true;
-    };
+    const lifetime = new AbortController();
+    const cancel = () => lifetime.abort();
     instances[INSTANCE] = cancel;
     win.addEventListener('pagehide', cancel, { once: true });
     let runtime: Awaited<ReturnType<typeof import('./appRuntime').createBookmarkletAppRuntime>> = null;
@@ -382,26 +380,27 @@ async function bootApplication(win: Window, doc: Document, base: URL): Promise<v
             }
             runtime = await createBookmarkletAppRuntime({ win, doc, angular, model });
         }
-        if (closing) {
+        if (lifetime.signal.aborted) {
             await runtime?.dispose();
             return;
         }
         if (!runtime || typeof __BOOKMARKLET_STYLES__ !== 'string') {
             await runtime?.dispose();
+            if (lifetime.signal.aborted) return;
             delete instances[INSTANCE];
             openStandalonePanel({ win, doc, base, hostOrigin: HOST_ORIGIN, fallbackStatus: 'unavailable' });
             return;
         }
         const { mountBookmarkletApp } = await import('./appPanel');
-        if (closing || !runtime.isAccountReady()) {
+        if (lifetime.signal.aborted || !runtime.isAccountReady()) {
             await runtime.dispose();
             return;
         }
         const current = runtime;
         const text = win.navigator.language.toLowerCase().startsWith('lv') ? lv : en;
         const close = () => {
-            if (closing) return;
-            closing = true;
+            if (lifetime.signal.aborted) return;
+            cancel();
             win.clearInterval(monitor);
             win.removeEventListener('pagehide', close);
             current
