@@ -1,5 +1,6 @@
 import { selectBallot } from '../../core/voting/ballotSelector';
 import { pageVerificationOrObstruction, submitPageBallot } from './pageAdapter';
+import { readPageActiveChallenges } from './pageDiscovery';
 import { preparePagePhotoAction } from './pagePhotoActions';
 import { prepareBookmarkletTurboGame } from './bridge/turbo';
 import { createPagePass } from './run/page';
@@ -59,7 +60,22 @@ export function createAppManualActions(context: AppRuntimeContext) {
             if (findChallenge(challengeId)?.row !== target.row) return false;
             const { runTurboGame } =
                 require('../../core/strategies/real') as typeof import('../../core/strategies/real');
-            return (await runTurboGame(target, '', options)).won;
+            const classic = target.member?.turbo?.mode === 'classic';
+            const game = await runTurboGame(target, '', options).catch((error: unknown) => {
+                if (!classic) throw error;
+                return null;
+            });
+            if (game?.won) return true;
+            if (!classic || findChallenge(challengeId)?.row !== target.row) return false;
+            // Classic can refuse to start when the site row still says FREE after a win.
+            const current = await readPageActiveChallenges(doc, angular, account);
+            return (
+                isAccountReady() &&
+                findChallenge(challengeId)?.row === target.row &&
+                current?.some(
+                    (challenge) => String(challenge.id) === target.id && challenge.member?.turbo?.state === 'WON',
+                ) === true
+            );
         });
         return result ? { success: true as const } : { success: false as const, error: 'Action unavailable' };
     };

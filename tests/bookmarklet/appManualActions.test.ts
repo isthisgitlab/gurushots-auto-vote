@@ -2,16 +2,18 @@
 import { createAppManualActions } from '../../src/ts/shells/bookmarklet/appManualActions';
 import { preparePagePhotoAction } from '../../src/ts/shells/bookmarklet/pagePhotoActions';
 import { prepareBookmarkletTurboGame } from '../../src/ts/shells/bookmarklet/bridge/turbo';
+import { readPageActiveChallenges } from '../../src/ts/shells/bookmarklet/pageDiscovery';
 import { createPagePass } from '../../src/ts/shells/bookmarklet/run/page';
 import type { AppRuntimeContext } from '../../src/ts/shells/bookmarklet/appRuntimeContext';
 import { invalid } from '../helpers/invalid';
 
 jest.mock('../../src/ts/shells/bookmarklet/pagePhotoActions', () => ({ preparePagePhotoAction: jest.fn() }));
 jest.mock('../../src/ts/shells/bookmarklet/bridge/turbo', () => ({ prepareBookmarkletTurboGame: jest.fn() }));
+jest.mock('../../src/ts/shells/bookmarklet/pageDiscovery', () => ({ readPageActiveChallenges: jest.fn() }));
 jest.mock('../../src/ts/shells/bookmarklet/run/page', () => ({ createPagePass: jest.fn() }));
 
 function fixture() {
-    const target = { id: 'one', title: 'Synthetic', row: {} };
+    const target = { id: 'one', title: 'Synthetic', row: {}, member: { turbo: { mode: 'classic', state: 'FREE' } } };
     const operation = { cycle: null as AbortController | null };
     const dispatch = jest.fn(
         async (request: {
@@ -153,6 +155,68 @@ test('manual turbo runs the prepared game and returns its result', async () => {
     jest.mocked(runTurboGame).mockResolvedValue(invalid({ won: true }));
     expect(await actions.playTurbo('one')).toEqual({ success: true });
     expect(runTurboGame).toHaveBeenCalledWith(target, '', options);
+    expect(readPageActiveChallenges).not.toHaveBeenCalled();
+});
+
+test.each([
+    ['same challenge won', 'one', 'WON', true],
+    ['different challenge won', 'other', 'WON', false],
+    ['same challenge still free', 'one', 'FREE', false],
+    ['same challenge has no Turbo info', 'one', undefined, false],
+])('manual Classic Turbo checks fresh status after a refusal: %s', async (_label, id, state, success) => {
+    const { actions, context, dispatch } = fixture();
+    jest.mocked(prepareBookmarkletTurboGame).mockReturnValue({});
+    jest.mocked(runTurboGame).mockRejectedValue(new Error('Action unavailable'));
+    jest.mocked(readPageActiveChallenges).mockResolvedValue(invalid([{ id, member: state && { turbo: { state } } }]));
+
+    expect((await actions.playTurbo('one')).success).toBe(success);
+    expect(readPageActiveChallenges).toHaveBeenCalledWith(document, context.angular, context.account);
+    expect(runTurboGame).toHaveBeenCalledTimes(1);
+    expect(dispatch).not.toHaveBeenCalled();
+});
+
+test.each(['unreadable', 'account changed', 'row replaced'] as const)(
+    'manual Classic Turbo does not accept a missing or stale result: %s',
+    async (reason) => {
+        const { context, target } = fixture();
+        let ready = true;
+        context.isAccountReady = () => ready;
+        jest.mocked(prepareBookmarkletTurboGame).mockReturnValue({});
+        jest.mocked(runTurboGame).mockResolvedValue(invalid({ won: false }));
+        jest.mocked(readPageActiveChallenges).mockImplementation(async () => {
+            if (reason === 'unreadable') return null;
+            if (reason === 'account changed') ready = false;
+            if (reason === 'row replaced')
+                jest.mocked(context.findChallenge).mockReturnValue(invalid({ ...target, row: {} }));
+            return invalid([{ id: 'one', member: { turbo: { state: 'WON' } } }]);
+        });
+
+        expect((await createAppManualActions(context).playTurbo('one')).success).toBe(false);
+    },
+);
+
+test('manual Classic Turbo skips a fresh read when the row changes during the game', async () => {
+    const { actions, context } = fixture();
+    jest.mocked(prepareBookmarkletTurboGame).mockReturnValue({});
+    jest.mocked(runTurboGame).mockImplementation(async () => {
+        jest.mocked(context.findChallenge).mockReturnValue(null);
+        return invalid({ won: false });
+    });
+    expect((await actions.playTurbo('one')).success).toBe(false);
+    expect(readPageActiveChallenges).not.toHaveBeenCalled();
+});
+
+test('manual Snap keeps its existing failure behavior', async () => {
+    const { actions, target } = fixture();
+    target.member.turbo.mode = 'snap';
+    jest.mocked(prepareBookmarkletTurboGame).mockReturnValue({});
+    jest.mocked(runTurboGame)
+        .mockResolvedValueOnce(invalid({ won: false }))
+        .mockRejectedValueOnce(new Error('Snap failed'));
+
+    expect((await actions.playTurbo('one')).success).toBe(false);
+    await expect(actions.playTurbo('one')).rejects.toThrow('Snap failed');
+    expect(readPageActiveChallenges).not.toHaveBeenCalled();
 });
 
 import { scenarioSubjectAvailable } from '../../src/ts/core/settings';
