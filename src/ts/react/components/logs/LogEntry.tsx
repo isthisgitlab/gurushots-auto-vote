@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { GuiLogEntry } from '../../../core/logger';
 import { sentenceCaseLogMessage, splitIcon } from '../../../core/format/logSafe';
 import { useTranslation } from '@/contexts/TranslationContext';
@@ -22,13 +23,15 @@ const CATEGORY_KEYS: Record<string, true> = {
  * The fields a log line renders — a logger ring-buffer entry or a live GUI
  * fan-out entry both carry them.
  */
-export type LogLine = Pick<GuiLogEntry, 'level' | 'message' | 'context' | 'timestamp' | 'category' | 'template'>;
+export type LogLine = Pick<GuiLogEntry, 'level' | 'message' | 'context' | 'timestamp' | 'category' | 'template'> & {
+    seq?: GuiLogEntry['seq'];
+};
 
 /**
  * Single log entry. The timestamp, the message's icon, three small badges, then the message:
  *   [timestamp] icon (severity) (context) (category) text
  */
-export function LogEntry({ entry }: { entry: LogLine }) {
+export const LogEntry = memo(function LogEntry({ entry }: { entry: LogLine }) {
     const { level, message, context, timestamp, category } = entry;
     const { language, t } = useTranslation();
     const levelBadge = LEVEL_BADGES[level] || 'badge-neutral';
@@ -52,7 +55,7 @@ export function LogEntry({ entry }: { entry: LogLine }) {
             <span className="text-base-content">{text}</span>
         </div>
     );
-}
+});
 
 /**
  * Empty state when no logs are present

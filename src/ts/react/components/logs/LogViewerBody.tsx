@@ -16,7 +16,9 @@ export function LogViewerBody({ entries, heightClass }: { entries: LogLine[]; he
                 {entries.length === 0 ? (
                     <LogsEmptyState text={t('logs.empty')} />
                 ) : (
-                    entries.map((entry, index) => <LogEntry key={`${entry.timestamp}-${index}`} entry={entry} />)
+                    entries.map((entry, index) => (
+                        <LogEntry key={entry.seq ?? `${entry.timestamp}-${index}`} entry={entry} />
+                    ))
                 )}
             </div>
         </div>
