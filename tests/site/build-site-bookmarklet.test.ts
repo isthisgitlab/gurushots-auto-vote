@@ -4,7 +4,15 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildBookmarkletSite } from '../../scripts/build-site/bookmarklet';
+import { buildBookmarkletSite, escapeBookmarkletHref, rawBookmarkletHref } from '../../scripts/build-site/bookmarklet';
+
+test('preserves percent escapes and quotes in the generated bookmarklet', () => {
+    const href = escapeBookmarkletHref(
+        rawBookmarkletHref('https://example.test/a%20b?x=1&y=2', 'test "value" <tag>\u2028'),
+    );
+    expect(href).toContain(String.raw`s.src=&quot;https://example.test/a\u002520b?x=1\u0026y=2&quot;`);
+    expect(href).toContain(String.raw`s.integrity=&quot;test \&quot;value\&quot; \u003ctag\u003e\u2028&quot;`);
+});
 
 test('stages the bookmarklet documents and pins the loader digest', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bookmarklet-'));

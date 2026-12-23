@@ -4,6 +4,13 @@ import path from 'node:path';
 import { remoteCsp } from '../build-react/csp';
 import { REMOTE_PAGES_ORIGIN } from '../../src/ts/core/remote/relays';
 
+// The browser URL-decodes javascript: links before it evaluates the source.
+const bookmarkletString = (value: string): string =>
+    JSON.stringify(value).replace(
+        /[<>&%\u2028\u2029]/gu,
+        (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
+    );
+
 const rawBookmarkletHref = (url: string, integrity: string, stable = false): string => {
     const gate = stable
         ? `if(window.top!==window||location.origin!=='https://gurushots.com'){alert('Open this bookmark on the top-level GuruShots page.');return}`
@@ -11,7 +18,7 @@ const rawBookmarkletHref = (url: string, integrity: string, stable = false): str
     const failure = stable
         ? `s.onerror=()=>alert('Could not load the bookmarklet. Check your connection and try again.');`
         : '';
-    const script = `javascript:(()=>{${gate}const s=document.createElement('script');s.src=${JSON.stringify(url)};s.integrity=${JSON.stringify(integrity)};s.crossOrigin='anonymous';s.referrerPolicy='no-referrer';${failure}document.head.appendChild(s)})()`;
+    const script = `javascript:(()=>{${gate}const s=document.createElement('script');s.src=${bookmarkletString(url)};s.integrity=${bookmarkletString(integrity)};s.crossOrigin='anonymous';s.referrerPolicy='no-referrer';${failure}document.head.appendChild(s)})()`;
     return script;
 };
 
