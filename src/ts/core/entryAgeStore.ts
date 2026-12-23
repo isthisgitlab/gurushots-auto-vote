@@ -118,6 +118,18 @@ const createEntryAgeLedger = (store: RawJsonStore, refreshStore?: () => Promise<
          */
         health,
 
+        /** Read scenario evidence from the same state, including queued marks. */
+        scenarioEvidence: (challenge: Challenge) => {
+            const state = read();
+            const id = String(challenge?.id ?? '');
+            const record = state[id];
+            return {
+                times: knownTimes(state, [challenge])[id] ?? {},
+                uncertain: record?.uncertain ?? [],
+                pending: record?.pending ?? null,
+            };
+        },
+
         /**
          * When each entry of `challenge` went in, read-only: per entry id, the time and whether it is exact (the app
          * submitted it) or only observed (the first fetch that showed it, so the entry went in at or before). An entry

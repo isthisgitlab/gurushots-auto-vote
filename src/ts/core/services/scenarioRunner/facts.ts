@@ -23,7 +23,6 @@ import { entriesOf } from '../../scenarios/selectors';
 import { scanFillCandidates } from '../autoFill';
 import { isClaimable, readCompletedChallenges } from '../autoClaim';
 import { missionEvidence } from '../missions';
-import { pendingBoostTarget } from '../votingOrchestrator/boost';
 import { platform } from '../../platform/port';
 import { log, nowSec } from './support';
 
@@ -305,21 +304,19 @@ const readLedger = async (
     if (!ledger) return failed('entry-ages-unavailable');
     try {
         await ledger.refresh();
-        const times = ledger.entryTimes(ctx.challenge);
-        const uncertain = entriesOf(ctx.challenge)
-            .map((entry) => String(entry.id))
-            .filter((id) => ledger.isUncertain(ctx.challengeId, id));
+        const { times, uncertain: marked, pending } = ledger.scenarioEvidence(ctx.challenge);
         const { read, refresh } = ledger.health();
         if (!read || !refresh) return failed('entry-ages-unreadable');
         if (needed.has('entryAges')) out.entryAges = { readable: true, times };
-        if (needed.has('uncertain')) out.uncertain = { readable: true, ids: uncertain };
-        if (needed.has('pendingBoost')) {
-            // The existing producer of the photo a fill-new boost is waiting on (the boost runner asks it the same way).
-            out.pendingBoost = {
-                readable: true,
-                id: pendingBoostTarget({ challenge: ctx.challenge, entryAges: ledger })?.imageId ?? null,
-            };
+        if (needed.has('uncertain')) {
+            const uncertainIds = new Set(marked);
+            const ids = entriesOf(ctx.challenge)
+                .map((entry) => String(entry.id))
+                .filter((id) => uncertainIds.has(id));
+            out.uncertain = { readable: true, ids };
         }
+        // The ledger owns pending expiry. The scenario selector resolves the ID against the current entries.
+        if (needed.has('pendingBoost')) out.pendingBoost = { readable: true, id: pending };
         return out;
     } catch (error) {
         log().warning(

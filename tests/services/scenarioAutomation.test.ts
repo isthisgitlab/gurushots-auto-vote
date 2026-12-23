@@ -141,6 +141,10 @@ let entryAges: {
     entryTimes: jest.Mock<Record<string, { at: number; exact: boolean }>, []>;
     isUncertain: jest.Mock<boolean, [string | number, string | number]>;
     pending: jest.Mock<string | null, [string | number]>;
+    scenarioEvidence: jest.Mock<
+        { times: Record<string, { at: number; exact: boolean }>; uncertain: string[]; pending: string | null },
+        []
+    >;
     health: jest.Mock<{ read: boolean; refresh: boolean }, []>;
 };
 let missions: { fill: number; boost: number; turbo: number; join: number; vote: number } | null;
@@ -195,6 +199,11 @@ beforeEach(() => {
         entryTimes: jest.fn(() => ({})),
         isUncertain: jest.fn((_challengeId: string | number, _imageId: string | number) => false),
         pending: jest.fn((_id: string | number): string | null => null),
+        scenarioEvidence: jest.fn(() => ({
+            times: entryAges.entryTimes(),
+            uncertain: [],
+            pending: entryAges.pending('7'),
+        })),
         health: jest.fn(() => ({ read: true, refresh: true })),
     };
     current = pass();

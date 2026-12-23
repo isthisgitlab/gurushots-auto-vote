@@ -28,6 +28,7 @@ import type { ScenarioDocument } from '../../src/ts/core/settings/scenarioSchema
 import type { RunnerContext } from '../../src/ts/core/services/scenarioRunner/types';
 import type { CompletedChallenge, Mission } from '../../src/ts/core/types/gurushots';
 import type { CategoryLogger } from '../../src/ts/core/logger';
+import type { EntryAgeLedger } from '../../src/ts/core/types/stores';
 import { invalid } from '../helpers/invalid';
 import { installTestPlatform } from '../helpers/platform';
 
@@ -69,17 +70,20 @@ const scenario = (conditions: object[], other: object[] = []) =>
 
 type Ledger = {
     refresh: jest.Mock<Promise<void>, []>;
-    entryTimes: jest.Mock<Record<string, { at: number; exact: boolean }>, []>;
-    isUncertain: jest.Mock<boolean, [string | number, string | number]>;
-    pending: jest.Mock<string | null, [string | number]>;
+    scenarioEvidence: jest.Mock<
+        { times: Record<string, { at: number; exact: boolean }>; uncertain: string[]; pending: string | null },
+        []
+    >;
     health: jest.Mock<{ read: boolean; refresh: boolean }, []>;
 };
 
 const makeLedger = (): Ledger => ({
     refresh: jest.fn(async () => undefined),
-    entryTimes: jest.fn(() => ({ a: { at: NOW - 600, exact: true } })),
-    isUncertain: jest.fn((_challengeId, imageId) => imageId === 'b'),
-    pending: jest.fn((_challengeId: string | number): string | null => null),
+    scenarioEvidence: jest.fn(() => ({
+        times: { a: { at: NOW - 600, exact: true } },
+        uncertain: ['b'],
+        pending: null,
+    })),
     health: jest.fn(() => ({ read: true, refresh: true })),
 });
 
@@ -89,18 +93,19 @@ const getMyCompletedChallenges = jest.fn();
 let ledger: Ledger | null;
 let api: Record<string, unknown>;
 
-const ctx = () => {
+const ctx = (entryLedger: Ledger | EntryAgeLedger | null = ledger) => {
     const pass = {
         token: 'tok',
         api,
         fillDeps: { marker: 'fill-deps' },
-        entryAges: ledger,
+        entryAges: entryLedger,
         currency: { strategy: { getBankroll } },
     };
     return invalid<RunnerContext>({
         stage: 'active',
         challenge: {
             id: 7,
+            close_time: NOW + 1000,
             member: { ranking: { entries: [{ id: 'a' }, { id: 'b' }] } },
         },
         challengeId: '7',
@@ -141,7 +146,7 @@ const noReads = () => {
     expect(getMyMissions).not.toHaveBeenCalled();
     expect(getMyCompletedChallenges).not.toHaveBeenCalled();
     expect(ledger?.refresh).not.toHaveBeenCalled();
-    expect(ledger?.entryTimes).not.toHaveBeenCalled();
+    expect(ledger?.scenarioEvidence).not.toHaveBeenCalled();
     expect(settings.getEntryPins).not.toHaveBeenCalled();
     expect(scanFillCandidates).not.toHaveBeenCalled();
 };
@@ -446,6 +451,97 @@ describe('the entry-age ledger', () => {
         present('entry.minAge', { by: 'slot', index: 1 }),
         present('entry.uncertainSubmission', { by: 'slot', index: 1 }),
     ]);
+    const allScenario = scenario([
+        present('entry.minAge', { by: 'slot', index: 1 }),
+        present('entry.uncertainSubmission', { by: 'slot', index: 1 }),
+        { type: 'entry', select: { by: 'pendingBoostTarget' }, field: 'votes', op: '>', value: 0 },
+    ]);
+
+    test('reads all evidence once from the real ledger and reads again for a later selector', async () => {
+        const { createEntryAgeLedger } =
+            require('../../src/ts/core/entryAgeStore') as typeof import('../../src/ts/core/entryAgeStore');
+        let raw = JSON.stringify({
+            '7': {
+                closeTime: NOW + 1000,
+                entered: { a: NOW - 600 },
+                exact: ['a'],
+                uncertain: ['b', 'gone'],
+                pending: 'gone',
+                firstSeen: NOW - 700,
+                observed: true,
+            },
+        });
+        const readRaw = jest.fn(() => raw);
+        const refresh = jest.fn(async () => true);
+        const real = createEntryAgeLedger({ readRaw, writeRaw: jest.fn() }, refresh);
+        await expect(loadScenarioSnapshot(allScenario, ctx(real))).resolves.toEqual({
+            entryAges: { readable: true, times: { a: { at: NOW - 600, exact: true } } },
+            uncertain: { readable: true, ids: ['b'] },
+            pendingBoost: { readable: true, id: 'gone' },
+        });
+        expect(readRaw).toHaveBeenCalledTimes(1);
+        raw = raw.replace('"pending":"gone"', '"pending":"a"');
+        await expect(loadSelectorEvidence({ by: 'pendingBoostTarget' }, ctx(real))).resolves.toEqual({
+            pendingBoost: { readable: true, id: 'a' },
+        });
+        expect(readRaw).toHaveBeenCalledTimes(2);
+        expect((await loadScenarioSnapshot(allScenario, ctx(real))).pendingBoost).toEqual({ readable: true, id: 'a' });
+        expect(readRaw).toHaveBeenCalledTimes(3);
+        expect(refresh).toHaveBeenCalledTimes(3);
+    });
+
+    test.each([
+        ['empty ledger', null],
+        ['invalid pending ID', JSON.stringify({ '7': { closeTime: NOW + 1000, entered: {}, pending: '' } })],
+    ])('%s produces empty evidence with one raw read', async (_label, raw) => {
+        const { createEntryAgeLedger } =
+            require('../../src/ts/core/entryAgeStore') as typeof import('../../src/ts/core/entryAgeStore');
+        const readRaw = jest.fn(() => raw);
+        const real = createEntryAgeLedger({ readRaw, writeRaw: jest.fn() });
+        await expect(loadScenarioSnapshot(allScenario, ctx(real))).resolves.toEqual({
+            entryAges: { readable: true, times: {} },
+            uncertain: { readable: true, ids: [] },
+            pendingBoost: { readable: true, id: null },
+        });
+        expect(readRaw).toHaveBeenCalledTimes(1);
+    });
+
+    test('the real ledger applies queued marks to the evidence read', async () => {
+        const { createEntryAgeLedger } =
+            require('../../src/ts/core/entryAgeStore') as typeof import('../../src/ts/core/entryAgeStore');
+        const readRaw = jest.fn(() => null);
+        const real = createEntryAgeLedger({
+            readRaw,
+            writeRaw: jest.fn(),
+            updateThrough: () => new Promise(() => {}),
+        });
+        const context = ctx(real);
+        if (context.stage !== 'active') throw new Error('expected active context');
+        real.markPending(context.challenge, 'a', NOW);
+        real.markUncertain(context.challenge, 'b', NOW);
+        await expect(loadScenarioSnapshot(allScenario, context)).resolves.toEqual({
+            entryAges: { readable: true, times: { a: { at: NOW, exact: true }, b: { at: NOW, exact: false } } },
+            uncertain: { readable: true, ids: ['b'] },
+            pendingBoost: { readable: true, id: 'a' },
+        });
+        expect(readRaw).toHaveBeenCalledTimes(1);
+    });
+
+    test.each(['read', 'refresh'])('a failed real ledger %s makes all evidence unreadable', async (failure) => {
+        const { createEntryAgeLedger } =
+            require('../../src/ts/core/entryAgeStore') as typeof import('../../src/ts/core/entryAgeStore');
+        const readRaw = jest.fn(() => {
+            if (failure === 'read') throw new Error('read failed');
+            return null;
+        });
+        const real = createEntryAgeLedger({ readRaw, writeRaw: jest.fn() }, async () => failure !== 'refresh');
+        await expect(loadScenarioSnapshot(allScenario, ctx(real))).resolves.toEqual({
+            entryAges: { readable: false, reason: 'entry-ages-unreadable' },
+            uncertain: { readable: false, reason: 'entry-ages-unreadable' },
+            pendingBoost: { readable: false, reason: 'entry-ages-unreadable' },
+        });
+        expect(readRaw).toHaveBeenCalledTimes(1);
+    });
 
     test('refreshes, then reads the times of the subject challenge', async () => {
         const evidence = await loadScenarioSnapshot(agesScenario, ctx());
@@ -456,7 +552,7 @@ describe('the entry-age ledger', () => {
     test('the uncertain ids are the subject entries the ledger marks', async () => {
         const evidence = await loadScenarioSnapshot(flagsScenario, ctx());
         expect(evidence).toEqual({ uncertain: { readable: true, ids: ['b'] } });
-        expect(ledger?.isUncertain).toHaveBeenCalledWith('7', 'a');
+        expect(ledger?.scenarioEvidence).toHaveBeenCalledTimes(1);
     });
 
     test('both are read in one pass over the ledger when both are referenced', async () => {
@@ -539,19 +635,14 @@ describe('the evidence the selectors read', () => {
 
     test('the photo a fill-new boost waits on is the existing producer’s: the pending photo of the subject, or none', async () => {
         const waiting = scenario([entryIs({ by: 'pendingBoostTarget' })]);
-        ledger?.pending.mockReturnValue('a');
+        ledger?.scenarioEvidence.mockReturnValue({ times: {}, uncertain: [], pending: 'a' });
         await expect(loadScenarioSnapshot(waiting, ctx())).resolves.toEqual({
             pendingBoost: { readable: true, id: 'a' },
         });
-        expect(ledger?.pending).toHaveBeenCalledWith('7');
-        ledger?.pending.mockReturnValue(null);
+        ledger?.scenarioEvidence.mockReturnValue({ times: {}, uncertain: [], pending: null });
         await expect(loadScenarioSnapshot(waiting, ctx())).resolves.toEqual({
             pendingBoost: { readable: true, id: null },
         });
-        // not read for a scenario that does not ask for it
-        ledger?.pending.mockClear();
-        await loadScenarioSnapshot(scenario([entryIs({ by: 'newest', time: 'exact' })]), ctx());
-        expect(ledger?.pending).not.toHaveBeenCalled();
     });
 
     test('a ledger that cannot be read is unreadable for it too, never an empty one', async () => {
