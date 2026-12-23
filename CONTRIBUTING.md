@@ -246,11 +246,15 @@ Run `pnpm bookmarklet:dev` with the pinned Node version. On macOS, the command o
 
 Keep the command running while you test. Click **Stop** and wait for the current action to finish before pressing Ctrl+C. The browser runs the voting timer independently of the local server. Install the new Dev bookmark once. After a rebuild, keep using that bookmark. Close the Dev panel before stopping the command or switching builds. The command keeps its signing key in `~/.gurushots-auto-vote/bookmarklet-dev-key.pem`. Back up this key. If you delete it, restore the backup or replace the bookmark once. Only one Dev server can use `127.0.0.1:17837` at a time. The released bookmark is a separate entry. The browser stores standalone settings and pending submissions per GuruShots account.
 
+The Dev bookmark uses your signed-in GuruShots account. If an older Dev build saved **Test Mode**, restart the Dev server and reopen the bookmark. A saved `app.mock: true` still blocks actions. Stop automatic voting before changing the saved setting to `false`.
+
 ### Izstrādes grāmatzīme
 
 Palaidiet `pnpm bookmarklet:dev` ar projektā norādīto Node versiju. Sistēmā macOS komanda atver instalēšanas lapu pārlūkā Google Chrome. Ja komanda parāda adresi, ielīmējiet to pārlūkā Chrome. Chrome profilā, kuru izmantojat GuruShots, ievelciet **GuruShots Auto Vote (Dev)** grāmatzīmju joslā. Pierakstieties GuruShots un atveriet **Current challenges**. Pirms Dev grāmatzīmes atvēršanas aizveriet jau atvērtu Auto Vote paneli. Ja Chrome prasa piekļuvi šīs ierīces lietotnēm vai pakalpojumiem, izvēlieties **Atļaut**. Ja piekļuve iepriekš tika bloķēta, mainiet atļauju GuruShots vietnes iestatījumos.
 
 Testēšanas laikā atstājiet komandu darboties. Pirms Ctrl+C nospiešanas izvēlieties **Apturēt** un pagaidiet, līdz pašreizējā darbība beidzas. Balsošanas taimeris darbojas pārlūkā neatkarīgi no lokālā servera. Jauno Dev grāmatzīmi pievienojiet vienreiz. Pēc atkārtotas būvēšanas turpiniet izmantot to pašu grāmatzīmi. Pirms komandas apturēšanas vai citas būves izmantošanas aizveriet Dev paneli. Komanda saglabā paraksta atslēgu failā `~/.gurushots-auto-vote/bookmarklet-dev-key.pem`. Izveidojiet atslēgas rezerves kopiju. Ja atslēgu izdzēšat, atjaunojiet to no rezerves kopijas vai vienreiz aizstājiet grāmatzīmi. Adresi `127.0.0.1:17837` vienlaikus var izmantot tikai viens Dev serveris. Publicētā grāmatzīme ir atsevišķs ieraksts. Pārlūks saglabā patstāvīgās balsošanas iestatījumus un nepabeigtos iesniegumus katram GuruShots kontam atsevišķi.
+
+Dev grāmatzīme izmanto kontu, ar kuru esat pierakstījies GuruShots. Ja vecāka Dev versija saglabāja **Testa režīmu**, restartējiet Dev serveri un atveriet grāmatzīmi vēlreiz. Saglabāta vērtība `app.mock: true` joprojām bloķē darbības. Apturiet automātisko balsošanu, pirms maināt saglabāto vērtību uz `false`.
 
 ### Production bookmarklet signing
 

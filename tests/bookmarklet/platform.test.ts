@@ -166,6 +166,16 @@ test('manual photo actions confirm and revalidate the account under the lease', 
                     success: false,
                 });
                 expect(request).not.toHaveBeenCalled();
+                await expect(runtime.api.setSetting('mock', true)).resolves.toBe(true);
+                confirm.mockReturnValueOnce(true);
+                await expect(runtime.api.playAutoTurbo('challenge', 'Title')).resolves.toMatchObject({
+                    success: false,
+                });
+                expect(request.mock.calls.map(([input]) => input.endPoint)).not.toContain(
+                    'submit_challenge_turbo_selection',
+                );
+                request.mockClear();
+                await expect(runtime.api.setSetting('mock', false)).resolves.toBe(true);
                 confirm.mockReturnValueOnce(true);
                 await expect(runtime.api.playAutoTurbo('challenge', 'Title')).resolves.toMatchObject({
                     success: true,

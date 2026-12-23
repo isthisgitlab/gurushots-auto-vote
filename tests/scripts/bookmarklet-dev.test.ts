@@ -133,6 +133,7 @@ test('serves only the development assets on the bound host', async () => {
                         (entry) => typeof entry === 'string' && entry.endsWith('/bookmarklet/loader.ts'),
                     ),
             );
+        expect(loaderBuild?.[0].define?.['process.env.NODE_ENV']).toBe(JSON.stringify('production'));
         expect(loaderBuild?.[0].define?.__BOOKMARKLET_STYLES__).toBe(JSON.stringify(css));
         expect(loaderBuild?.[0].define?.__BOOKMARKLET_MODEL_DIRECTORY__).toBe(JSON.stringify('model/test/'));
         expect(loaderBuild?.[0].define?.__BOOKMARKLET_MODEL_MANIFEST__).toContain('vision-model/config.json');

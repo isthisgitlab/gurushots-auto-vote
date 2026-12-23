@@ -92,6 +92,7 @@ const startBookmarkletDev = async (keyPath?: string) => {
         }
         const define = {
             ...commonOptions.define,
+            'process.env.NODE_ENV': JSON.stringify('production'),
             __BOOKMARKLET_DEV_ORIGIN__: JSON.stringify(origin),
             __BOOKMARKLET_DEV_CAPABILITY__: JSON.stringify(capability),
             __BOOKMARKLET_STYLES__: JSON.stringify(css.toString('utf8')),
