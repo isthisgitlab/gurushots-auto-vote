@@ -121,7 +121,7 @@ const createEntryAgeLedger = (store: RawJsonStore, refreshStore?: () => Promise<
         /** Read scenario evidence from the same state, including queued marks. */
         scenarioEvidence: (challenge: Challenge) => {
             const state = read();
-            const id = String(challenge?.id ?? '');
+            const id = String(challenge.id);
             const record = state[id];
             return {
                 times: knownTimes(state, [challenge])[id] ?? {},

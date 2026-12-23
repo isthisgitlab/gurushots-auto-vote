@@ -27,6 +27,7 @@ import { TransportStub } from '../helpers/remoteTransport';
 import type { TitleRule } from '../../src/ts/core/types/settings';
 import type { UiResetHandler } from '../../src/ts/core/types/settingsEditor';
 import type { useSettingsForm } from '@/hooks/useSettingsForm';
+import type { useSettings } from '@/api/useSettings';
 import type { useSettingsSchema } from '@/api/useSettingsSchema';
 import { invalid } from '../helpers/invalid';
 
@@ -91,10 +92,12 @@ const mockFormState: MockFormState = {
     revert: jest.fn(),
 };
 
+const appSettings = invalid<ReturnType<typeof useSettings>['settings']>({ app: {} });
 const mockSettingsState = {
-    settings: { app: {} },
+    settings: appSettings,
     updateSetting: jest.fn(),
     refetch: jest.fn(),
+    loading: false,
 };
 
 const mockSchemaState: MockSchemaState = {
@@ -844,6 +847,8 @@ describe('SettingsModal — loading state', () => {
     afterEach(() => {
         mockSchemaState.loading = false;
         mockSchemaState.schema = {};
+        mockSettingsState.loading = false;
+        mockSettingsState.settings = appSettings;
     });
 
     test('shows the spinner instead of the form while the schema first loads', () => {
@@ -867,6 +872,23 @@ describe('SettingsModal — loading state', () => {
         await screen.findByText('app.noTitleTagRules');
         expect(screen.queryByLabelText('Loading')).toBeNull();
         expect(screen.getByRole('heading', { level: 4, name: 'app.applicationSettings' })).toBeTruthy();
+    });
+
+    test('waits for the first app settings response and keeps the form during a later refresh', () => {
+        mockSettingsState.loading = true;
+        mockSettingsState.settings = null;
+        const { rerender } = render(<SettingsModal isOpen={true} onClose={jest.fn()} />);
+        expect(screen.getByRole('status').textContent).toBe('common.loading');
+        expect(screen.queryByLabelText('app.apiMaxRetries')).toBeNull();
+
+        mockSettingsState.settings = appSettings;
+        mockSettingsState.loading = false;
+        rerender(<SettingsModal isOpen={true} onClose={jest.fn()} />);
+        expect(screen.getByLabelText('app.apiMaxRetries')).toBeTruthy();
+
+        mockSettingsState.loading = true;
+        rerender(<SettingsModal isOpen={true} onClose={jest.fn()} />);
+        expect(screen.getByLabelText('app.apiMaxRetries')).toBeTruthy();
     });
 });
 
