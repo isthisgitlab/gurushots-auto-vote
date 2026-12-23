@@ -221,6 +221,12 @@ describe('release asset publication and recovery', () => {
             ]),
         });
         expect(execute(['inventory'], { ...env, MAC_PENDING: 'false' }).stderr).toContain(macNames[0]);
+        const master = { ...env, REQUIRE_BOOKMARKLET: 'true' };
+        expect(execute(['inventory'], master).stderr).toContain('bookmarklet-archive.json');
+        fs.writeFileSync(path.join(selected, 'bookmarklet-archive.json'), 'bookmarklet');
+        expect(execute(['inventory'], master).stderr).toContain('bookmarklet-model.tar.gz');
+        fs.writeFileSync(path.join(selected, 'bookmarklet-model.tar.gz'), 'model');
+        assertSuccess(execute(['inventory'], master));
         fs.unlinkSync(path.join(selected, apk));
         expect(execute(['inventory'], env).stderr).toContain(apk);
     });

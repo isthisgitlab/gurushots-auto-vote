@@ -124,7 +124,6 @@ jobs:
               uses: ./.github/actions/stage-pages-bookmarklet
               with:
                   github-token: ${{ secrets.GITHUB_TOKEN }}
-                  signed: ${{ vars.BOOKMARKLET_SIGNED }}
                   public-key: ${{ vars.BOOKMARKLET_PUBLIC_KEY }}
                   first-signed-tag: ${{ vars.BOOKMARKLET_FIRST_SIGNED_TAG }}
 

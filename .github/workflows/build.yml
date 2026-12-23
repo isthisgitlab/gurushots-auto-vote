@@ -598,7 +598,7 @@ jobs:
 
     bookmarklet-pack:
         needs: version-bump
-        if: github.ref_name == 'master' && vars.BOOKMARKLET_SIGNED == 'true'
+        if: github.event_name == 'push' && github.ref_name == 'master'
         runs-on: ubuntu-latest
         timeout-minutes: 15
         steps:
@@ -627,6 +627,8 @@ jobs:
                   node --import tsx -e "require('./scripts/lib/bookmarklet-model').prepareBookmarkletModel().catch(e => { console.error(e); process.exitCode = 1 })"
                   digest=$(node -e "const d=require('./out/bookmarklet-model/current.json').directory; if(!/^model\/[0-9a-f]{64}\/$/.test(d)) process.exit(1); process.stdout.write(d.split('/')[1])")
                   tar -C out/bookmarklet-model -czf bookmarklet-model.tar.gz "$digest"
+            - name: Require both bookmarklet archives
+              run: test -s bookmarklet-archive.json && test -s bookmarklet-model.tar.gz
             - name: Upload bookmarklet archive
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
@@ -634,7 +636,60 @@ jobs:
                   path: |
                       bookmarklet-archive.json
                       bookmarklet-model.tar.gz
+                  if-no-files-found: error
                   retention-days: 1
+
+    bookmarklet-signer-check:
+        needs: version-bump
+        if: github.event_name == 'push' && github.ref_name == 'master'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        environment: bookmarklet-signing
+        steps:
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+              with:
+                  node-version: '26'
+            - name: Check first signed release
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  FIRST_SIGNED_TAG: ${{ vars.BOOKMARKLET_FIRST_SIGNED_TAG }}
+                  NEXT_TAG: v${{ needs.version-bump.outputs.new-version }}
+              run: |
+                  set -euo pipefail
+                  if [[ ! "$FIRST_SIGNED_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                      echo "::error::Set BOOKMARKLET_FIRST_SIGNED_TAG to the first signed master release tag."
+                      exit 1
+                  fi
+                  if [[ "$FIRST_SIGNED_TAG" != "$NEXT_TAG" ]]; then
+                      gh api "repos/$GITHUB_REPOSITORY/releases/tags/$FIRST_SIGNED_TAG" \
+                          | jq -e '.draft == false and any(.assets[]; .name == "bookmarklet-manifest.json" and .state == "uploaded")' >/dev/null \
+                          || { echo "::error::The configured first signed release is missing. Expected $NEXT_TAG for the first signed build."; exit 1; }
+                  fi
+            - name: Check bookmarklet signing key pair
+              env:
+                  BOOKMARKLET_PRIVATE_KEY: ${{ secrets.BOOKMARKLET_PRIVATE_KEY }}
+                  BOOKMARKLET_PUBLIC_KEY: ${{ vars.BOOKMARKLET_PUBLIC_KEY }}
+              run: |
+                  node --input-type=module <<'JS'
+                  import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
+
+                  const isP256 = (key) => key.asymmetricKeyType === 'ec' &&
+                      key.asymmetricKeyDetails?.namedCurve === 'prime256v1';
+                  try {
+                      const privateKey = createPrivateKey(process.env.BOOKMARKLET_PRIVATE_KEY);
+                      const publicPem = process.env.BOOKMARKLET_PUBLIC_KEY;
+                      if (!publicPem?.trim().startsWith('-----BEGIN PUBLIC KEY-----')) throw new Error();
+                      const publicKey = createPublicKey(publicPem);
+                      const message = Buffer.from('GuruShots bookmarklet signer check');
+                      if (!isP256(privateKey) || !isP256(publicKey) ||
+                          !verify('sha256', message, publicKey, sign('sha256', message, privateKey))) {
+                          throw new Error();
+                      }
+                  } catch {
+                      console.error('::error::Configure matching P-256 bookmarklet signing and public verification keys.');
+                      process.exitCode = 1;
+                  }
+                  JS
 
     select-release:
         needs: [build, build-cli-arm, sign-android, version-bump, remote-page, build-mac, retry-mac]
@@ -741,10 +796,14 @@ jobs:
                 attest,
                 retry-attest,
                 bookmarklet-pack,
+                bookmarklet-signer-check,
             ]
         runs-on: ubuntu-latest
         timeout-minutes: 15
-        if: ${{ !cancelled() && needs.select-release.result == 'success' && (needs.bookmarklet-pack.result == 'success' || (needs.bookmarklet-pack.result == 'skipped' && (github.ref_name != 'master' || vars.BOOKMARKLET_SIGNED != 'true'))) }}
+        if: >-
+            !cancelled() && needs.select-release.result == 'success' &&
+            (github.ref_name != 'master' || (needs.bookmarklet-pack.result == 'success' &&
+            needs.bookmarklet-signer-check.result == 'success'))
         concurrency: &release-write-lock
             group: release-write
             queue: max
@@ -841,24 +900,12 @@ jobs:
                   TAG: ${{ steps.release_name.outputs.RELEASE_NAME }}
               run: bash .github/scripts/release-assets.sh existing
 
-            - name: Prevent unsigned releases after signed cutover
-              if: github.ref_name == 'master' && vars.BOOKMARKLET_SIGNED != 'true'
-              env:
-                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                  FIRST_SIGNED_TAG: ${{ vars.BOOKMARKLET_FIRST_SIGNED_TAG }}
-              run: |
-                  set -euo pipefail
-                  gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
-                  if [[ -n "$FIRST_SIGNED_TAG" ]] || jq -e 'any(.[][]; .draft == false and any(.assets[]?; .name == "bookmarklet-manifest.json"))' "$RUNNER_TEMP/releases.json" > /dev/null; then
-                    echo 'Signed bookmarklet releases already exist; signing is required.' >&2
-                    exit 1
-                  fi
-
             - name: Prepare release inventory
               if: steps.existing.outputs.published != 'true'
               id: inventory
               env:
                   TAG: ${{ steps.release_name.outputs.RELEASE_NAME }}
+                  REQUIRE_BOOKMARKLET: ${{ github.ref_name == 'master' }}
                   RELEASE_FILES: &release-files |
                       artifacts/${{ steps.release_vars.outputs.ARTIFACT_PREFIX }}mac-builds/GuruShotsAutoVote-v*.dmg
                       artifacts/${{ steps.release_vars.outputs.ARTIFACT_PREFIX }}mac-builds/GuruShotsAutoVote-v*.app.zip
@@ -949,7 +996,10 @@ jobs:
 
     sign-bookmarklet:
         needs: [create-release, bookmarklet-pack]
-        if: needs.create-release.outputs.published != 'true' && needs.bookmarklet-pack.result == 'success'
+        if: >-
+            github.ref_name == 'master' && needs.create-release.result == 'success' &&
+            needs.create-release.outputs.published != 'true' &&
+            needs.bookmarklet-pack.result == 'success'
         runs-on: ubuntu-latest
         timeout-minutes: 15
         environment: bookmarklet-signing
@@ -1006,7 +1056,10 @@ jobs:
 
     publish-release:
         needs: [create-release, sign-bookmarklet, bookmarklet-pack, version-bump, select-release, attest, retry-attest]
-        if: ${{ !cancelled() && needs.create-release.result == 'success' && (needs.create-release.outputs.published == 'true' || needs.bookmarklet-pack.result == 'skipped' || needs.sign-bookmarklet.result == 'success') }}
+        if: >-
+            !cancelled() && needs.create-release.result == 'success' &&
+            (github.ref_name != 'master' || needs.create-release.outputs.published == 'true' ||
+            (needs.bookmarklet-pack.result == 'success' && needs.sign-bookmarklet.result == 'success'))
         runs-on: ubuntu-latest
         timeout-minutes: 15
         concurrency: *release-write-lock

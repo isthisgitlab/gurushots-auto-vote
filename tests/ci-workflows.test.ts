@@ -28,6 +28,7 @@ interface Step {
 
 interface Job {
     name?: string;
+    environment?: string;
     needs?: string | string[];
     if?: string;
     env?: Record<string, string>;
@@ -207,6 +208,54 @@ describe('optional release attempts', () => {
                 cancelled: () => false,
             }),
         ).toBe(false);
+    });
+
+    test.each([
+        ['push', 'master', true],
+        ['push', 'develop', false],
+        ['workflow_dispatch', 'master', false],
+    ])('selects the bookmarklet build and preflight for %s on %s', (event_name, ref_name, expected) => {
+        const context = { github: { event_name, ref_name } };
+        expect(condition('bookmarklet-pack', context)).toBe(expected);
+        expect(condition('bookmarklet-signer-check', context)).toBe(expected);
+    });
+
+    test.each([
+        ['success', 'success', 'success', true, true],
+        ['skipped', 'success', 'success', false, false],
+        ['failure', 'success', 'success', false, false],
+        ['success', 'failure', 'skipped', false, false],
+        ['success', 'success', 'failure', true, false],
+        ['success', 'success', 'skipped', true, false],
+    ])('checks master packaging (%s), preflight (%s), and signing (%s)', (pack, preflight, sign, create, publish) => {
+        const context = {
+            github: { ref_name: 'master' },
+            cancelled: () => false,
+            needs: {
+                'select-release': success,
+                'bookmarklet-pack': { result: pack },
+                'bookmarklet-signer-check': { result: preflight },
+                'sign-bookmarklet': { result: sign },
+                'create-release': { result: create ? 'success' : 'skipped', outputs: { published: 'false' } },
+            },
+        };
+        expect(condition('create-release', context)).toBe(create);
+        expect(condition('publish-release', context)).toBe(publish);
+        expect(condition('sign-bookmarklet', context)).toBe(create);
+    });
+
+    test('develop publication has no bookmarklet signing dependency', () => {
+        const context = {
+            github: { ref_name: 'develop' },
+            cancelled: () => false,
+            needs: {
+                'bookmarklet-pack': { result: 'skipped' },
+                'sign-bookmarklet': { result: 'skipped' },
+                'create-release': { result: 'success', outputs: { published: 'false' } },
+            },
+        };
+        expect(condition('publish-release', context)).toBe(true);
+        expect(condition('sign-bookmarklet', context)).toBe(false);
     });
 
     test('only a successful macOS attempt contributes its artifact', () => {
@@ -773,6 +822,64 @@ describe('release job', () => {
 });
 
 describe('signed bookmarklet release', () => {
+    const preflight = build.jobs['bookmarklet-signer-check'];
+
+    test('checks the actual signer and cutover tag before the version bump can be pushed', () => {
+        const signer = build.jobs['sign-bookmarklet'];
+        const create = build.jobs['create-release'];
+        const pack = build.jobs['bookmarklet-pack'];
+        expect(preflight.environment).toBe('bookmarklet-signing');
+        expect(signer.environment).toBe(preflight.environment);
+        expect(needsOf(create)).toContain('bookmarklet-signer-check');
+        expect(stepNamed(pack, 'Require both bookmarklet archives').run).toContain(
+            'test -s bookmarklet-archive.json && test -s bookmarklet-model.tar.gz',
+        );
+        expect(stepNamed(create, 'Prepare release inventory').env?.REQUIRE_BOOKMARKLET).toBe(
+            "${{ github.ref_name == 'master' }}",
+        );
+        expect(indexOfStep(create, 'Prepare release inventory')).toBeLessThan(
+            indexOfStep(create, 'Commit and push version bump'),
+        );
+        const checkTag = stepNamed(preflight, 'Check first signed release').run ?? '';
+        const run = (firstTag: string) =>
+            spawnSync('bash', ['-c', checkTag], {
+                env: { ...process.env, FIRST_SIGNED_TAG: firstTag, NEXT_TAG: 'v1.17.0' },
+                encoding: 'utf8',
+            });
+        expect(run('v1.17.0').status).toBe(0);
+        expect(run('').status).toBe(1);
+    });
+
+    test('the signing preflight validates P-256 key pairs and rejects missing or mismatched keys', () => {
+        const { generateKeyPairSync } = jest.requireActual<typeof import('node:crypto')>('node:crypto');
+        const fixture = () => generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+        const { privateKey, publicKey } = fixture();
+        const check = stepNamed(preflight, 'Check bookmarklet signing key pair').run ?? '';
+        const run = (privatePem: string, publicPem: string) =>
+            spawnSync('bash', ['-c', check], {
+                env: { ...process.env, BOOKMARKLET_PRIVATE_KEY: privatePem, BOOKMARKLET_PUBLIC_KEY: publicPem },
+                encoding: 'utf8',
+            });
+        const privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+        const publicPem = publicKey.export({ type: 'spki', format: 'pem' });
+        expect(run(privatePem, publicPem).status).toBe(0);
+        expect(run('', publicPem).status).toBe(1);
+        expect(run(privatePem, '').status).toBe(1);
+        const mismatch = run(privatePem, fixture().publicKey.export({ type: 'spki', format: 'pem' }));
+        expect(mismatch.status).toBe(1);
+        expect(mismatch.stderr).not.toContain(privatePem);
+    });
+
+    test('Pages always invokes the signed master release verifier', () => {
+        const pages = load('.github/workflows/pages.yml');
+        const stage = stepNamed(pages.jobs.build, 'Stage the published master bookmarklet');
+        expect(stage.if).toBeUndefined();
+        expect(stage.with?.['public-key']).toBe('${{ vars.BOOKMARKLET_PUBLIC_KEY }}');
+        const action = text('.github/actions/stage-pages-bookmarklet/action.yml');
+        expect(action).toContain('run: bash .github/scripts/stage-signed-bookmarklet.sh');
+        expect(action).not.toContain('inputs.signed');
+    });
+
     test('signs the inventory-bound archive in a protected job before publication', () => {
         const signer = build.jobs['sign-bookmarklet'];
         const publisher = build.jobs['publish-release'];

@@ -51,6 +51,14 @@ test('stages the bookmarklet documents and pins the loader digest', () => {
             expect(html).toContain(`${name}-bundle.js`);
         }
         expect(fs.readFileSync(path.join(target, 'LICENSE'), 'utf8')).toBe('LICENSE');
+
+        const modelDigest = 'a'.repeat(64);
+        const relativeDirectory = `model/${modelDigest}/`;
+        fs.mkdirSync(path.join(modelDir, modelDigest));
+        fs.writeFileSync(path.join(modelDir, modelDigest, 'fixture-model'), 'model');
+        fs.writeFileSync(path.join(modelDir, 'current.json'), JSON.stringify({ directory: relativeDirectory }));
+        buildBookmarkletSite(out, dist, root, '1.2.3', bundles);
+        expect(fs.readFileSync(path.join(target, '1.2.3', relativeDirectory, 'fixture-model'), 'utf8')).toBe('model');
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }
