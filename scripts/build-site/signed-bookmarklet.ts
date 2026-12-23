@@ -9,6 +9,7 @@ import {
 } from '../bookmarklet-update';
 import { rawBookmarkletHref, escapeBookmarkletHref } from './bookmarklet';
 import { REMOTE_PAGES_ORIGIN } from '../../src/ts/core/remote/relays';
+import { readBookmarkletFile } from '../lib/read-bookmarklet-file';
 
 const origin = `${REMOTE_PAGES_ORIGIN}/bookmarklet/`;
 const sri = (data: Buffer): string => `sha384-${createHash('sha384').update(data).digest('base64')}`;
@@ -25,8 +26,9 @@ const packBookmarklet = (tree: string, tag: string, source: string): Buffer => {
     for (const name of files(version)) {
         const sourceName = name.endsWith('/LICENSE') ? 'LICENSE' : name.endsWith('/NOTICE') ? 'NOTICE' : name;
         const input = name.startsWith('privacy.') ? path.join(tree, '..', name) : path.join(tree, sourceName);
-        if (!fs.lstatSync(input).isFile()) throw new Error(`Invalid bookmarklet file: ${sourceName}`);
-        content[name] = fs.readFileSync(input).toString('base64');
+        const bytes = readBookmarkletFile(input);
+        if (!bytes) throw new Error(`Invalid bookmarklet file: ${sourceName}`);
+        content[name] = bytes.toString('base64');
     }
     return Buffer.from(JSON.stringify({ tag, source, files: content } satisfies Archive));
 };

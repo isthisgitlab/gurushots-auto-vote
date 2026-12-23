@@ -218,6 +218,9 @@ test('rejects invalid archive data at each boundary', () => {
     expect(() => packBookmarklet(path.join(root, '1.0.0/bookmarklet'), current.tag, 'bad')).toThrow('Invalid source');
     const loader = path.join(root, '1.0.0/bookmarklet/1.0.0/loader.js');
     fs.unlinkSync(loader);
+    expect(() => packBookmarklet(path.join(root, '1.0.0/bookmarklet'), current.tag, source)).toThrow(
+        'Invalid bookmarklet file',
+    );
     fs.symlinkSync('missing', loader);
     expect(() => packBookmarklet(path.join(root, '1.0.0/bookmarklet'), current.tag, source)).toThrow(
         'Invalid bookmarklet file',

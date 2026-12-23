@@ -403,12 +403,24 @@ test('uses the key in the user home directory by default', () => {
 });
 
 test('handles concurrent key creation without replacing the existing key', () => {
-    const link = jest.spyOn(fs, 'linkSync').mockImplementationOnce((source, dest) => {
-        fs.copyFileSync(source, dest);
+    const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const link = jest.spyOn(fs, 'linkSync').mockImplementationOnce((_source, dest) => {
+        fs.writeFileSync(dest, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
         throw Object.assign(new Error('exists'), { code: 'EEXIST' });
     });
     try {
-        expect(loadDevKey(keyPath).asymmetricKeyType).toBe('ec');
+        expect(createPublicKey(loadDevKey(keyPath)).equals(publicKey)).toBe(true);
+        expect(fs.readdirSync(fixture)).toEqual([path.basename(keyPath)]);
+    } finally {
+        link.mockRestore();
+    }
+});
+
+test('reports a missing publication and removes the temporary key', () => {
+    const link = jest.spyOn(fs, 'linkSync').mockImplementationOnce(() => {});
+    try {
+        expect(() => loadDevKey(keyPath)).toThrow('Cannot use development signing key');
+        expect(fs.readdirSync(fixture)).toEqual([]);
     } finally {
         link.mockRestore();
     }
@@ -428,8 +440,16 @@ test('reports a key creation error and cleans up the temporary key', () => {
 
 test('rejects a key that is not P-256', () => {
     const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'secp384r1' });
-    fs.writeFileSync(keyPath, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
-    expect(() => loadDevKey(keyPath)).toThrow('Cannot use development signing key');
+    const original = privateKey.export({ type: 'pkcs8', format: 'pem' });
+    fs.writeFileSync(keyPath, original, { mode: 0o600 });
+    const write = jest.spyOn(fs, 'writeFileSync');
+    try {
+        expect(() => loadDevKey(keyPath)).toThrow('Cannot use development signing key');
+        expect(write).not.toHaveBeenCalled();
+        expect(fs.readFileSync(keyPath, 'utf8')).toBe(original);
+    } finally {
+        write.mockRestore();
+    }
 });
 
 test('rejects a changed file after opening', () => {
