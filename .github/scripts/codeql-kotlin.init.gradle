@@ -1,0 +1,9 @@
+// CodeQL 2.27.7 rejects Kotlin 2.5.0. Pin only the app compiler for the
+// traced build until https://github.com/github/codeql/issues/23167 is fixed.
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.pluginManager.withPlugin('com.android.application') {
+            project.extensions.getByName('kotlin').compilerVersion.set('2.4.21')
+        }
+    }
+}

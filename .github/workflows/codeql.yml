@@ -79,8 +79,7 @@ jobs:
                       # signed release APK. Manual build-mode with an explicit
                       # debug assemble (no signing secrets needed) is more
                       # deterministic than autobuild hunting for gradlew under
-                      # android/. Needs a CodeQL bundle >= 2.27.1: older
-                      # extractors reject Kotlin 2.4.21 as "too recent".
+                      # android/.
                       build-mode: manual
                       runner: ubuntu-latest
                     - language: actions
@@ -186,13 +185,15 @@ jobs:
 
             # Clean only :app, leaving the prebuilt plugin subprojects up to
             # date. --no-build-cache prevents restoring app classes from cache;
-            # --no-daemon keeps the compile inside CodeQL's traced process.
+            # in-process Kotlin compilation lets CodeQL trace the compiler.
             - name: Build Android (manual build-mode)
               if: matrix.language == 'java-kotlin' && env.RUN_LANGUAGE_ANALYSIS == 'true'
               working-directory: android
               run: |
                   ./gradlew --no-daemon --no-build-cache :app:clean
-                  ./gradlew --no-daemon --no-build-cache :app:assembleDebug
+                  ./gradlew --no-daemon --no-build-cache --dependency-verification strict \
+                      --init-script ../.github/scripts/codeql-kotlin.init.gradle \
+                      -Pkotlin.compiler.execution.strategy=in-process :app:assembleDebug
 
             - name: Perform CodeQL analysis
               if: env.RUN_LANGUAGE_ANALYSIS == 'true'
