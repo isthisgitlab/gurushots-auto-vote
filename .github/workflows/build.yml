@@ -997,7 +997,7 @@ jobs:
     sign-bookmarklet:
         needs: [create-release, bookmarklet-pack]
         if: >-
-            github.ref_name == 'master' && needs.create-release.result == 'success' &&
+            !cancelled() && github.ref_name == 'master' && needs.create-release.result == 'success' &&
             needs.create-release.outputs.published != 'true' &&
             needs.bookmarklet-pack.result == 'success'
         runs-on: ubuntu-latest

@@ -258,6 +258,21 @@ describe('optional release attempts', () => {
         expect(condition('sign-bookmarklet', context)).toBe(false);
     });
 
+    test('signs after successful release preparation despite skipped or canceled optional ancestors', () => {
+        const context = {
+            github: { ref_name: 'master' },
+            cancelled: () => false,
+            needs: {
+                'bookmarklet-pack': success,
+                'create-release': { result: 'success', outputs: { published: 'false' } },
+            },
+        };
+        // A status check replaces GitHub's implicit success() across upstream jobs.
+        expect(build.jobs['sign-bookmarklet'].if).toContain('!cancelled()');
+        expect(condition('sign-bookmarklet', context)).toBe(true);
+        expect(condition('sign-bookmarklet', { ...context, cancelled: () => true })).toBe(false);
+    });
+
     test('only a successful macOS attempt contributes its artifact', () => {
         const expression = stepNamed(build.jobs['select-release'], 'Select the completed macOS artifact').env
             ?.MAC_ARTIFACT_ID;
