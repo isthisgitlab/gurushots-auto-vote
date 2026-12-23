@@ -134,6 +134,7 @@ const scoreFillCandidates = async ({
     shouldIncludeTags,
     submitWithoutTagMatch,
     chosen,
+    scan = false,
 }: {
     label: string;
     challenge: Challenge;
@@ -147,6 +148,7 @@ const scoreFillCandidates = async ({
     shouldIncludeTags: readonly string[] | null;
     submitWithoutTagMatch: boolean | undefined;
     chosen: ChosenPick | null;
+    scan?: boolean;
 }): Promise<{
     scored: ScoredCandidate[];
     contested: PickerPhoto[];
@@ -168,6 +170,8 @@ const scoreFillCandidates = async ({
         onFallback: makeFallbackLogger(label, challenge, logger),
         chosen,
     });
+
+    if (scan) return { scored, contested: [], contestedIds: new Set<string>(), chosenIds, orderedIds };
 
     // Stat enrichment. selectEnrichmentSet returns the candidates still
     // competing for the last slot after the theme tiers — i.e. exactly the set

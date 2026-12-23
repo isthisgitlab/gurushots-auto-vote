@@ -224,9 +224,8 @@ type PrepareParams = Pick<
 
 /**
  * Everything a fill does before it spends anything: plan the chosen photos, load and score the candidates, apply the
- * swap history, run the stand-down probe, rank, and pick. Submission (runFillAttempt) and the read-only scan
- * (scanFillCandidates) both run exactly this, so one rule decides which photos are eligible. It submits nothing and
- * touches no entry.
+ * swap history, run the stand-down probe, rank, and pick. The read-only scan stops after the shared candidate filters.
+ * It submits nothing and touches no entry.
  */
 const prepareFillPick = async ({
     label,
@@ -341,6 +340,7 @@ const prepareFillPick = async ({
         shouldIncludeTags,
         submitWithoutTagMatch,
         chosen,
+        scan,
     });
 
     // With Submit Only the pool holds nothing but chosen photos, so an empty
@@ -356,8 +356,8 @@ const prepareFillPick = async ({
     if (onlyIds === undefined && !scan) clearChosenSkip(challenge);
 
     const inOrder = chosenSettings.inOrder;
-    const picked = finalizePick(scored, wantCount, chosenIds, inOrder ? orderedIds : null);
-    if (picked.length === 0) {
+    const picked = scan ? [] : finalizePick(scored, wantCount, chosenIds, inOrder ? orderedIds : null);
+    if (scan ? scored.length === 0 : picked.length === 0) {
         if (onEmptyPick) {
             return { incomplete, stop: { status: 'no-pick', detail: onEmptyPick(eligible) } };
         }
@@ -559,8 +559,8 @@ type PhotoScan = {
 
 /**
  * Reads, without submitting anything, what a scheduled fill of this challenge would find: the same candidate listing
- * and scoring a submission runs (prepareFillPick). The vision check is not run: it only reorders a pick and cannot
- * change the count. A scan that stopped early is incomplete: it proves a lower bound, never zero.
+ * and filters a submission runs (prepareFillPick). Popularity enrichment and ranking only reorder a pick, so the scan
+ * skips them. A scan that stopped early is incomplete: it proves a lower bound, never zero.
  *
  * It leaves no trace a real fill would notice: its log lines go to the `scenarioScan` category and carry that label,
  * and it neither reads nor sets the Submit-Only skip-log latch or the chosen-photo walk memo.

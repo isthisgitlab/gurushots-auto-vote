@@ -157,6 +157,26 @@ describe('a finished scan', () => {
         expect(deps.getActiveChallenges).not.toHaveBeenCalled();
     });
 
+    test('skips stats for a contested pool while submission uses stats to choose', async () => {
+        const library = [photo('scan-contested-a'), photo('scan-contested-b')];
+        const getImageData = jest.fn(async (id: string) => ({
+            votes: id === 'scan-contested-b' ? 900 : 10,
+            views: 50,
+            achievements: [],
+        }));
+        const settings = { ...makeSettings(), getSetting: jest.fn(() => true) };
+        const deps = makeDeps(reading(library), { getImageData, settings });
+        const challenge = makeChallenge();
+
+        await expect(scan(deps, challenge)).resolves.toEqual({ eligible: 2, complete: true });
+        expect(getImageData).not.toHaveBeenCalled();
+
+        await submitNewEntryForAction(challenge, 'tok', deps);
+        expect(getImageData).toHaveBeenCalledTimes(2);
+        expect(deps.submitToChallenge).toHaveBeenCalledTimes(1);
+        expect(deps.submitToChallenge).toHaveBeenCalledWith(challenge.id, ['scan-contested-b'], 'tok');
+    });
+
     test("shares the submission's rule: photos the server does not allow, and photos the swap history took out, are not counted", async () => {
         const library = [
             photo('ok'),
