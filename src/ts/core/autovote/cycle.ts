@@ -50,8 +50,8 @@ export const createCycleRunner = (
         }
 
         try {
-            const settings = await host.getSettings();
-            if (!settings.hasToken) {
+            const ready = host.isAccountReady ? await host.isAccountReady() : (await host.getSettings()).hasToken;
+            if (!ready) {
                 apply({ type: ACTIONS.SET_ERROR, payload: 'not-logged-in' });
                 return false;
             }

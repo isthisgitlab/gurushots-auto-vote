@@ -205,6 +205,38 @@ describe('applyBoostsOnSuspend', () => {
 });
 
 describe('runTurboGame (classic)', () => {
+    test('uses the injected Classic transport for a wrong pick and a winning flip', async () => {
+        const classicTransport = {
+            getChallengeTurbo: jest
+                .fn<ReturnType<typeof turbo.getChallengeTurbo>, Parameters<typeof turbo.getChallengeTurbo>>()
+                .mockResolvedValue({ battles: [battle()] }),
+            submitTurboSelection: jest
+                .fn<ReturnType<typeof turbo.submitTurboSelection>, Parameters<typeof turbo.submitTurboSelection>>()
+                .mockResolvedValueOnce(invalid({ ok: false, state: 'IN_PROGRESS' }))
+                .mockResolvedValueOnce(invalid({ ok: true, state: 'WON' })),
+        };
+        const result = await runTurboGame(CHALLENGE, 'tok', { classicTransport });
+        expect(result).toMatchObject({ kind: 'classic', played: 1, correct: 1, flipped: 1, won: true });
+        expect(classicTransport.submitTurboSelection.mock.calls).toEqual([
+            [42, 'f1', 'tok'],
+            [42, 's1', 'tok'],
+        ]);
+        expect(turbo.getChallengeTurbo).not.toHaveBeenCalled();
+        expect(turbo.submitTurboSelection).not.toHaveBeenCalled();
+    });
+
+    test('stops when the injected Classic transport cannot confirm a selection', async () => {
+        const classicTransport = {
+            getChallengeTurbo: jest
+                .fn<ReturnType<typeof turbo.getChallengeTurbo>, Parameters<typeof turbo.getChallengeTurbo>>()
+                .mockResolvedValue({ battles: [battle()] }),
+            submitTurboSelection: jest
+                .fn<ReturnType<typeof turbo.submitTurboSelection>, Parameters<typeof turbo.submitTurboSelection>>()
+                .mockRejectedValue(new Error('Action unavailable')),
+        };
+        await expect(runTurboGame(CHALLENGE, 'tok', { classicTransport })).rejects.toThrow('Action unavailable');
+        expect(classicTransport.submitTurboSelection).toHaveBeenCalledTimes(1);
+    });
     test('returns an all-zero summary and warns when no battle set is returned', async () => {
         turbo.getChallengeTurbo.mockResolvedValue(null);
 

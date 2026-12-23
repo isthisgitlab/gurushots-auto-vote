@@ -17,7 +17,7 @@ import type { BackgroundHost } from '../../core/autovote/controller';
  * next tree mounts. Login's own root holds no controller and mountLogin is
  * not touched here, so only the app root is tracked.
  */
-let appRoot: ReturnType<typeof mountApp> = null;
+let appRoot: ReturnType<typeof mountApp> | null = null;
 
 /**
  * @param hasToken - whether a session token is stored; without one Login mounts
@@ -33,9 +33,9 @@ export const mountForToken = (hasToken: boolean, startupError?: string, backgrou
     if (container) {
         while (container.firstChild) container.removeChild(container.firstChild);
     }
-    if (hasToken) {
-        appRoot = mountApp(backgroundHost);
-    } else {
+    if (hasToken && container) {
+        appRoot = mountApp(container, backgroundHost);
+    } else if (!hasToken) {
         mountLogin(startupError);
     }
 };

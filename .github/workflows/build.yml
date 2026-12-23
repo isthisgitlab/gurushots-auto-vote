@@ -622,11 +622,18 @@ jobs:
                   BOOKMARKLET_ARCHIVE: bookmarklet-archive.json
                   BOOKMARKLET_TAG: v${{ needs.version-bump.outputs.new-version }}
                   BOOKMARKLET_SOURCE: ${{ github.sha }}
+            - name: Pack bookmarklet model
+              run: |
+                  node --import tsx -e "require('./scripts/lib/bookmarklet-model').prepareBookmarkletModel().catch(e => { console.error(e); process.exitCode = 1 })"
+                  digest=$(node -e "const d=require('./out/bookmarklet-model/current.json').directory; if(!/^model\/[0-9a-f]{64}\/$/.test(d)) process.exit(1); process.stdout.write(d.split('/')[1])")
+                  tar -C out/bookmarklet-model -czf bookmarklet-model.tar.gz "$digest"
             - name: Upload bookmarklet archive
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
                   name: bookmarklet-archive
-                  path: bookmarklet-archive.json
+                  path: |
+                      bookmarklet-archive.json
+                      bookmarklet-model.tar.gz
                   retention-days: 1
 
     select-release:
@@ -881,6 +888,7 @@ jobs:
                       artifacts/remote-page/remote-page-v*.zip
                       artifacts/remote-page/remote-page-v*.zip.sha256
                       artifacts/bookmarklet/bookmarklet-archive.json
+                      artifacts/bookmarklet/bookmarklet-model.tar.gz
                       artifacts/bookmarklet/bookmarklet-manifest.json
                       src/assets/THIRD_PARTY_NOTICES.txt
                       release-inventory.json

@@ -50,6 +50,39 @@ describe('pass-through wrappers', () => {
     });
 });
 
+describe('private renderer API', () => {
+    test('routes calls, subscriptions, optional methods and logs without changing window.api', async () => {
+        const off = jest.fn();
+        const api = invalid<typeof window.api>({
+            getSettings: jest.fn().mockResolvedValue({ app: { private: true } }),
+            onLogMessage: jest.fn().mockReturnValue(off),
+            logError: jest.fn().mockResolvedValue(undefined),
+        });
+        const cleanup = ipc.installRendererApi(api);
+        try {
+            expect(window.api).toBe(mockApi);
+            await expect(ipc.getSettings()).resolves.toEqual({ app: { private: true } });
+            const listener = jest.fn();
+            expect(ipc.onLogMessage(listener)).toBe(off);
+            expect(api.onLogMessage).toHaveBeenCalledWith(listener);
+            expect(ipc.onSettingsChanged(jest.fn())).toBeUndefined();
+            await ipc.logRendererError('private');
+            expect(api.logError).toHaveBeenCalledWith('private');
+            expect(() => ipc.installRendererApi(api)).toThrow('Renderer API is already installed');
+            off();
+            expect(off).toHaveBeenCalledTimes(1);
+        } finally {
+            cleanup();
+        }
+        mockApi.getSettings.mockResolvedValueOnce(invalid({ app: {} }));
+        await expect(ipc.getSettings()).resolves.toEqual({ app: {} });
+        const nextCleanup = ipc.installRendererApi(api);
+        cleanup();
+        await expect(ipc.getSettings()).resolves.toEqual({ app: { private: true } });
+        nextCleanup();
+    });
+});
+
 describe('scenario wrappers', () => {
     test.each([
         ['getScenarios', []],

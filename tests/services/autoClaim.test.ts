@@ -119,6 +119,34 @@ describe('gating', () => {
         expect(deps.getMyCompletedChallenges).not.toHaveBeenCalled();
     });
 
+    test.each([true, false])('uses browser account readiness %s with blank authentication', async (ready) => {
+        const deps = makeDeps({ accountReady: () => ready });
+        expect((await runClaimPass('', T0, deps)).ran).toBe(ready);
+        expect(deps.getMyCompletedChallenges).toHaveBeenCalledTimes(ready ? 1 : 0);
+    });
+
+    test('an uncertain challenge claim halts the rest of the sweep', async () => {
+        const deps = makeDeps({
+            getMyCompletedChallenges: jest.fn(async () => [challenge(1, 'CLAIM'), challenge(2, 'CLAIM')]),
+            claimChallengeResources: jest.fn(async () => 'uncertain' as const),
+        });
+        const result = await runClaimPass('tok', T0, deps);
+        expect(deps.claimChallengeResources).toHaveBeenCalledTimes(1);
+        expect(deps.getMyMissions).not.toHaveBeenCalled();
+        expect(result.results).toEqual([{ kind: 'challenge', id: 1, claimed: false, uncertain: true }]);
+    });
+
+    test('an uncertain mission claim halts later missions', async () => {
+        const deps = makeDeps({
+            getMyCompletedChallenges: jest.fn(async () => []),
+            getMyMissions: jest.fn(async () => [mission(10, 'CLAIM'), mission(11, 'CLAIM')]),
+            claimMissionPrize: jest.fn(async () => 'uncertain' as const),
+        });
+        const result = await runClaimPass('tok', T0, deps);
+        expect(deps.claimMissionPrize).toHaveBeenCalledTimes(1);
+        expect(result.results).toEqual([{ kind: 'mission', id: 10, claimed: false, uncertain: true }]);
+    });
+
     test('runs at most once per interval', async () => {
         const deps = makeDeps();
         expect((await runClaimPass('tok', T0, deps)).ran).toBe(true);

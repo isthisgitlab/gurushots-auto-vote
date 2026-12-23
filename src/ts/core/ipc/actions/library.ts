@@ -146,8 +146,7 @@ const answerFromCache = (contextId: string | number | null, usage: LibraryUsage)
  *   fresh — the cache holds vote-ordered listings only — so a `'cached'` request with one walks as `'fresh'`,
  *   answers `preview: false`, and is neither written to nor answered from the cache.
  */
-const handleGetLibraryPhotos = (async (
-    event: unknown,
+const validLibraryArgs = (
     challengeId?: string | number | null,
     search?: string | null,
     mode?: 'cached' | 'fresh',
@@ -155,15 +154,12 @@ const handleGetLibraryPhotos = (async (
     start?: number | null,
     keep?: number | null,
     order?: LibraryOrder,
-) => {
+): boolean => {
     const hasChallenge = challengeId !== undefined && challengeId !== null;
     const hasSearch = search !== undefined && search !== null;
     const hasStart = start !== undefined && start !== null;
     const hasKeep = keep !== undefined && keep !== null;
-    // A non-votes order always reads fresh: the listing cache holds vote-ordered reads only, so an
-    // ordered read must not be answered from it, kept in it, or held back by a `'cached'` mode.
-    const orderedFresh = order !== undefined && order !== 'votes';
-    if (
+    return !(
         (hasChallenge && !isIdArg(challengeId)) ||
         (hasSearch && typeof search !== 'string') ||
         (mode !== undefined && mode !== 'cached' && mode !== 'fresh') ||
@@ -176,9 +172,24 @@ const handleGetLibraryPhotos = (async (
         (hasKeep && !hasStart) ||
         // The cache only holds reads from offset 0, so a cached answer could not say where a continuation begins.
         (mode === 'cached' && typeof start === 'number' && start > 0)
-    ) {
+    );
+};
+
+const handleGetLibraryPhotos = (async (
+    event: unknown,
+    challengeId?: string | number | null,
+    search?: string | null,
+    mode?: 'cached' | 'fresh',
+    usage?: LibraryUsage,
+    start?: number | null,
+    keep?: number | null,
+    order?: LibraryOrder,
+) => {
+    const hasChallenge = challengeId !== undefined && challengeId !== null;
+    const hasStart = start !== undefined && start !== null;
+    const orderedFresh = order !== undefined && order !== 'votes';
+    if (!validLibraryArgs(challengeId, search, mode, usage, start, keep, order))
         return refuseInvalidArgs('autoSubmit', 'get-library-photos');
-    }
     const term = typeof search === 'string' ? cleanSearch(search) : undefined;
     try {
         const guard = auth.requireAuthToken('library photos');
@@ -322,30 +333,51 @@ const usableTags = (tags: Array<string>): Array<string> => {
  * Known limit: searchTagAutocomplete answers [] for a failed request, so a network
  * failure is indistinguishable from "no matches" here — both show no suggestions.
  */
-const handleSearchPhotoTags = (async (event: unknown, term?: string) => {
-    if (typeof term !== 'string') return refuseInvalidArgs('autoSubmit', 'search-photo-tags');
-    try {
-        const clean = cleanSearch(term);
-        // Under the server's own minimum the endpoint answers nothing at all, so a request
-        // would be a guaranteed wasted round-trip.
-        if (clean === undefined || clean.length < MIN_AUTOCOMPLETE_CHARS) return { success: true as const, tags: [] };
-        const guard = auth.requireAuthToken('tag suggestions');
-        if (!guard.ok) return guard.response;
-        const { token } = guard;
-        const strategy = apiFactory.getApiStrategy();
-        const memberId = await resolveMemberId(token, strategy.getCurrentMemberProfile, logger, 'library');
-        if (memberId === null) return { success: true as const, tags: [] };
-        const items = await tagThrottle.run(() => strategy.searchTagAutocomplete(token, clean, memberId));
-        if (items === SUPERSEDED) return { success: false as const, error: 'superseded' as const };
-        return { success: true as const, tags: usableTags(items) };
-    } catch (error) {
-        logger.withCategory('autoSubmit').error('Error handling search-photo-tags request:', error);
-        return errorResult(error, 'Failed to look up matching tags');
-    }
-}) satisfies IpcReplyFn;
+type TagReader = (term: string) => Promise<string[] | null>;
+type TagSession = { ok: true; read: TagReader } | { ok: false; response: { success: false; error: string } };
+
+const authorizeTagSearch = (): TagSession => {
+    const guard = auth.requireAuthToken('tag suggestions');
+    if (!guard.ok) return guard;
+    const { token } = guard;
+    const strategy = apiFactory.getApiStrategy();
+    return {
+        ok: true,
+        read: async (term) => {
+            const memberId = await resolveMemberId(token, strategy.getCurrentMemberProfile, logger, 'library');
+            return memberId === null ? [] : strategy.searchTagAutocomplete(token, term, memberId);
+        },
+    };
+};
+
+export const createSearchPhotoTags = (authorize: () => TagSession) =>
+    (async (event: unknown, term?: string) => {
+        if (typeof term !== 'string') return refuseInvalidArgs('autoSubmit', 'search-photo-tags');
+        try {
+            const clean = cleanSearch(term);
+            // Under the server's own minimum the endpoint answers nothing at all, so a request
+            // would be a guaranteed wasted round-trip.
+            if (clean === undefined || clean.length < MIN_AUTOCOMPLETE_CHARS)
+                return { success: true as const, tags: [] };
+            const session = authorize();
+            if (!session.ok) return session.response;
+            const items = await tagThrottle.run(() => session.read(clean));
+            if (items === SUPERSEDED) return { success: false as const, error: 'superseded' as const };
+            if (items === null) return { success: false as const, error: 'No authentication token found' };
+            return { success: true as const, tags: usableTags(items) };
+        } catch (error) {
+            logger.withCategory('autoSubmit').error('Error handling search-photo-tags request:', error);
+            return errorResult(error, 'Failed to look up matching tags');
+        }
+    }) satisfies IpcReplyFn;
+
+const handleSearchPhotoTags = createSearchPhotoTags(authorizeTagSearch);
 
 export {
     handleGetLibraryPhotos,
+    answerFromCache,
+    cleanSearch,
+    validLibraryArgs,
     handleSearchPhotoTags,
     mapPhoto,
     hasWonChallenge,

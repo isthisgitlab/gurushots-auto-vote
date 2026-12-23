@@ -365,7 +365,7 @@ const runJoinPass = async (
 ): Promise<{ ran: boolean; joined: number; results: Array<{ id: string | number | undefined; status: string }> }> => {
     const empty = { ran: false, joined: 0, results: [] };
     const preJoin = deps.preJoin ?? null;
-    if (!token) return empty;
+    if (!(deps.accountReady?.() ?? Boolean(token))) return empty;
     // The master autoJoin is only the default; a title profile can enable joining
     // for its title even when the master is off (resolved master → profile — an
     // un-joined candidate has no cached id for a per-challenge override to key

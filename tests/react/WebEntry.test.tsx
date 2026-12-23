@@ -17,6 +17,7 @@ describe('Web entry', () => {
     let saved: boolean | undefined;
 
     beforeEach(() => {
+        document.body.innerHTML = '<div id="root"></div>';
         saved = (globalThis as RendererGlobals).__capacitorBootstrap;
     });
 
@@ -63,7 +64,7 @@ describe('Web entry', () => {
         expect(m.getSettings).toHaveBeenCalledTimes(1);
         expect(m.mountApp).toHaveBeenCalledTimes(1);
         // The App mount carries the no-op background host (the web shell has none).
-        expect(m.mountApp).toHaveBeenCalledWith(m.noopHost);
+        expect(m.mountApp).toHaveBeenCalledWith(document.getElementById('root'), m.noopHost);
         expect(m.mountLogin).not.toHaveBeenCalled();
     });
 

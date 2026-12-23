@@ -1,3 +1,4 @@
+import { getRendererApi } from './ipc';
 import { useIpcQuery } from './useIpcQuery';
 
 import type { WindowApi } from '../../core/types/ipc';
@@ -6,7 +7,7 @@ import type { RendererSchema } from '../../core/types/settingsEditor';
 type SettingsSchemaPayload = Awaited<ReturnType<WindowApi['getSettingsSchema']>>;
 export type FullSettingsSchema = Extract<SettingsSchemaPayload, { groups: unknown[] }>;
 
-const fetchSettingsSchema = () => window.api.getSettingsSchema();
+const fetchSettingsSchema = () => getRendererApi().getSettingsSchema();
 
 /**
  * Hook for fetching settings schema and defaults via IPC

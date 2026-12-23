@@ -1,7 +1,8 @@
+import { getRendererApi } from './ipc';
 import { useNamedIpcAction } from './useAsyncIpcAction';
 
 const submitPickedIpc = (challengeId: string | number, imageIds: string[]) =>
-    window.api.submitPickedPhotos(challengeId, imageIds);
+    getRendererApi().submitPickedPhotos(challengeId, imageIds);
 
 /**
  * Hook for submitting the photos the user picked on a card via IPC.

@@ -1,4 +1,4 @@
-import type { VoteImage } from '../../core/types/gurushots';
+import type { Challenge, Prize, PrizeTier, RankingEntry, VoteImage } from '../../core/types/gurushots';
 
 type SiteElement = {
     controller(name: string): unknown;
@@ -221,6 +221,25 @@ function selectionControl(modal: Element, token: string): HTMLElement | null {
     return control instanceof HTMLElement ? control : null;
 }
 
+/** Close the ballot opened for this read only while it has no selected photos. */
+export function closeUnselectedPageBallot(doc: Document, angular: SiteAngular, ballot: PageBallot): boolean {
+    const fresh = readPageBallot(doc, angular, ballot.accountId);
+    if (
+        fresh?.modal !== ballot.modal ||
+        fresh.controller !== ballot.controller ||
+        fresh.challengeId !== ballot.challengeId ||
+        !selected(fresh.controller, []) ||
+        fresh.controller.busy !== false ||
+        pageVerificationOrObstruction(doc, fresh.modal)
+    )
+        return false;
+    const controls = fresh.modal.querySelectorAll('.modal-vote__close[ng-click="$ctrl.close()"]');
+    const close = controls[0];
+    if (controls.length !== 1 || !(close instanceof HTMLElement) || !visible(doc, close)) return false;
+    close.click();
+    return true;
+}
+
 /** The caller must persist its pending marker before calling this function. */
 export async function submitPageBallot(
     doc: Document,
@@ -415,7 +434,7 @@ export async function submitPageBallot(
     }
 }
 
-export interface PageChallenge {
+export interface PageChallenge extends Challenge {
     id: string;
     title: string;
     type: string;
@@ -423,9 +442,209 @@ export interface PageChallenge {
     close_time: number;
     entries: number;
     players: number;
-    member: { ranking: { exposure: { exposure_factor: number } } };
+    member: NonNullable<Challenge['member']> & { ranking: { exposure: { exposure_factor: number } } };
     row: Element;
     controller: SiteRecord;
+}
+
+function fields<K extends string, V>(
+    source: SiteRecord,
+    names: readonly K[],
+    valid: (value: unknown) => value is V,
+): Partial<Record<K, V>> {
+    const result: Partial<Record<K, V>> = {};
+    for (const name of names) if (valid(source[name])) result[name] = source[name];
+    return result;
+}
+
+const text = (value: unknown): value is string => typeof value === 'string';
+const bool = (value: unknown): value is boolean => typeof value === 'boolean';
+
+function pageEntry(value: unknown): RankingEntry | null {
+    if (!record(value)) return null;
+    const entryId = id(value.id);
+    if (!entryId) return null;
+    for (const flag of ['boosted', 'boosting', 'turbo', 'guru_pick'] as const)
+        if (value[flag] != null && !bool(value[flag])) return null;
+    return {
+        id: entryId,
+        ...fields(value, ['member_id'] as const, text),
+        ...fields(value, ['votes', 'rank', 'views', 'boost'] as const, finite),
+        ...fields(value, ['adult', 'boosted', 'boosting', 'turbo', 'guru_pick'] as const, bool),
+    };
+}
+
+function pagePrizes(value: unknown): Prize[] | undefined {
+    if (!Array.isArray(value) || !value.every(record)) return undefined;
+    return value.map((prize) => ({
+        ...fields(prize, ['type'] as const, text),
+        ...fields(prize, ['amount'] as const, finite),
+    }));
+}
+
+function pagePrizeTiers(value: unknown): PrizeTier[] | undefined {
+    if (!Array.isArray(value) || !value.every(record)) return undefined;
+    return value.map((tier) => {
+        const rank = record(tier.rank) ? tier.rank : null;
+        const prizes = pagePrizes(tier.prizes);
+        return {
+            ...fields(tier, ['title'] as const, text),
+            ...(rank
+                ? {
+                      rank: {
+                          ...fields(rank, ['type'] as const, text),
+                          ...fields(rank, ['min_rank', 'max_rank'] as const, finite),
+                      },
+                  }
+                : {}),
+            ...(prizes ? { prizes } : {}),
+        };
+    });
+}
+
+function projectPageChallenge(challenge: SiteRecord, row: Element, controller: SiteRecord): PageChallenge | null {
+    if (!record(challenge.member) || !record(challenge.member.ranking) || !record(challenge.member.ranking.exposure))
+        return null;
+    const exposure = challenge.member.ranking.exposure.exposure_factor;
+    const member = challenge.member;
+    const ranking = challenge.member.ranking;
+    const exposureData = challenge.member.ranking.exposure;
+    const challengeId = id(challenge.id);
+    const start = challenge.start_time instanceof Date ? challenge.start_time.getTime() : NaN;
+    const close = challenge.close_time instanceof Date ? challenge.close_time.getTime() : NaN;
+    if (
+        !challengeId ||
+        typeof challenge.title !== 'string' ||
+        !challenge.title ||
+        typeof challenge.type !== 'string' ||
+        !finite(start) ||
+        !finite(close) ||
+        close <= start ||
+        !finite(challenge.entries) ||
+        !Number.isInteger(challenge.entries) ||
+        challenge.entries < 0 ||
+        !finite(challenge.players) ||
+        !Number.isInteger(challenge.players) ||
+        challenge.players < 0 ||
+        !finite(exposure) ||
+        exposure < 0 ||
+        exposure > 100
+    )
+        return null;
+    const entries: RankingEntry[] = [];
+    if (ranking.entries != null) {
+        if (!Array.isArray(ranking.entries)) return null;
+        for (const item of ranking.entries) {
+            const entry = pageEntry(item);
+            if (!entry || entries.some((existing) => existing.id === entry.id)) return null;
+            entries.push(entry);
+        }
+    }
+    if (member.boost != null && !record(member.boost)) return null;
+    if (member.turbo != null && !record(member.turbo)) return null;
+    const boost = record(member.boost) ? member.boost : null;
+    const turbo = record(member.turbo) ? member.turbo : null;
+    if (boost?.timeout != null && (!finite(boost.timeout) || boost.timeout < 0)) return null;
+    if (turbo?.time_to_open != null && (!finite(turbo.time_to_open) || turbo.time_to_open < 0)) return null;
+    const total = record(ranking.total) ? ranking.total : {};
+    const image = record(challenge.image) ? challenge.image : null;
+    const levels = record(challenge.ranking_levels) ? challenge.ranking_levels : null;
+    const firstPrizes = pagePrizes(challenge.first_prizes);
+    const prizeTiers = pagePrizeTiers(challenge.achievements_and_prizes);
+    const rankingLevels: Record<string, number> = {};
+    if (levels) for (const [key, value] of Object.entries(levels)) if (finite(value)) rankingLevels[key] = value;
+    return {
+        id: challengeId,
+        title: challenge.title,
+        type: challenge.type,
+        start_time: start / 1000,
+        close_time: close / 1000,
+        entries: challenge.entries,
+        players: challenge.players,
+        ...fields(challenge, ['url', 'welcome_message', 'status', 'badge'] as const, text),
+        ...fields(
+            challenge,
+            ['max_players', 'votes', 'max_photo_submits', 'prizes_worth', 'join_coins'] as const,
+            finite,
+        ),
+        ...fields(
+            challenge,
+            [
+                'boost_enable',
+                'turbo_enable',
+                'fill_enable',
+                'fill_locked',
+                'swap_enable',
+                'swap_locked',
+                'top_photo_enable',
+                'guru_pick_enable',
+                'top_photographer_enable',
+                'levels_rank_enable',
+                'new_ranking_enable',
+            ] as const,
+            bool,
+        ),
+        ...(Array.isArray(challenge.tags) && challenge.tags.every(text) ? { tags: [...challenge.tags] } : {}),
+        ...(image ? { image: fields(image, ['id', 'member_id'] as const, text) } : {}),
+        ...(levels ? { ranking_levels: rankingLevels } : {}),
+        ...(firstPrizes ? { first_prizes: firstPrizes } : {}),
+        ...(prizeTiers ? { achievements_and_prizes: prizeTiers } : {}),
+        member: {
+            ...fields(member, ['submit_state'] as const, text),
+            ...fields(member, ['time_joined'] as const, finite),
+            ...(boost
+                ? {
+                      boost: {
+                          ...fields(boost, ['state'] as const, text),
+                          ...fields(boost, ['timeout'] as const, finite),
+                      },
+                  }
+                : {}),
+            ...(turbo
+                ? {
+                      turbo: {
+                          ...fields(turbo, ['state', 'mode'] as const, text),
+                          ...fields(
+                              turbo,
+                              ['time_to_open', 'max_selections', 'required_selections', 'turbo_unlock_amount'] as const,
+                              finite,
+                          ),
+                      },
+                  }
+                : {}),
+            ranking: {
+                ...(ranking.entries != null ? { entries } : {}),
+                exposure: {
+                    exposure_factor: exposure,
+                    ...fields(exposureData, ['vote_exposure_factor', 'vote_ratio'] as const, finite),
+                },
+                ...(record(ranking.total)
+                    ? {
+                          total: {
+                              ...fields(
+                                  total,
+                                  [
+                                      'votes',
+                                      'rank',
+                                      'level',
+                                      'level_rank',
+                                      'next',
+                                      'percent',
+                                      'exposure',
+                                      'points',
+                                      'guru_picks',
+                                  ] as const,
+                                  finite,
+                              ),
+                              ...fields(total, ['level_name', 'next_message'] as const, text),
+                          },
+                      }
+                    : {}),
+            },
+        },
+        row,
+        controller,
+    };
 }
 
 export function listPageChallenges(doc: Document, angular: SiteAngular, runAccountId: string): PageChallenge[] | null {
@@ -437,49 +656,9 @@ export function listPageChallenges(doc: Document, angular: SiteAngular, runAccou
         const name = row.tagName.toLowerCase() === 'challenges-item' ? 'challengesItem' : 'challengesItemMobile';
         const controller = angular.element(row).controller(name);
         if (!record(controller) || !record(controller.challenge) || account(angular, row) !== runAccountId) return null;
-        const challenge = controller.challenge;
-        if (
-            !record(challenge.member) ||
-            !record(challenge.member.ranking) ||
-            !record(challenge.member.ranking.exposure)
-        )
-            return null;
-        const exposure = challenge.member.ranking.exposure.exposure_factor;
-        const challengeId = id(challenge.id);
-        const start = challenge.start_time instanceof Date ? challenge.start_time.getTime() : NaN;
-        const close = challenge.close_time instanceof Date ? challenge.close_time.getTime() : NaN;
-        if (
-            !challengeId ||
-            typeof challenge.title !== 'string' ||
-            !challenge.title ||
-            typeof challenge.type !== 'string' ||
-            !finite(start) ||
-            !finite(close) ||
-            close <= start ||
-            !finite(challenge.entries) ||
-            !Number.isInteger(challenge.entries) ||
-            challenge.entries < 0 ||
-            !finite(challenge.players) ||
-            !Number.isInteger(challenge.players) ||
-            challenge.players < 0 ||
-            !finite(exposure) ||
-            exposure < 0 ||
-            exposure > 100 ||
-            challenges.some((item) => item.id === challengeId)
-        )
-            return null;
-        challenges.push({
-            id: challengeId,
-            title: challenge.title,
-            type: challenge.type,
-            start_time: start / 1000,
-            close_time: close / 1000,
-            entries: challenge.entries,
-            players: challenge.players,
-            member: { ranking: { exposure: { exposure_factor: exposure } } },
-            row,
-            controller,
-        });
+        const challenge = projectPageChallenge(controller.challenge, row, controller);
+        if (!challenge || challenges.some((item) => item.id === challenge.id)) return null;
+        challenges.push(challenge);
     }
     return challenges;
 }

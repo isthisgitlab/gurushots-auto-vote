@@ -1,3 +1,4 @@
+import { getRendererApi } from './ipc';
 import { useNamedIpcAction } from './useAsyncIpcAction';
 
 import type { LibraryUsage, PhotoSuggestionSource } from '../../core/types/photoPicker';
@@ -9,8 +10,8 @@ const suggestIpc = (
     source?: PhotoSuggestionSource,
 ) =>
     source
-        ? window.api.suggestPhotos(challengeId, usage, exclude, source)
-        : window.api.suggestPhotos(challengeId, usage, exclude);
+        ? getRendererApi().suggestPhotos(challengeId, usage, exclude, source)
+        : getRendererApi().suggestPhotos(challengeId, usage, exclude);
 
 /**
  * Hook for ranking the library under the auto-submit rules via IPC; nothing is submitted.

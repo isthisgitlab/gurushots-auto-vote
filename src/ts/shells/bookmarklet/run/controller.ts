@@ -1,4 +1,5 @@
 import { pendingMarker as marker, reconcilePending } from './reconcile';
+import { createMutationDispatcher, type MutationLease } from './dispatcher';
 import type { VoteSubmissionOutcome } from '../../../core/types/votingPass';
 
 export type RunStatus =
@@ -27,6 +28,7 @@ export interface RunDependencies<Snapshot> {
         accountId: string,
         signal: AbortSignal,
         submit: (snapshot: Snapshot, ids: string[]) => Promise<SubmissionOutcome>,
+        lease: MutationLease,
     ): Promise<void | 'blocked' | 'unavailable'>;
 }
 
@@ -68,8 +70,6 @@ export function createRunController<Snapshot>(deps: RunDependencies<Snapshot>) {
         publish('starting');
         const execute = async () => {
             let unwatch: (() => void) | undefined;
-            let submitting = false;
-            let submission: Promise<SubmissionOutcome> | undefined;
             let terminal: RunStatus | undefined;
             try {
                 if (deps.pending.getItem(marker) !== null) {
@@ -82,83 +82,55 @@ export function createRunController<Snapshot>(deps: RunDependencies<Snapshot>) {
                     publish('unavailable');
                     return;
                 }
-                const lockScope = deps.lockScope ? await deps.lockScope(initial.accountId) : initial.accountId;
-                if (controller.signal.aborted) return;
-                await deps.locks.request(`gurushots-bookmarklet:${lockScope}`, { ifAvailable: true }, async (lock) => {
-                    if (!lock) {
-                        publish('unavailable');
-                        return;
-                    }
-                    if (controller.signal.aborted) return;
+                let accountChanged = false;
+                const dispatcher = createMutationDispatcher({
+                    locks: deps.locks,
+                    pending: () => deps.pending,
+                    accountScope: async (accountId) => (deps.lockScope ? deps.lockScope(accountId) : accountId),
+                    readAccount: async () => {
+                        if (controller.signal.aborted) return null;
+                        const account = (await deps.adapter.read())?.accountId ?? null;
+                        if (account !== initial.accountId) accountChanged = true;
+                        return account;
+                    },
+                });
+                const acquired = await dispatcher.withAccountOwnership(initial.accountId, async (lease) => {
+                    if (controller.signal.aborted) return true;
                     if (deps.pending.getItem(marker) !== null) {
                         terminal = 'uncertain';
-                        return;
+                        return true;
                     }
                     unwatch = deps.adapter.watchAccountChange(stop);
-                    const current = await deps.adapter.read();
-                    if (controller.signal.aborted) return;
-                    if (!current || current.accountId !== initial.accountId) {
-                        publish('unavailable');
-                        return;
-                    }
+                    if (controller.signal.aborted) return true;
                     publish('running');
+                    let submitting = false;
                     const submit = async (snapshot: Snapshot, ids: string[]): Promise<SubmissionOutcome> => {
                         if (controller.signal.aborted || submitting) return 'blocked';
                         submitting = true;
-                        try {
-                            const latest = await deps.adapter.read();
-                            if (controller.signal.aborted || !latest || latest.accountId !== initial.accountId) {
-                                stop();
-                                return 'blocked';
-                            }
-                            try {
-                                if (deps.pending.getItem(marker) !== null) {
-                                    stop();
-                                    terminal = 'uncertain';
-                                    return 'uncertain';
-                                }
-                                deps.pending.setItem(marker, 'pending');
-                                if (deps.pending.getItem(marker) !== 'pending') throw new Error('marker');
-                            } catch {
-                                stop();
-                                terminal = 'unavailable';
-                                return 'blocked';
-                            }
-                            let outcome: SubmissionOutcome;
-                            try {
-                                outcome = await deps.adapter.submit(snapshot, ids, controller.signal);
-                            } catch {
-                                outcome = 'uncertain';
-                            }
-                            if (outcome !== 'uncertain') {
-                                try {
-                                    deps.pending.removeItem(marker);
-                                    if (deps.pending.getItem(marker) !== null) outcome = 'uncertain';
-                                } catch {
-                                    outcome = 'uncertain';
-                                }
-                            }
-                            if (outcome !== 'confirmed') {
-                                stop();
-                                terminal = outcome;
-                            }
-                            return outcome;
-                        } finally {
-                            submitting = false;
-                        }
-                    };
-                    try {
-                        const result = await deps.run(initial.accountId, controller.signal, (snapshot, ids) => {
-                            if (submitting) return Promise.resolve('blocked');
-                            const pendingSubmission = submit(snapshot, ids);
-                            if (submitting) submission = pendingSubmission;
-                            return pendingSubmission;
+                        const outcome = await lease.dispatch({
+                            source: 'scheduled',
+                            action: 'vote',
+                            target: { snapshot, ids },
+                            irreversible: true,
+                            validate: async () => !controller.signal.aborted,
+                            execute: ({ snapshot: ballot, ids: selected }) =>
+                                deps.adapter.submit(ballot, selected, controller.signal),
                         });
-                        if (result && !terminal) terminal = result;
-                    } finally {
-                        if (submission) await submission;
-                    }
+                        submitting = false;
+                        if (outcome !== 'confirmed') {
+                            const wasAborted = controller.signal.aborted;
+                            stop();
+                            if (outcome === 'unavailable') terminal = 'unavailable';
+                            else if (outcome === 'uncertain') terminal = 'uncertain';
+                            else if (!accountChanged && !wasAborted) terminal = 'blocked';
+                        }
+                        return outcome === 'unavailable' ? 'blocked' : outcome;
+                    };
+                    const result = await deps.run(initial.accountId, controller.signal, submit, lease);
+                    if (result && !terminal) terminal = result;
+                    return true;
                 });
+                if (acquired === null && !controller.signal.aborted) terminal = 'unavailable';
             } catch {
                 if (!controller.signal.aborted) terminal = 'unavailable';
             } finally {

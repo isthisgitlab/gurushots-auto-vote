@@ -1,3 +1,4 @@
+import { useRendererEnvironment, findRendererElement } from '@/contexts/RendererEnvironment';
 import { useCallback, useEffect, useState } from 'react';
 import { settingsTabId } from '@/contexts/SettingsNavContext';
 import * as ipc from '@/api/ipc';
@@ -73,6 +74,7 @@ const sectionOfKey = (
  * the inputs invalid.
  */
 const useSaveFeedback = () => {
+    const environment = useRendererEnvironment();
     // True when commit() reported schema writes rejected by validation —
     // shown as an alert and the modal stays open (mirrors titleRules.error).
     const [saveError, setSaveError] = useState(false);
@@ -86,10 +88,10 @@ const useSaveFeedback = () => {
         // The first target that exists takes focus; none may exist (the refused key's input was
         // gone by the time focus was looked for).
         focusIds
-            .map((id) => document.getElementById(id))
+            .map((id) => findRendererElement(environment, id))
             .find((target) => target !== null)
             ?.focus();
-    }, [focusIds]);
+    }, [focusIds, environment]);
 
     return { saveError, setSaveError, rejectedKeys, setRejectedKeys, setFocusIds };
 };
@@ -205,6 +207,7 @@ export const useSettingsSave = (deps: UseSettingsSaveDeps) => {
         onClose,
     } = deps;
     const { saveError, setSaveError, rejectedKeys, setRejectedKeys, setFocusIds } = useSaveFeedback();
+    const surface = useRendererEnvironment()?.surface ?? document.documentElement;
     const resetNav = nav.reset;
     const { scenarioDirty, setScenarioDirty, profileDirty, setProfileDirty, scenarioBusy, setScenarioBusy } =
         useTabDraftFlags(isOpen);
@@ -225,13 +228,13 @@ export const useSettingsSave = (deps: UseSettingsSaveDeps) => {
     const handleCancel = useCallback(() => {
         // Put the theme that applies now back on screen if the user previewed another one in this open session: the
         // effective one (a running scenario's, or the saved one) and not a saved one that may be stale.
-        const restored = currentEffectiveTheme() ?? getPersistedTheme();
+        const restored = currentEffectiveTheme(surface) ?? getPersistedTheme();
         if (restored && restored !== uiValues.theme) {
-            document.documentElement.setAttribute('data-theme', restored);
+            surface.setAttribute('data-theme', restored);
         }
         revert();
         onClose();
-    }, [getPersistedTheme, uiValues.theme, revert, onClose]);
+    }, [getPersistedTheme, uiValues.theme, revert, onClose, surface]);
 
     // Read when the user acts, not at render: a Save that failed partway moved the persisted baselines after the
     // last render. Nothing is guarded while the form is still loading or has nothing to differ from.

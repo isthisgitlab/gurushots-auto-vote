@@ -27,9 +27,10 @@ import { errorMessage } from '../errorMessage';
  */
 export interface ClaimDeps {
     getMyCompletedChallenges: (token: string, start?: number, limit?: number) => Promise<CompletedChallenge[] | null>;
-    claimChallengeResources: (challengeId: string | number, token: string) => Promise<boolean>;
+    claimChallengeResources: (challengeId: string | number, token: string) => Promise<boolean | 'uncertain'>;
     getMyMissions: (token: string) => Promise<Mission[] | null>;
-    claimMissionPrize: (missionId: string | number, token: string) => Promise<boolean>;
+    claimMissionPrize: (missionId: string | number, token: string) => Promise<boolean | 'uncertain'>;
+    accountReady?: () => boolean;
     /** The cycle's record of what a scenario action already claimed: it is not claimed again by the sweep. */
     operations?: OperationRecord;
 }
@@ -50,7 +51,7 @@ export const CLAIM_ENDPOINTS = [
  */
 type ClaimItem = { id: string | number; name?: string; title?: string };
 
-type ClaimResult = { kind: string; id: string | number; claimed: boolean };
+type ClaimResult = { kind: string; id: string | number; claimed: boolean; uncertain?: true };
 
 const CLAIM_INTERVAL_MS = 60 * 60 * 1000;
 const CLAIMABLE = 'CLAIM';
@@ -143,7 +144,7 @@ const listClaimableChallenges = async (token: string, deps: ClaimDeps): Promise<
 const claimEach = async <T extends ClaimItem>(
     kind: string,
     items: T[],
-    claim: (id: string | number) => Promise<boolean>,
+    claim: (id: string | number) => Promise<boolean | 'uncertain'>,
     describe: (item: T) => string,
 ): Promise<ClaimResult[]> => {
     const results = [];
@@ -153,8 +154,11 @@ const claimEach = async <T extends ClaimItem>(
             break;
         }
         let claimed = false;
+        let uncertain = false;
         try {
-            claimed = (await claim(item.id)) === true;
+            const outcome = await claim(item.id);
+            claimed = outcome === true;
+            uncertain = outcome === 'uncertain';
         } catch (error) {
             cat().warning(`${kind} ${item.id} claim errored: ${errorMessage(error) || error}`, null);
         }
@@ -163,7 +167,10 @@ const claimEach = async <T extends ClaimItem>(
         } else {
             cat().warning(`${kind} ${item.id} claim was not confirmed`, null);
         }
-        results.push({ kind, id: item.id, claimed });
+        results.push(
+            uncertain ? { kind, id: item.id, claimed, uncertain: true as const } : { kind, id: item.id, claimed },
+        );
+        if (uncertain) break;
     }
     return results;
 };
@@ -175,7 +182,7 @@ const claimEach = async <T extends ClaimItem>(
 const runHalf = async <T extends ClaimItem>(
     kind: string,
     list: () => Promise<T[]>,
-    claim: (id: string | number) => Promise<boolean>,
+    claim: (id: string | number) => Promise<boolean | 'uncertain'>,
     describe: (item: T) => string,
 ): Promise<ClaimResult[]> => {
     let items;
@@ -199,7 +206,7 @@ const runClaimPass = async (
     deps: ClaimDeps,
 ): Promise<{ ran: boolean; challengesClaimed: number; missionsClaimed: number; results: ClaimResult[] }> => {
     const skipped = { ran: false, challengesClaimed: 0, missionsClaimed: 0, results: [] };
-    if (!token) return skipped;
+    if (deps.accountReady ? !deps.accountReady() : !token) return skipped;
     const claim = claimSwitch();
     if (claim.reason !== null) cat().warning(`prizes are not claimed this cycle: ${claim.reason}`, null);
     if (!claim.enabled) return skipped;
@@ -215,19 +222,21 @@ const runClaimPass = async (
         (id) => deps.claimChallengeResources(id, token),
         (challenge) => describePrizes(challengePrizes(challenge)),
     );
-    const missionResults = await runHalf(
-        'mission',
-        async () => {
-            const missions = await deps.getMyMissions(token);
-            if (!Array.isArray(missions)) {
-                cat().warning('could not read missions; nothing claimed from them this time', null);
-                return [];
-            }
-            return missions.filter((m) => m?.claim_state === CLAIMABLE && !claimedAlready(`mission:${m.id}`));
-        },
-        (id) => deps.claimMissionPrize(id, token),
-        (mission) => describePrizes(mission.prizes),
-    );
+    const missionResults = challengeResults.some((result) => result.uncertain)
+        ? []
+        : await runHalf(
+              'mission',
+              async () => {
+                  const missions = await deps.getMyMissions(token);
+                  if (!Array.isArray(missions)) {
+                      cat().warning('could not read missions; nothing claimed from them this time', null);
+                      return [];
+                  }
+                  return missions.filter((m) => m?.claim_state === CLAIMABLE && !claimedAlready(`mission:${m.id}`));
+              },
+              (id) => deps.claimMissionPrize(id, token),
+              (mission) => describePrizes(mission.prizes),
+          );
 
     const results = [...challengeResults, ...missionResults];
     for (const result of results) {
@@ -248,7 +257,7 @@ const runClaimPass = async (
  * a claim is safe to send again, the server pays once); `cancelled`; `throttled` (the claim throttle refused: nothing was
  * called).
  */
-type ScenarioClaimResult = 'claimed' | 'nothing' | 'unreadable' | 'failed' | 'cancelled' | 'throttled';
+type ScenarioClaimResult = 'claimed' | 'nothing' | 'unreadable' | 'failed' | 'uncertain' | 'cancelled' | 'throttled';
 
 /**
  * The claim throttle's slot for a claim a scenario asks for: the same clock the sweep uses (one hour, stamped before the
@@ -272,12 +281,12 @@ const takeClaimSlot = (): boolean => {
 const claimListed = async <T extends ClaimItem>(
     kind: 'challenge' | 'mission',
     item: T,
-    claim: (id: string | number) => Promise<boolean>,
+    claim: (id: string | number) => Promise<boolean | 'uncertain'>,
     describe: (item: T) => string,
 ): Promise<ScenarioClaimResult> => {
     const [result] = await claimEach(kind, [item], claim, describe);
     if (!result) return 'cancelled';
-    return result.claimed ? 'claimed' : 'failed';
+    return result.uncertain ? 'uncertain' : result.claimed ? 'claimed' : 'failed';
 };
 
 /**

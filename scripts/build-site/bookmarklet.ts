@@ -19,6 +19,16 @@ const escapeBookmarkletHref = (href: string): string => href.replaceAll('&', '&a
 const bookmarkletHref = (version: string, integrity: string): string =>
     escapeBookmarkletHref(rawBookmarkletHref(`${REMOTE_PAGES_ORIGIN}/bookmarklet/${version}/loader.js`, integrity));
 
+const stageLocalModel = (root: string, versionDir: string): void => {
+    const source = path.join(root, 'out', 'bookmarklet-model');
+    const metadata = path.join(source, 'current.json');
+    if (!fs.existsSync(metadata)) return;
+    const { directory } = JSON.parse(fs.readFileSync(metadata, 'utf8')) as { directory?: string };
+    const digest = /^model\/([a-f0-9]{64})\/$/.exec(directory ?? '')?.[1];
+    if (!digest) throw new Error('Invalid bookmarklet model directory');
+    fs.cpSync(path.join(source, digest), path.join(versionDir, 'model', digest), { recursive: true });
+};
+
 const buildBookmarkletSite = (out: string, dist: string, root: string, version: string, bundles = dist): void => {
     const names = ['bookmarkletLoader-bundle.js', 'bookmarkletPanel-bundle.js', 'bookmarkletControl-bundle.js'];
     const present = names.filter((name) => fs.existsSync(path.join(bundles, name)));
@@ -31,11 +41,12 @@ const buildBookmarkletSite = (out: string, dist: string, root: string, version: 
     fs.mkdirSync(versionDir, { recursive: true });
     const loader = fs.readFileSync(path.join(bundles, names[0]));
     fs.writeFileSync(path.join(versionDir, 'loader.js'), loader);
+    stageLocalModel(root, versionDir);
     const integrity = `sha384-${createHash('sha384').update(loader).digest('base64')}`;
     const escaped = bookmarkletHref(version, integrity);
     fs.writeFileSync(
         path.join(target, 'index.html'),
-        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Install bookmarklet</title></head><body><h1>Install bookmarklet</h1><p>Drag this link to your bookmarks bar and open it on GuruShots. Keep the tab open while voting. Desktop pairing is optional. Settings and pending vote records stay in this browser; clearing site data removes them. Replace the bookmark when you install a new version.</p><a href="${escaped}">GuruShots Auto Vote</a><section lang="lv"><h2>Grāmatzīmes instalēšana</h2><p>Ievelciet šo saiti grāmatzīmju joslā un atveriet to vietnē GuruShots. Balsošanas laikā atstājiet cilni atvērtu. Savienojums ar darbvirsmas lietotni nav obligāts. Iestatījumi un nepabeigtu balsojumu ieraksti glabājas šajā pārlūkā; vietnes datu dzēšana tos noņem. Instalējot jaunu versiju, aizstājiet veco grāmatzīmi.</p><a href="${escaped}">GuruShots automātiskā balsošana</a></section><footer><a href="../privacy.html">Privacy</a> · <a href="../privacy.lv.html" lang="lv">Privātums</a> · <a href="LICENSE">License</a> · <a href="NOTICE">Notice</a> · <a href="control/THIRD_PARTY_NOTICES.txt">Third-party notices</a></footer></body></html>\n`,
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Install bookmarklet</title></head><body><h1>Install bookmarklet</h1><p>Drag this link to your bookmarks bar. Sign in to GuruShots and click the bookmark there to open the app. Keep the tab open while automatic actions are running. This browser stores your settings and pending action records. Clearing GuruShots site data deletes them. Replace the bookmark when you install a new version.</p><a href="${escaped}">GuruShots Auto Vote</a><section lang="lv"><h2>Grāmatzīmes instalēšana</h2><p>Ievelciet šo saiti grāmatzīmju joslā. Pierakstieties GuruShots un noklikšķiniet uz grāmatzīmes, lai atvērtu lietotni. Kamēr notiek automātiskās darbības, atstājiet cilni atvērtu. Šajā pārlūkā glabājas iestatījumi un nepabeigto darbību ieraksti. Tos izdzēš, notīrot GuruShots vietnes datus. Instalējot jaunu versiju, aizstājiet veco grāmatzīmi.</p><a href="${escaped}">GuruShots automātiskā balsošana</a></section><footer><a href="../privacy.html">Privacy</a> · <a href="../privacy.lv.html" lang="lv">Privātums</a> · <a href="LICENSE">License</a> · <a href="NOTICE">Notice</a> · <a href="control/THIRD_PARTY_NOTICES.txt">Third-party notices</a></footer></body></html>\n`,
     );
     for (const [dir, name, csp] of [
         ['remote', 'bookmarkletPanel', "default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'"],

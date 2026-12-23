@@ -7,6 +7,8 @@
  */
 import { renderHook, waitFor, act } from '@testing-library/preact';
 import { ChallengesRefusedError, useActiveChallenges } from '@/api/useActiveChallenges';
+import { RendererEnvironmentProvider } from '@/contexts/RendererEnvironment';
+import type { ComponentChildren } from 'preact';
 import { mockApi } from './helpers/setup';
 import { invalid } from '../helpers/invalid';
 
@@ -136,6 +138,19 @@ describe('useActiveChallenges', () => {
         await waitFor(() => expect(result.current.loading).toBe(false));
 
         expect(result.current.error).toBeNull();
+    });
+
+    test('a fetch failure for a signed-in browser account is visible without an app token', async () => {
+        mockApi.getSettings.mockResolvedValue(invalid({ hasToken: false }));
+        mockApi.getActiveChallenges.mockResolvedValue({ challenges: [], fetchFailed: true });
+        const surface = document.createElement('div');
+        const portal = document.createElement('div');
+        const environment = { surface, portal, scroll: surface, isAccountReady: () => true };
+        const wrapper = ({ children }: { children?: ComponentChildren }) => (
+            <RendererEnvironmentProvider environment={environment}>{children}</RendererEnvironmentProvider>
+        );
+        const { result } = renderHook(() => useActiveChallenges(), { wrapper });
+        await waitFor(() => expect(result.current.error?.message).toBe('fetch_failed'));
     });
 
     test('a null result without a token does NOT raise an error', async () => {

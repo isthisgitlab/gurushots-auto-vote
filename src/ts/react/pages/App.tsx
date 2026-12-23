@@ -1,9 +1,10 @@
 import type { Challenge } from '../../core/types/gurushots';
-import type { RendererGlobals } from '../../core/types/capacitor';
 import type { BackgroundHost } from '../../core/autovote/controller';
 import type { RemoteTransport } from '../../core/remote/relays';
 import { createRoot } from 'react-dom/client';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { RendererEnvironmentProvider, useRendererEnvironment } from '@/contexts/RendererEnvironment';
+import type { RendererEnvironment } from '@/contexts/RendererEnvironment';
 import { TranslationProvider, useTranslation } from '@/contexts/TranslationContext';
 import { ChallengesProvider, useChallenges } from '@/contexts/ChallengesContext';
 import type { ChallengesContextValue } from '@/contexts/ChallengesContext';
@@ -223,6 +224,7 @@ const challengeSummary = ({ challenges, loading, error }: ChallengesContextValue
 
 /** Main app content (inside all providers). */
 function AppContent() {
+    const environment = useRendererEnvironment();
     // Where focus goes when the settings notice has nothing of its own left to return it to.
     const mainRef = useRef<HTMLElement>(null);
     // A logout that did not end (the sign-in is still stored): the screen stays, and says why. `refused`: the settings did
@@ -301,9 +303,15 @@ function AppContent() {
         }
     }, []);
     // Start now (a held resume) and Run / Resume voting are the same request: the controller tells them apart by its mode.
+    const startAutovote = autovote.start;
+    const confirmStart = environment?.confirmStart;
     const handleStart = useCallback(
-        () => logAutovoteFailure('start', autovote.start),
-        [autovote.start, logAutovoteFailure],
+        () =>
+            logAutovoteFailure('start', async () => {
+                if (confirmStart && !(await confirmStart())) return;
+                await startAutovote();
+            }),
+        [startAutovote, confirmStart, logAutovoteFailure],
     );
     const handleStop = useCallback(
         () => logAutovoteFailure('stop', autovote.stop),
@@ -317,7 +325,7 @@ function AppContent() {
 
     const timezone = effectiveTimezone(settings?.app.timezone);
     const isMock = settings?.app.mock || false;
-    const isLoggedIn = !!settings?.hasToken;
+    const isLoggedIn = environment?.isAccountReady?.() ?? !!settings?.hasToken;
 
     return (
         <div className="min-h-screen bg-base-200">
@@ -487,35 +495,20 @@ function App({
     );
 }
 
-// Mount the React app at module load. The Capacitor entry sets
-// __capacitorBootstrap before importing this module so it can defer
-// mounting until after the bridge is installed and settings are
-// hydrated; everywhere else (Electron) auto-mounts. The background host
-// is the shell's choice: the no-op host here, the Capacitor bridges from
-// shells/capacitor/page.tsx (via mountForToken). Returns the root it created
-// (null without a container) so the single-document shells can unmount
-// the previous tree — and dispose its autovote controller — on a swap.
+// The caller chooses the mount and, for an embedded app, its owned DOM surface.
 export const mountApp = (
+    container: Element,
     backgroundHost: BackgroundHost = noopBackgroundHost,
     remoteTransport?: RemoteTransport,
-): ReturnType<typeof createRoot> | null => {
-    const container = document.getElementById('root');
-    if (!container) {
-        return null;
-    }
+    environment?: RendererEnvironment,
+): ReturnType<typeof createRoot> => {
     const root = createRoot(container);
-    root.render(<App backgroundHost={backgroundHost} remoteTransport={remoteTransport} />);
+    root.render(
+        <RendererEnvironmentProvider environment={environment}>
+            <App backgroundHost={backgroundHost} remoteTransport={remoteTransport} />
+        </RendererEnvironmentProvider>,
+    );
     return root;
 };
-
-// Deferred via queueMicrotask: ESM hoists shells/capacitor/page.tsx's static
-// imports above its `globalThis.__capacitorBootstrap = true;` assignment,
-// so a synchronous check at module load would see the flag undefined
-// and double-mount on top of Login.tsx, breaking React's reconciler.
-queueMicrotask(() => {
-    if (!(globalThis as RendererGlobals).__capacitorBootstrap) {
-        mountApp(noopBackgroundHost);
-    }
-});
 
 export default App;

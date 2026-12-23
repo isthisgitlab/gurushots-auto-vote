@@ -2,6 +2,7 @@ import { createContext, useContext, useCallback, useEffect, useMemo, useRef, use
 import { createAutovoteController } from '../../core/autovote/controller';
 import { createRemoteAutovoteController } from '../../core/autovote/remote';
 import { noopBackgroundHost } from './noopBackgroundHost';
+import { useRendererEnvironment } from './RendererEnvironment';
 import { createDeadlineNotifier, deliverElectronNotification } from '../notifications/deadlineNotifier';
 import { createRendererScenarioNotifier } from '../notifications/scenarioNotifier';
 import { useLatestRef } from '../hooks/useLatestRef';
@@ -108,6 +109,8 @@ export function AutovoteProvider({
     // identity never re-arms the chain.
     const refreshRef = useLatestRef(onChallengesRefresh);
     const remote = platformKind() === 'remote';
+    const environment = useRendererEnvironment();
+    const isAccountReady = environment?.isAccountReady;
 
     // Built once per mount. The deadline notifier is created once (a fresh
     // instance each render would never dedupe): it holds the fired-key Set +
@@ -117,6 +120,7 @@ export function AutovoteProvider({
         hostRef.current = {
             runVotingCycle: ipc.runVotingCycle,
             getSettings: ipc.getSettings,
+            isAccountReady: isAccountReady ? async () => isAccountReady() : undefined,
             getSetting: ipc.getSetting,
             getEffectiveSetting: ipc.getEffectiveSetting,
             getCadenceInputs: ipc.getCadenceInputs,
@@ -128,6 +132,7 @@ export function AutovoteProvider({
             callOrNull: ipc.callOrNull,
             logRendererDebug: ipc.logRendererDebug,
             logRendererWarning: ipc.logRendererWarning,
+            onCadenceDelay: environment?.onCadenceDelay,
             logRendererError: ipc.logRendererError,
             setTimeout: (callback, ms) => setTimeout(callback, ms),
             clearTimeout: (handle) => clearTimeout(handle),

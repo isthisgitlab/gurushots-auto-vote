@@ -23,6 +23,15 @@ test('stages the bookmarklet documents and pins the loader digest', () => {
         for (const name of ['styles.css', 'THIRD_PARTY_NOTICES.txt']) fs.writeFileSync(path.join(dist, name), name);
         for (const name of ['LICENSE', 'NOTICE']) fs.writeFileSync(path.join(root, name), name);
         expect(() => buildBookmarkletSite(out, dist, root, '../other', bundles)).toThrow('Invalid bookmarklet version');
+        const modelDir = path.join(root, 'out', 'bookmarklet-model');
+        fs.mkdirSync(modelDir, { recursive: true });
+        for (const metadata of [{}, { directory: 'model/invalid/' }]) {
+            fs.writeFileSync(path.join(modelDir, 'current.json'), JSON.stringify(metadata));
+            expect(() => buildBookmarkletSite(out, dist, root, '1.2.3', bundles)).toThrow(
+                'Invalid bookmarklet model directory',
+            );
+        }
+        fs.rmSync(path.join(modelDir, 'current.json'));
         buildBookmarkletSite(out, dist, root, '1.2.3', bundles);
         const target = path.join(out, 'bookmarklet');
         const digest = createHash('sha384').update('bookmarkletLoader-bundle.js').digest('base64');
@@ -30,9 +39,9 @@ test('stages the bookmarklet documents and pins the loader digest', () => {
         expect(installer).toContain(`sha384-${digest}`);
         expect(installer).toContain('/bookmarklet/1.2.3/loader.js');
         expect(installer).toContain('no-referrer');
-        expect(installer).toContain('Desktop pairing is optional.');
+        expect(installer).toContain('Sign in to GuruShots and click the bookmark there to open the app.');
         expect(installer).toContain('GuruShots automātiskā balsošana');
-        expect(installer).toContain('clearing site data removes them');
+        expect(installer).toContain('Clearing GuruShots site data deletes them.');
         for (const [dir, name] of [
             ['remote', 'bookmarkletPanel'],
             ['control', 'bookmarkletControl'],

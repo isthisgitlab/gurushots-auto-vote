@@ -1,3 +1,4 @@
+import { useRendererEnvironment } from '@/contexts/RendererEnvironment';
 import { useId } from 'react';
 import { useTranslation } from '@/contexts/TranslationContext';
 import { MAX_SCHEDULED_FILL_ENTRIES } from '../../../../core/settings/limits';
@@ -51,6 +52,7 @@ export function ScheduleEditor({
     heldKeys: readonly string[];
 }) {
     const { t } = useTranslation();
+    const root = useRendererEnvironment()?.surface ?? document;
     const id = useId();
     const focusAfter = useFocusAfterRender();
     const doc = isPlainObject(schedules) ? schedules : {};
@@ -80,7 +82,7 @@ export function ScheduleEditor({
                             onClick={() => {
                                 focusAfter(() =>
                                     firstControl(
-                                        document.querySelector(`[data-schedule-kind="${id}:${name}"] [data-list-row]`),
+                                        root.querySelector(`[data-schedule-kind="${id}:${name}"] [data-list-row]`),
                                     ),
                                 );
                                 write(
@@ -130,7 +132,7 @@ export function ScheduleEditor({
                         value={held(name) as Record<string, unknown>}
                         onChange={(next) => write(name, next)}
                         onGone={() =>
-                            focusAfter(() => document.querySelector<HTMLElement>(`[data-schedule-add="${id}:${name}"]`))
+                            focusAfter(() => root.querySelector<HTMLElement>(`[data-schedule-add="${id}:${name}"]`))
                         }
                         kindMark={`${id}:${name}`}
                         context={context}

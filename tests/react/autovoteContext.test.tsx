@@ -15,6 +15,7 @@
 import { memo } from 'react';
 import { render, act } from '@testing-library/preact';
 import { AutovoteProvider, useAutovote } from '@/contexts/AutovoteContext';
+import { RendererEnvironmentProvider } from '@/contexts/RendererEnvironment';
 import { noopBackgroundHost } from '../../src/ts/react/contexts/noopBackgroundHost';
 import { mockApi, mockTranslator, defaultTranslate } from './helpers/setup';
 import { resetPlatformKind } from '../helpers/platformKind';
@@ -187,6 +188,28 @@ describe('AutovoteContext', () => {
         });
         expect(jest.mocked(noopBackgroundHost.start)).toHaveBeenCalledWith('app.autovoteNotificationPreparing');
         expect(ctx.running).toBe(true);
+    });
+
+    it('uses the embedded account check for a cycle without an app token', async () => {
+        makeStartable();
+        jest.mocked(window.api.getSettings).mockResolvedValue(
+            invalid({ app: { checkFrequencyMin: 5, checkFrequencyMax: 5 }, hasToken: false }),
+        );
+        const surface = document.createElement('div');
+        const portal = document.createElement('div');
+        const isAccountReady = jest.fn(() => true);
+        view = render(
+            <RendererEnvironmentProvider environment={{ surface, portal, scroll: surface, isAccountReady }}>
+                <AutovoteProvider>
+                    <Capture />
+                </AutovoteProvider>
+            </RendererEnvironmentProvider>,
+        );
+        await act(async () => {
+            await ctx.start();
+        });
+        expect(isAccountReady).toHaveBeenCalled();
+        expect(window.api.runVotingCycle).toHaveBeenCalled();
     });
 
     it('start and stop move the mode between stopped and voting, and the computer itself never waits for an answer', async () => {

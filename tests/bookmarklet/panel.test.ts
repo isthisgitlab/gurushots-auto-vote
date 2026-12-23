@@ -9,6 +9,8 @@ import {
 import { isDevMessage } from '../../src/ts/shells/bookmarklet/messages';
 import type { StandaloneStatus } from '../../src/ts/shells/bookmarklet/messages';
 import { startPanel } from '../../src/ts/shells/bookmarklet/panel';
+import type { mountBookmarkletApp } from '../../src/ts/shells/bookmarklet/appPanel';
+import type { ActiveLimits } from '../../src/ts/shells/bookmarklet/run/limits';
 
 const devBoot = (...args: Parameters<typeof bootStandalone>): Promise<void> => {
     const key = '__BOOKMARKLET_DEV_CAPABILITY__';
@@ -455,60 +457,200 @@ describe('bookmarklet presentation', () => {
         }
     });
 
-    it('contains an entry boot attachment failure and permits a later launch', async () => {
+    it('allows a new launch after an attachment failure or navigation during startup', async () => {
         jest.resetModules();
-        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
         const originalOrigin = Object.getOwnPropertyDescriptor(window.location, 'origin');
-        const command = jest.fn();
-        const requestClose = jest.fn().mockReturnValue(true);
-        const controls = {
-            status: () => 'idle' as const,
-            limits: () => '80%',
-            command,
-            requestClose,
-            subscribe: () => () => {},
+        const originalLanguage = Object.getOwnPropertyDescriptor(window.navigator, 'language');
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const cssKey = '__BOOKMARKLET_STYLES__';
+        const manifestKey = '__BOOKMARKLET_MODEL_MANIFEST__';
+        const directoryKey = '__BOOKMARKLET_MODEL_DIRECTORY__';
+        const originalStyles = Object.getOwnPropertyDescriptor(globalThis, cssKey);
+        const dispose = jest.fn().mockResolvedValue(undefined);
+        const isAccountReady = jest.fn(() => true);
+        const hasPendingAction = jest.fn(() => false);
+        const confirm = jest.fn(() => true);
+        const confirmDescriptor = Object.getOwnPropertyDescriptor(window, 'confirm');
+        const reconcileAction = jest.fn(async (ask: () => boolean) => ask());
+        const confirmStart = jest.fn(async (ask: (limits: ActiveLimits) => boolean) =>
+            ask({
+                exposure: [50],
+                target: [0],
+                finalExposure: [50],
+                finalTarget: [0],
+                finalWindow: [false],
+                finalWindowDuration: [60],
+                lastMinuteThreshold: [5],
+                voteOnlyInLastMinute: [false],
+                voteBeforeFinalWindow: [false],
+                voteBeforeFinalWindowLeadMin: [5],
+            }),
+        );
+        const runtime = {
+            api: {},
+            isAccountReady,
+            hasPendingAction,
+            confirmStart,
+            reconcileAction,
+            dispose,
         };
-        const create = jest.fn().mockResolvedValue({
-            controller: { dispose: jest.fn().mockResolvedValue(undefined) },
-            settings: () => ({ exposure: 80, exposureTarget: 0 }),
-            setSetting: jest.fn().mockReturnValue(true),
-            controls: () => controls,
+        const create = jest.fn().mockResolvedValue(runtime);
+        const mount = jest
+            .fn<ReturnType<typeof mountBookmarkletApp>, Parameters<typeof mountBookmarkletApp>>()
+            .mockImplementationOnce(() => {
+                throw new Error('attach failed');
+            });
+        const host = document.createElement('div');
+        const unmount = jest.fn(() => host.remove());
+        const setPendingAction = jest.fn();
+        mount.mockImplementation(() => {
+            document.body.append(host);
+            return { host, dispose: unmount, setPendingAction };
         });
-        jest.doMock('../../src/ts/shells/bookmarklet/run/runtime', () => ({ createStandaloneRuntime: create }));
+        const interval = jest.spyOn(window, 'setInterval');
+        const model = { dispose: jest.fn(), configure: jest.fn(async () => {}) };
+        const configureModel = jest.fn(() => model);
+        jest.doMock('../../src/ts/shells/bookmarklet/appRuntime', () => ({ createBookmarkletAppRuntime: create }));
+        jest.doMock('../../src/ts/shells/bookmarklet/appPanel', () => ({ mountBookmarkletApp: mount }));
+        jest.doMock('../../src/ts/platforms/browser/verifiedModelAssets', () => ({
+            createVerifiedModelConfigurator: configureModel,
+        }));
+        Object.defineProperty(globalThis, cssKey, { configurable: true, value: 'div {}' });
+        Object.defineProperty(window, 'confirm', { configurable: true, value: confirm });
         Object.defineProperty(window, 'angular', { configurable: true, value: { element: () => ({}) } });
         Object.defineProperty(window.location, 'origin', { configurable: true, value: 'https://gurushots.com' });
-        const script = document.createElement('script');
-        script.src = 'https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/1.2.3/loader.js';
-        Object.defineProperty(document, 'currentScript', { configurable: true, value: script });
-        const append = jest.spyOn(document.body, 'append').mockImplementationOnce(() => {
-            throw new Error('attach failed');
-        });
-        try {
-            jest.isolateModules(() => {
-                jest.requireActual('../../src/ts/shells/bookmarklet/loader');
+        const load = async () => {
+            const script = document.createElement('script');
+            script.src = 'https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/1.2.3/loader.js';
+            Object.defineProperty(document, 'currentScript', { configurable: true, value: script });
+            await jest.isolateModulesAsync(async () => {
+                await import('../../src/ts/shells/bookmarklet/loader');
+                await new Promise<void>((resolve) => setTimeout(resolve, 0));
             });
-            await new Promise<void>((resolve) => setTimeout(resolve, 0));
-            expect(command).toHaveBeenCalledWith('stop');
-            expect(requestClose).toHaveBeenCalledTimes(1);
-            append.mockRestore();
-            Reflect.deleteProperty(document, 'currentScript');
-            await bootStandalone(
-                window,
-                document,
-                new URL('https://pages.example/bookmarklet/'),
-                'https://gurushots.com',
+        };
+        try {
+            await load();
+            expect(dispose).toHaveBeenCalledTimes(1);
+            create.mockImplementationOnce(async () => {
+                window.dispatchEvent(new Event('pagehide'));
+                return runtime;
+            });
+            await load();
+            expect(dispose).toHaveBeenCalledTimes(2);
+            expect(mount).toHaveBeenCalledTimes(1);
+            await load();
+            expect(mount).toHaveBeenCalledTimes(2);
+            expect(host.isConnected).toBe(true);
+            expect(setPendingAction).toHaveBeenLastCalledWith(false);
+            hasPendingAction.mockReturnValueOnce(true);
+            const monitor = interval.mock.lastCall?.[0];
+            if (typeof monitor !== 'function') throw new Error('Expected the account monitor');
+            monitor();
+            expect(setPendingAction).toHaveBeenLastCalledWith(true);
+            const mounted = mount.mock.calls[1][0];
+            await expect(mounted.confirmStart?.()).resolves.toBe(true);
+            mounted.onReconcile?.();
+            await Promise.resolve();
+            expect(reconcileAction).toHaveBeenCalledTimes(1);
+            expect(confirm).toHaveBeenCalledTimes(2);
+            expect(setPendingAction).toHaveBeenLastCalledWith(false);
+            reconcileAction.mockRejectedValueOnce(new Error('storage unavailable'));
+            mounted.onReconcile?.();
+            await Promise.resolve();
+            expect(setPendingAction).toHaveBeenLastCalledWith(false);
+            isAccountReady.mockReturnValueOnce(false);
+            monitor();
+            await Promise.resolve();
+            expect(dispose).toHaveBeenCalledTimes(3);
+            expect(unmount).toHaveBeenCalledTimes(1);
+
+            const manifest = { 'fixture.wasm': { sha256: 'a'.repeat(64), size: 12 } };
+            const validDirectory = `model/${'b'.repeat(64)}/`;
+            Object.defineProperty(globalThis, manifestKey, { configurable: true, value: manifest });
+            isAccountReady.mockReturnValueOnce(false);
+            await load();
+            expect(dispose).toHaveBeenCalledTimes(4);
+            expect(configureModel).not.toHaveBeenCalled();
+            Object.defineProperty(globalThis, directoryKey, { configurable: true, value: 'model/invalid/' });
+            isAccountReady.mockReturnValueOnce(false);
+            await load();
+            expect(dispose).toHaveBeenCalledTimes(5);
+            expect(configureModel).not.toHaveBeenCalled();
+            Object.defineProperty(globalThis, directoryKey, { configurable: true, value: validDirectory });
+            await load();
+            expect(configureModel).toHaveBeenCalledWith(
+                new URL(`https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/1.2.3/${validDirectory}`),
+                manifest,
+                '',
             );
-            const frame = document.querySelector('iframe');
-            expect(frame).not.toBeNull();
-            frame?.dispatchEvent(new Event('bookmarklet-close'));
+            expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ model }));
+            await load();
+            expect(dispose).toHaveBeenCalledTimes(6);
+            expect(unmount).toHaveBeenCalledTimes(2);
+            Reflect.deleteProperty(globalThis, cssKey);
+            await load();
+            expect(dispose).toHaveBeenCalledTimes(7);
+            const fallback = document.querySelector('iframe');
+            expect(fallback?.id).toBe('gurushots-auto-vote-bookmarklet');
+            await load();
+            expect(dispose).toHaveBeenCalledTimes(7);
+            expect(document.querySelector('iframe')).toBeNull();
+            Object.defineProperty(window, 'angular', { configurable: true, value: {} });
+            await load();
+            expect(dispose).toHaveBeenCalledTimes(7);
+            expect(document.querySelector('iframe')).not.toBeNull();
+            await load();
+            Object.defineProperty(window, 'angular', { configurable: true, value: { element: () => ({}) } });
+
+            const retained = document.createElement('div');
+            retained.id = 'gurushots-auto-vote-bookmarklet';
+            document.body.append(retained);
+            await load();
+            expect(dispose).toHaveBeenCalledTimes(7);
+            retained.remove();
+            Object.defineProperty(globalThis, cssKey, { configurable: true, value: 'div {}' });
+            Object.defineProperty(window.navigator, 'language', { configurable: true, value: 'lv' });
+            await load();
+            const latvianPanel = mount.mock.lastCall?.[0];
+            expect(latvianPanel?.closeLabel).toBe('Aizvērt');
+            dispose.mockRejectedValueOnce(new Error('cleanup failed'));
+            latvianPanel?.onClose();
+            latvianPanel?.onClose();
+            const instance = Symbol.for('gurushots-auto-vote.bookmarklet');
+            const replacement = jest.fn();
+            Reflect.set(window, instance, replacement);
+            await Promise.resolve();
+            expect(dispose).toHaveBeenCalledTimes(8);
+            expect(Reflect.get(window, instance)).toBe(replacement);
+            Reflect.deleteProperty(window, instance);
+
+            jest.resetModules();
+            jest.doMock('../../src/ts/shells/bookmarklet/appPanel', () => {
+                window.dispatchEvent(new Event('pagehide'));
+                return { mountBookmarkletApp: mount };
+            });
+            await load();
+            expect(dispose).toHaveBeenCalledTimes(9);
+            expect(host.isConnected).toBe(false);
         } finally {
-            append.mockRestore();
+            window.dispatchEvent(new Event('pagehide'));
+            interval.mockRestore();
+            consoleError.mockRestore();
+            if (originalLanguage) Object.defineProperty(window.navigator, 'language', originalLanguage);
+            else Reflect.deleteProperty(window.navigator, 'language');
             Reflect.deleteProperty(document, 'currentScript');
             Reflect.deleteProperty(window, 'angular');
+            if (confirmDescriptor) Object.defineProperty(window, 'confirm', confirmDescriptor);
+            else Reflect.deleteProperty(window, 'confirm');
+            Reflect.deleteProperty(globalThis, manifestKey);
+            Reflect.deleteProperty(globalThis, directoryKey);
             if (originalOrigin) Object.defineProperty(window.location, 'origin', originalOrigin);
             else Reflect.deleteProperty(window.location, 'origin');
-            jest.dontMock('../../src/ts/shells/bookmarklet/run/runtime');
-            consoleError.mockRestore();
+            if (originalStyles) Object.defineProperty(globalThis, cssKey, originalStyles);
+            else Reflect.deleteProperty(globalThis, cssKey);
+            jest.dontMock('../../src/ts/shells/bookmarklet/appRuntime');
+            jest.dontMock('../../src/ts/shells/bookmarklet/appPanel');
+            jest.dontMock('../../src/ts/platforms/browser/verifiedModelAssets');
         }
     });
 

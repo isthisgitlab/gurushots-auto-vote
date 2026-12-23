@@ -17,7 +17,10 @@ const realPath = jest.requireActual<typeof pathModule>('path');
 jest.mock('path', () => jest.requireActual<typeof import('node:path')>('path'));
 // Shared instances (not per-registry factories) so the copies the script
 // requires inside jest.isolateModules are the same objects asserted here.
-const mockEsbuild = { build: jest.fn<Promise<unknown>, [BuildOptions]>(), context: jest.fn() };
+const mockEsbuild = {
+    build: jest.fn<Promise<unknown>, [BuildOptions]>(),
+    context: jest.fn<Promise<unknown>, [BuildOptions]>(),
+};
 const mockFs = {
     existsSync: jest.fn<boolean, [string]>(),
     mkdirSync: jest.fn(),
@@ -25,9 +28,15 @@ const mockFs = {
     copyFileSync: jest.fn(),
     cpSync: jest.fn(),
     readdirSync: jest.fn().mockReturnValue([]),
+    readFileSync: jest.fn().mockReturnValue('body { color: red }'),
+    watchFile: jest.fn<void, [string, () => void]>(),
+    unwatchFile: jest.fn(),
     rmSync: jest.fn(),
 };
 jest.mock('esbuild', () => mockEsbuild);
+jest.mock('../../scripts/lib/bookmarklet-model', () => ({
+    prepareBookmarkletModel: jest.fn().mockResolvedValue({ directory: 'model/test/', manifest: {} }),
+}));
 jest.mock('fs', () => mockFs);
 const mockVisionAssets = {
     removeVisionWebAssets: jest.fn(),
@@ -346,7 +355,11 @@ describe('scripts/build-react.ts', () => {
             const loader = esbuild.build.mock.calls.find(([options]) =>
                 options.outfile?.endsWith('bookmarkletLoader-bundle.js'),
             );
-            expect(loader?.[0].external).toContain('@huggingface/transformers');
+            expect(loader?.[0].external).not.toContain('@huggingface/transformers');
+            expect(loader?.[0].define?.__BOOKMARKLET_STYLES__).toBe(JSON.stringify('body { color: red }'));
+            expect(loader?.[0].define?.__BOOKMARKLET_MODEL_DIRECTORY__).toBe(JSON.stringify('model/test/'));
+            expect(loader?.[0].define?.__BOOKMARKLET_MODEL_MANIFEST__).toBe('{}');
+            expect(fs.readFileSync).toHaveBeenCalledWith(STYLESHEET, 'utf8');
         });
 
         test('--lite clears the vision assets and leaves transformers out of every bundle', async () => {
@@ -440,6 +453,11 @@ describe('scripts/build-react.ts', () => {
 
             expect(esbuild.build).not.toHaveBeenCalled();
             expect(esbuild.context).toHaveBeenCalledTimes(ENTRY_NAMES.length - 1);
+            const loader = esbuild.context.mock.calls.find(([options]: [BuildOptions]) =>
+                options.outfile?.endsWith('bookmarkletLoader-bundle.js'),
+            );
+            expect(loader?.[0].define?.__BOOKMARKLET_STYLES__).toBe(JSON.stringify('body { color: red }'));
+            expect(fs.readFileSync).toHaveBeenCalledWith(realPath.join(DIST, 'styles.css'), 'utf8');
             contexts.forEach((ctx) => expect(ctx.watch).toHaveBeenCalledTimes(1));
             expect(logged()).toContain('Building React bundles (watch mode)...');
             expect(logged()).toContain('Skipping logs');
@@ -462,6 +480,65 @@ describe('scripts/build-react.ts', () => {
             expect(esbuild.context).not.toHaveBeenCalled();
             expect(logged()).toContain('No React entry points found');
             expect(onSpy).not.toHaveBeenCalledWith('SIGINT', expect.any(Function));
+        });
+
+        test('refreshes the loader when the compiled stylesheet changes', async () => {
+            const contexts: ReturnType<typeof makeCtx>[] = [];
+            esbuild.context.mockImplementation(async () => {
+                const ctx = makeCtx();
+                contexts.push(ctx);
+                return ctx;
+            });
+            await run(['--watch'], 'production');
+            const previous = contexts[ENTRY_NAMES.indexOf('bookmarkletLoader')];
+            fs.readFileSync.mockReturnValue('body { color: blue }');
+            const change = fs.watchFile.mock.calls.at(-1)![1];
+            change();
+            await flush();
+            expect(previous.dispose).toHaveBeenCalledTimes(1);
+            expect(esbuild.context.mock.calls.at(-1)?.[0].define?.__BOOKMARKLET_STYLES__).toBe(
+                JSON.stringify('body { color: blue }'),
+            );
+            expect(contexts.at(-1)?.watch).toHaveBeenCalledTimes(1);
+            const handler = onSpy.mock.calls.find(([evt]) => evt === 'SIGINT')![1];
+            await handler();
+            expect(fs.unwatchFile).toHaveBeenCalledWith(realPath.join(DIST, 'styles.css'));
+            expect(contexts.at(-1)?.dispose).toHaveBeenCalledTimes(1);
+            fs.readFileSync.mockReturnValue('body { color: red }');
+        });
+
+        test('stops cleanly without a bookmarklet loader entry', async () => {
+            esbuild.context.mockImplementation(async () => makeCtx());
+            fs.existsSync.mockImplementation((p) => !p.endsWith('/bookmarklet/loader.ts'));
+            await run(['--watch'], 'production');
+            expect(fs.watchFile).not.toHaveBeenCalled();
+            const handler = onSpy.mock.calls.find(([evt]) => evt === 'SIGINT')![1];
+            await handler();
+            expect(fs.unwatchFile).not.toHaveBeenCalled();
+            expect(exitSpy).toHaveBeenCalledWith(0);
+        });
+
+        test('reports a loader refresh failure and skips queued refreshes after shutdown', async () => {
+            const contexts: ReturnType<typeof makeCtx>[] = [];
+            esbuild.context.mockImplementation(async () => {
+                const ctx = makeCtx();
+                contexts.push(ctx);
+                return ctx;
+            });
+            await run(['--watch'], 'production');
+            const loader = contexts[ENTRY_NAMES.indexOf('bookmarkletLoader')];
+            const failure = new Error('dispose failed');
+            loader.dispose.mockRejectedValueOnce(failure);
+            const change = fs.watchFile.mock.calls.at(-1)![1];
+            change();
+            await flush();
+            expect(errorSpy).toHaveBeenCalledWith('❌ Loader watch refresh failed:', failure);
+            const calls = esbuild.context.mock.calls.length;
+            change();
+            const handler = onSpy.mock.calls.find(([evt]) => evt === 'SIGINT')![1];
+            await handler();
+            expect(esbuild.context).toHaveBeenCalledTimes(calls);
+            expect(fs.unwatchFile).toHaveBeenCalledWith(realPath.join(DIST, 'styles.css'));
         });
 
         test('exits 1 when creating a watch context fails', async () => {

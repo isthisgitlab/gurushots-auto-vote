@@ -1,3 +1,4 @@
+import { useRendererEnvironment } from '@/contexts/RendererEnvironment';
 import { useTranslation } from '@/contexts/TranslationContext';
 import { formatDuration } from '@/utils/formatters';
 import { openBoostWindows } from '../../../core/voting/boostWindow';
@@ -95,6 +96,7 @@ function MissedBoostsJump({
     bankroll?: Bankroll | null;
 }) {
     const { t } = useTranslation();
+    const environment = useRendererEnvironment();
     const hintId = useId();
     // Mirrors currencyActions' hasBalance, so the hint matches the card's Unlock button.
     const keys = bankroll?.keys;
@@ -124,7 +126,11 @@ function MissedBoostsJump({
             </li>
             {missed.map((c) => (
                 <li key={c.id}>
-                    <button type="button" className="wrap-anywhere" onClick={() => scrollToChallenge(c.id)}>
+                    <button
+                        type="button"
+                        className="wrap-anywhere"
+                        onClick={() => scrollToChallenge(c.id, environment)}
+                    >
                         {c.title}
                     </button>
                 </li>

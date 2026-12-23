@@ -1,3 +1,4 @@
+import { getRendererApi } from './ipc';
 import { useEffect, useState } from 'react';
 import * as ipc from './ipc';
 
@@ -15,7 +16,7 @@ export function useCoinsNow(active: boolean): number | null {
         if (!active) return undefined;
         let cancelled = false;
         void ipc
-            .callOrNull(() => window.api.getBankroll())
+            .callOrNull(() => getRendererApi().getBankroll())
             .then((bankroll) => {
                 const read = bankroll?.success ? Number(bankroll.coins) : Number.NaN;
                 if (!cancelled) setCoins(Number.isFinite(read) ? read : null);

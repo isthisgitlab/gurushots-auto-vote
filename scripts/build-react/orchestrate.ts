@@ -19,6 +19,7 @@ import { LINK_VERSION } from '../../src/ts/core/remote/protocol';
 import { DIST_DIR, rendererBundleDir, rendererStylesheetPath } from '../lib/build-paths';
 import { commonOptions, entryPoints, isLite, isWatch, perEntryOptions } from './entries';
 import type { EntryName } from './entries';
+import { prepareBookmarkletModel } from '../lib/bookmarklet-model';
 
 const NOTICES_ASSET_NAME = 'THIRD_PARTY_NOTICES.txt';
 const bundleDir = rendererBundleDir(isLite);
@@ -79,6 +80,26 @@ const prepareAssembly = async (distDir: string, bundleSourceDir: string) => {
 const watchEntries = async () => {
     // Watch mode - create contexts for each entry point
     const contexts: { name: EntryName; ctx: BuildContext }[] = [];
+    const stylesheet = path.join(DIST_DIR, 'styles.css');
+    let refresh = Promise.resolve();
+    let stopping = false;
+    const model = await prepareBookmarkletModel();
+
+    const createContext = (name: EntryName, entry: string) =>
+        context({
+            ...commonOptions,
+            ...perEntryOptions[name],
+            ...(name === 'bookmarkletLoader' && {
+                define: {
+                    ...commonOptions.define,
+                    __BOOKMARKLET_STYLES__: JSON.stringify(fs.readFileSync(stylesheet, 'utf8')),
+                    __BOOKMARKLET_MODEL_MANIFEST__: JSON.stringify(model.manifest),
+                    __BOOKMARKLET_MODEL_DIRECTORY__: JSON.stringify(model.directory),
+                },
+            }),
+            entryPoints: [entry],
+            outfile: path.join(DIST_DIR, `${name}-bundle.js`),
+        });
 
     // Object.entries widens keys to string; entryPoints has exactly the EntryName keys.
     for (const [name, entry] of Object.entries(entryPoints) as [EntryName, string][]) {
@@ -88,12 +109,7 @@ const watchEntries = async () => {
             continue;
         }
 
-        const ctx = await context({
-            ...commonOptions,
-            ...perEntryOptions[name],
-            entryPoints: [entry],
-            outfile: path.join(DIST_DIR, `${name}-bundle.js`),
-        });
+        const ctx = await createContext(name, entry);
 
         contexts.push({ name, ctx });
     }
@@ -109,11 +125,28 @@ const watchEntries = async () => {
         console.log(`👀 Watching ${name}...`);
     }
 
+    const loader = contexts.find(({ name }) => name === 'bookmarkletLoader');
+    if (loader) {
+        fs.watchFile(stylesheet, () => {
+            refresh = refresh
+                .then(async () => {
+                    if (stopping) return;
+                    await loader.ctx.dispose();
+                    loader.ctx = await createContext('bookmarkletLoader', entryPoints.bookmarkletLoader);
+                    await loader.ctx.watch();
+                })
+                .catch((error: Error) => console.error('❌ Loader watch refresh failed:', error));
+        });
+    }
+
     console.log('\n✅ Watch mode active. Press Ctrl+C to stop.\n');
 
     // Keep process alive
     process.on('SIGINT', async () => {
         console.log('\n🛑 Stopping watch mode...');
+        stopping = true;
+        if (loader) fs.unwatchFile(stylesheet);
+        await refresh;
         for (const { ctx } of contexts) {
             await ctx.dispose();
         }
@@ -123,6 +156,7 @@ const watchEntries = async () => {
 
 const buildEntries = async (outputDir = bundleDir) => {
     fs.mkdirSync(outputDir, { recursive: true });
+    const model = await prepareBookmarkletModel();
     // Build mode - build each entry point
     let builtCount = 0;
 
@@ -137,6 +171,14 @@ const buildEntries = async (outputDir = bundleDir) => {
         await build({
             ...commonOptions,
             ...perEntryOptions[name],
+            ...(name === 'bookmarkletLoader' && {
+                define: {
+                    ...commonOptions.define,
+                    __BOOKMARKLET_STYLES__: JSON.stringify(fs.readFileSync(rendererStylesheetPath, 'utf8')),
+                    __BOOKMARKLET_MODEL_MANIFEST__: JSON.stringify(model.manifest),
+                    __BOOKMARKLET_MODEL_DIRECTORY__: JSON.stringify(model.directory),
+                },
+            }),
             entryPoints: [entry],
             outfile: path.join(outputDir, `${name}-bundle.js`),
         });

@@ -44,6 +44,8 @@ const transientRuns = new Map<string, number>();
 export interface TurboGameOptions {
     /** Asked before each Snap photo; true stops the game. Absent: never cancelled (a manual run). */
     isCancelled?: () => boolean;
+    transport?: SnapTransport;
+    classicTransport?: Pick<typeof import('../../api/turbo'), 'getChallengeTurbo' | 'submitTurboSelection'>;
 }
 
 /** The cancellation, the clock, the pacing draw and the wait, replaceable so a test is deterministic. */
@@ -54,6 +56,12 @@ export interface SnapGameDeps extends TurboGameOptions {
     sleep?: (ms: number) => Promise<void>;
 }
 
+export interface SnapTransport {
+    startTurboSession: typeof startTurboSession;
+    submitSnapVote: typeof submitSnapVote;
+    submitSnapScore: typeof submitSnapScore;
+}
+
 type SnapRoundResult =
     | { kind: 'landed'; completed: boolean; agreement: number | null; message: string }
     | { kind: 'stop'; reason: SnapStopReason; transient: boolean; unavailable: boolean };
@@ -61,6 +69,7 @@ type SnapRoundResult =
 type PlayableSnapSession = Exclude<TurboSession, { kind: 'classic' }>;
 
 interface SnapRoundDeps {
+    transport: SnapTransport;
     isCancelled: () => boolean;
     now: () => number;
     pace: () => number;
@@ -130,10 +139,10 @@ const submitSnapScoreWithRetries = async (
     token: string,
     deps: SnapRoundDeps,
 ): Promise<SnapScoreResult | null> => {
-    let vote = await submitSnapScore(sessionId, imageId, score, token);
+    let vote = await deps.transport.submitSnapScore(sessionId, imageId, score, token);
     for (let retry = 0; isExplicitTooEarlyRefusal(vote) && retry < SNAP_SCORE_RETRY_COUNT; retry++) {
         if (!(await sleepUnlessCancelled(scoreRetryDelayMs(vote), deps))) return null;
-        vote = await submitSnapScore(sessionId, imageId, score, token);
+        vote = await deps.transport.submitSnapScore(sessionId, imageId, score, token);
     }
     return vote;
 };
@@ -157,7 +166,7 @@ const playSnapPhotoRound = async (
         basis = `yes=${raced.judged.yesLogit.toFixed(2)} no=${raced.judged.noLogit.toFixed(2)}`;
     }
     if (!(await waitForSnapAnswer(startedAt, 0, deps))) return stoppedRound('cancelled');
-    const vote = await submitSnapVote(sessionId, image.imageId, answer, token);
+    const vote = await deps.transport.submitSnapVote(sessionId, image.imageId, answer, token);
     if (vote.unclear) return stoppedRound('vote-unclear');
     if (vote.errorCode === SNAP_SESSION_DEAD || !vote.serverAnswered) return stoppedRound('request-failed', true);
     if (!vote.ok) return stoppedRound('request-failed', false, true);
@@ -281,6 +290,7 @@ const runSnapGame = async (
         now = Date.now,
         pace = () => getRandomDelay(SNAP_PACE_MIN_MS, SNAP_PACE_MAX_MS),
         sleep: wait = sleep,
+        transport = { startTurboSession, submitSnapVote, submitSnapScore },
     }: SnapGameDeps = {},
 ): Promise<SnapGameResult> => {
     const log = logger.withCategory('turbo');
@@ -327,7 +337,7 @@ const runSnapGame = async (
         return stop('no-model');
     }
 
-    const session = await startTurboSession(challenge.id, token);
+    const session = await transport.startTurboSession(challenge.id, token);
     if (!session) {
         log.warning(`${tag} could not open a usable Snap session`, null);
         return stopTransient('request-failed');
@@ -351,7 +361,7 @@ const runSnapGame = async (
         return stop('unparsed-caption');
     }
 
-    const roundDeps: SnapRoundDeps = { isCancelled, now, pace, sleep: wait };
+    const roundDeps: SnapRoundDeps = { isCancelled, now, pace, sleep: wait, transport };
     const finishRound = (result: SnapRoundResult, index: number): SnapGameResult | null => {
         if (result.kind === 'stop') {
             if (result.unavailable) markSnapUnavailable(challenge.id);

@@ -12,6 +12,7 @@ import { runFillAttempt } from './pipeline';
 import type { Challenge } from '../../types/gurushots';
 import type { FillDeps } from '../../types/autoFill';
 import { errorMessage } from '../../errorMessage';
+import { CHOSEN_PHOTO_ID_RE, MAX_CHOSEN_PHOTOS } from '../../settings/limits';
 
 /**
  * Manual submit (the card's +1 / +N buttons). Submits one or all missing slots in a
@@ -205,4 +206,13 @@ const submitPickedPhotos = async (
     }
 };
 
-export { fillChallengeNow, submitPickedPhotos };
+/** A pick contains distinct library IDs. Iteration also rejects holes in sparse arrays. */
+const isPickedIds = (imageIds: unknown): imageIds is string[] => {
+    if (!Array.isArray(imageIds) || imageIds.length < 1 || imageIds.length > MAX_CHOSEN_PHOTOS) return false;
+    for (const id of imageIds) {
+        if (typeof id !== 'string' || !CHOSEN_PHOTO_ID_RE.test(id)) return false;
+    }
+    return new Set(imageIds).size === imageIds.length;
+};
+
+export { fillChallengeNow, isPickedIds, submitPickedPhotos };

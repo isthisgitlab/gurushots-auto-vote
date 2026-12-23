@@ -9,9 +9,32 @@
 import { renderHook, waitFor, act } from '@testing-library/preact';
 import { useSettings, useEnvironmentInfo } from '@/api/useSettings';
 import { useSettingsSchema } from '@/api/useSettingsSchema';
+import { installRendererApi } from '@/api/ipc';
 import { invalid } from '../helpers/invalid';
 
 describe('useSettings', () => {
+    test('uses the private bridge for reads, writes and subscription cleanup', async () => {
+        const off = jest.fn();
+        const getSettings = jest.fn().mockResolvedValue({ app: { theme: 'dark' } });
+        const setSetting = jest.fn().mockResolvedValue(true);
+        const onSettingsChanged = jest.fn().mockReturnValue(off);
+        const cleanup = installRendererApi(invalid({ getSettings, setSetting, onSettingsChanged }));
+        try {
+            const { result, unmount } = renderHook(() => useSettings());
+            await waitFor(() => expect(result.current.loading).toBe(false));
+            expect(result.current.getSetting('theme')).toBe('dark');
+            await act(async () => {
+                await result.current.updateSetting('theme', 'light');
+            });
+            expect(setSetting).toHaveBeenCalledWith('theme', 'light');
+            expect(onSettingsChanged).toHaveBeenCalledTimes(1);
+            unmount();
+            expect(off).toHaveBeenCalledTimes(1);
+        } finally {
+            cleanup();
+        }
+    });
+
     test('loads settings and exposes getSetting', async () => {
         jest.mocked(window.api.getSettings).mockResolvedValueOnce(invalid({ app: { theme: 'dark' } }));
         const { result } = renderHook(() => useSettings());

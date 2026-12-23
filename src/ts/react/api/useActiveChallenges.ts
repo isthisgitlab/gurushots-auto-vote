@@ -1,6 +1,8 @@
+import { getRendererApi } from './ipc';
 import { useCallback, useRef } from 'react';
 import { isPlainObject } from '../../core/plainObject';
 import { useIpcQuery } from './useIpcQuery';
+import { useRendererEnvironment } from '../contexts/RendererEnvironment';
 
 import type { ActiveChallengesResponse, Challenge } from '../../core/types/gurushots';
 import type { RendererSettings } from '../../core/types/settings';
@@ -54,9 +56,9 @@ const cleanupStale = async (challenges: Challenge[], autovoteRunning: boolean, p
     if (challenges.length === 0 || pruneUnsafe) return;
     const activeChallengeIds = challenges.map((c) => c.id.toString());
     if (!autovoteRunning) {
-        await window.api.cleanupStaleChallengeSetting(activeChallengeIds);
+        await getRendererApi().cleanupStaleChallengeSetting(activeChallengeIds);
     }
-    await window.api.cleanupStaleMetadata(activeChallengeIds);
+    await getRendererApi().cleanupStaleMetadata(activeChallengeIds);
 };
 
 /**
@@ -96,6 +98,7 @@ export function useActiveChallenges(autovoteRunning: boolean = false): {
     refetch: (skipCleanup?: boolean) => Promise<void>;
 } {
     const lastKeyRef = useRef<string | null>(null);
+    const isAccountReady = useRendererEnvironment()?.isAccountReady;
 
     // Ref mirror so the async apply() below reads the current flag at
     // cleanup time (post-await) instead of the value captured when the
@@ -104,8 +107,8 @@ export function useActiveChallenges(autovoteRunning: boolean = false): {
     autovoteRunningRef.current = autovoteRunning;
 
     const queryFn = useCallback(async () => {
-        const settings = await window.api.getSettings();
-        const result = await window.api.getActiveChallenges();
+        const settings = await getRendererApi().getSettings();
+        const result = await getRendererApi().getActiveChallenges();
         return { settings, result };
     }, []);
 
@@ -122,7 +125,7 @@ export function useActiveChallenges(autovoteRunning: boolean = false): {
                 return;
             }
 
-            if (settings.hasToken && (result == null || result.fetchFailed)) {
+            if ((isAccountReady?.() ?? settings.hasToken) && (result == null || result.fetchFailed)) {
                 setError(new Error('fetch_failed'));
                 return;
             }
@@ -140,7 +143,7 @@ export function useActiveChallenges(autovoteRunning: boolean = false): {
 
             if (!skipCleanup) await cleanupStale(challenges, autovoteRunningRef.current, result?.pruneUnsafe === true);
         },
-        [],
+        [isAccountReady],
     );
 
     const showLoading = useCallback((skipCleanup = false) => !skipCleanup, []);

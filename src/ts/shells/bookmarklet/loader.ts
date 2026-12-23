@@ -4,7 +4,8 @@ import { bookmarkletStandalone as lv } from '../../core/translations/latvian';
 import { readPendingState } from './run/pending';
 import type { PanelCommand, StandaloneStatus } from './messages';
 import type { SiteAngular } from './pageAdapter';
-import type { ActiveLimits } from './run/runtime';
+import type { ActiveLimits } from './run/limits';
+import type { ModelAssetManifest } from '../../platforms/browser/verifiedModelAssets';
 
 export interface StandaloneControls {
     status(): StandaloneStatus;
@@ -20,6 +21,9 @@ export interface StandaloneControls {
 
 declare const __BOOKMARKLET_DEV_ORIGIN__: string;
 declare const __BOOKMARKLET_DEV_CAPABILITY__: string;
+declare const __BOOKMARKLET_STYLES__: string;
+declare const __BOOKMARKLET_MODEL_MANIFEST__: ModelAssetManifest | undefined;
+declare const __BOOKMARKLET_MODEL_DIRECTORY__: string | undefined;
 const DEV_ORIGIN = typeof __BOOKMARKLET_DEV_ORIGIN__ === 'string' ? __BOOKMARKLET_DEV_ORIGIN__ : '';
 const DEV_CAPABILITY = typeof __BOOKMARKLET_DEV_CAPABILITY__ === 'string' ? __BOOKMARKLET_DEV_CAPABILITY__ : '';
 
@@ -343,5 +347,108 @@ const script = document.currentScript;
 if (script instanceof HTMLScriptElement) {
     const base = loaderBase(script.src);
     script.remove();
-    if (base) bootStandalone(window, document, base, HOST_ORIGIN).catch(() => {});
+    if (base) bootApplication(window, document, base).catch(() => {});
+}
+
+async function bootApplication(win: Window, doc: Document, base: URL): Promise<void> {
+    if (win.location.origin !== HOST_ORIGIN || win.top !== win) return;
+    const instances = win as Window & { [INSTANCE]?: () => void; angular?: SiteAngular };
+    if (instances[INSTANCE]) return instances[INSTANCE]();
+    if (doc.getElementById(FRAME_ID)) return;
+
+    let closing = false;
+    const cancel = () => {
+        closing = true;
+    };
+    instances[INSTANCE] = cancel;
+    win.addEventListener('pagehide', cancel, { once: true });
+    let runtime: Awaited<ReturnType<typeof import('./appRuntime').createBookmarkletAppRuntime>> = null;
+    try {
+        const angular = instances.angular;
+        if (angular && typeof angular.element === 'function') {
+            const { createBookmarkletAppRuntime } = await import('./appRuntime');
+            let model: Parameters<typeof createBookmarkletAppRuntime>[0]['model'];
+            if (
+                typeof __BOOKMARKLET_MODEL_MANIFEST__ !== 'undefined' &&
+                typeof __BOOKMARKLET_MODEL_DIRECTORY__ === 'string' &&
+                /^model\/[a-f0-9]{64}\/$/.test(__BOOKMARKLET_MODEL_DIRECTORY__)
+            ) {
+                const { createVerifiedModelConfigurator } = await import('../../platforms/browser/verifiedModelAssets');
+                model = createVerifiedModelConfigurator(
+                    new URL(__BOOKMARKLET_MODEL_DIRECTORY__, base),
+                    __BOOKMARKLET_MODEL_MANIFEST__,
+                    DEV_ORIGIN,
+                );
+            }
+            runtime = await createBookmarkletAppRuntime({ win, doc, angular, model });
+        }
+        if (closing) {
+            await runtime?.dispose();
+            return;
+        }
+        if (!runtime || typeof __BOOKMARKLET_STYLES__ !== 'string') {
+            await runtime?.dispose();
+            delete instances[INSTANCE];
+            openStandalonePanel({ win, doc, base, hostOrigin: HOST_ORIGIN, fallbackStatus: 'unavailable' });
+            return;
+        }
+        const { mountBookmarkletApp } = await import('./appPanel');
+        if (closing || !runtime.isAccountReady()) {
+            await runtime.dispose();
+            return;
+        }
+        const current = runtime;
+        const text = win.navigator.language.toLowerCase().startsWith('lv') ? lv : en;
+        const close = () => {
+            if (closing) return;
+            closing = true;
+            win.clearInterval(monitor);
+            win.removeEventListener('pagehide', close);
+            current
+                .dispose()
+                .finally(() => {
+                    try {
+                        panel.dispose();
+                    } finally {
+                        if (instances[INSTANCE] === close) delete instances[INSTANCE];
+                    }
+                })
+                .catch(() => {});
+        };
+        const panel = mountBookmarkletApp({
+            doc,
+            api: current.api,
+            css: __BOOKMARKLET_STYLES__,
+            closeLabel: text.close,
+            confirmStart: () =>
+                current.confirmStart((limits) =>
+                    win.confirm(
+                        `${text.confirmStart}\n\n${formatLimits(limits, win.navigator.language)}\n\n${text.stopOtherSessions}`,
+                    ),
+                ),
+            reconcileLabel: text.reconcileAction,
+            onReconcile: () => {
+                current
+                    .reconcileAction(() => win.confirm(text.confirmReconcileAction))
+                    .then(() => panel.setPendingAction(current.hasPendingAction()))
+                    .catch(() => {});
+            },
+            isAccountReady: current.isAccountReady,
+            onCadenceDelay: current.recordCadenceDelay,
+            onClose: close,
+        });
+        panel.setPendingAction(current.hasPendingAction());
+        const monitor = win.setInterval(() => {
+            if (!panel.host.isConnected || !current.isAccountReady()) close();
+            else panel.setPendingAction(current.hasPendingAction());
+        }, 500);
+        win.addEventListener('pagehide', close);
+        instances[INSTANCE] = close;
+    } catch (error) {
+        await runtime?.dispose();
+        throw error;
+    } finally {
+        win.removeEventListener('pagehide', cancel);
+        if (instances[INSTANCE] === cancel) delete instances[INSTANCE];
+    }
 }

@@ -23,7 +23,7 @@ const forgetUnconfirmedPayment = async (
     token: string,
     deps: JoinDeps,
 ): Promise<ForgetOutcome> => {
-    if (!token) return { status: 'not-authenticated', challengeId };
+    if (!(deps.accountReady?.() ?? Boolean(token))) return { status: 'not-authenticated', challengeId };
     const safe = sanitizeLogString(challengeId);
     // A join of this challenge under way holds its claim: it is not the user's to forget until it ends.
     if (inFlight.has(String(challengeId))) return { status: 'busy', challengeId };

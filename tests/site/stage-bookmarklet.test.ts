@@ -41,6 +41,29 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
+test('keeps content-addressed model files for both staged releases', () => {
+    const current = release('2.0.0');
+    const previous = release('1.0.0');
+    const model = 'a'.repeat(64);
+    for (const [dir, version] of [
+        [current, '2.0.0'],
+        [previous, '1.0.0'],
+    ]) {
+        const source = path.join(dir, 'out', 'bookmarklet-model');
+        fs.mkdirSync(path.join(source, model), { recursive: true });
+        fs.writeFileSync(path.join(source, 'current.json'), JSON.stringify({ directory: `model/${model}/` }));
+        fs.writeFileSync(path.join(source, model, 'fixture-model'), version);
+        buildBookmarkletSite(path.join(dir, 'dist-site'), path.join(dir, 'dist'), dir, version);
+    }
+    const output = path.join(root, 'pages');
+    stageBookmarklet(current, previous, output);
+    for (const version of ['2.0.0', '1.0.0']) {
+        expect(
+            fs.readFileSync(path.join(output, 'bookmarklet', version, 'model', model, 'fixture-model'), 'utf8'),
+        ).toBe(version);
+    }
+});
+
 test.each(['master', 'develop'])(
     'stages the master release on a %s dispatch and preserves the previous loader and notices',
     (branch) => {
@@ -163,6 +186,19 @@ test('rejects invalid versions, non-files, symlinks, and retained collisions', (
     }
     fs.writeFileSync(path.join(current, 'package.json'), '{"version":"../bad"}');
     expect(() => verifyRelease(current)).toThrow('Invalid release version');
+});
+
+test('rejects a collision with a retained version asset', () => {
+    const current = release('2.0.0');
+    const previous = release('1.0.0');
+    const out = path.join(root, 'out');
+    fs.mkdirSync(out);
+    for (const releaseRoot of [current, previous]) {
+        const dir = path.join(releaseRoot, 'dist-site', 'bookmarklet', '1.0.0', 'model');
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, 'asset'), 'fixture');
+    }
+    expect(() => stageBookmarklet(current, previous, out)).toThrow('Retained file collision: 1.0.0/model/asset');
 });
 
 test('rejects malformed or hidden links and invalid frame scripts', () => {

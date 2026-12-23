@@ -1,3 +1,4 @@
+import { useRendererEnvironment } from '@/contexts/RendererEnvironment';
 import { useId, useLayoutEffect, useRef } from 'react';
 
 /**
@@ -52,24 +53,25 @@ export function useFocusAfterRender(): (find: Find) => void {
     };
 }
 
-const marked = (kind: 'row' | 'remove' | 'add', id: string): HTMLElement[] =>
-    Array.from(document.querySelectorAll<HTMLElement>(`[data-list-${kind}="${id}"]`));
+const marked = (root: ParentNode, kind: 'row' | 'remove' | 'add', id: string): HTMLElement[] =>
+    Array.from(root.querySelectorAll<HTMLElement>(`[data-list-${kind}="${id}"]`));
 
 /**
  * The focus rule for one list of rows with their remove buttons and an add control.
  */
 export function useListFocus(): ListFocus {
     const id = useId();
+    const root = useRendererEnvironment()?.surface ?? document;
     const request = useFocusAfterRender();
     return {
         row: { 'data-list-row': id },
         remove: { 'data-list-remove': id },
         add: { 'data-list-add': id },
-        afterAdd: (count) => request(() => firstControl(marked('row', id)[count])),
+        afterAdd: (count) => request(() => firstControl(marked(root, 'row', id)[count])),
         afterRemove: (index) =>
             request(() => {
-                const removes = marked('remove', id);
-                return usable(removes[index]) ?? usable(removes[index - 1]) ?? usable(marked('add', id)[0]);
+                const removes = marked(root, 'remove', id);
+                return usable(removes[index]) ?? usable(removes[index - 1]) ?? usable(marked(root, 'add', id)[0]);
             }),
     };
 }

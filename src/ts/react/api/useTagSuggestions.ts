@@ -1,3 +1,4 @@
+import { getRendererApi } from './ipc';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useIpcQuery } from './useIpcQuery';
 import { logRendererError } from './ipc';
@@ -20,7 +21,7 @@ const NO_SUGGESTIONS: TagSuggestions = { tags: [], replied: false };
 // The debounce: one autocomplete request once the typing pauses, not one per keystroke.
 const DEBOUNCE_MS = 300;
 
-const searchTagsIpc = (term: string) => window.api.searchPhotoTags(term);
+const searchTagsIpc = (term: string) => getRendererApi().searchPhotoTags(term);
 
 /**
  * The reply sorted into what the hook can show: the tags, or why nothing can be.

@@ -1,3 +1,4 @@
+import { useRendererEnvironment, findRendererElement } from '@/contexts/RendererEnvironment';
 import { useState, useEffect, useId, useMemo, useRef } from 'react';
 import { useTranslation } from '@/contexts/TranslationContext';
 import { ToneNote } from '@/components/ui/ToneNote';
@@ -1434,6 +1435,7 @@ export function ScenarioBuilder({
     onBusyChange?: (busy: boolean) => void;
 }) {
     const { t } = useTranslation();
+    const environment = useRendererEnvironment();
     const [draft, setDraft] = useState(initial);
     const [baseline] = useState(initial);
     // The collection as it was when the builder opened: a save over it is refused if another editor changed it since.
@@ -1456,7 +1458,7 @@ export function ScenarioBuilder({
         if (next === null) return;
         event.preventDefault();
         setTab(TABS[next]);
-        document.getElementById(tabId(TABS[next]))?.focus();
+        findRendererElement(environment, tabId(TABS[next]))?.focus();
     };
     const [error, setError] = useState<ScenarioErrorInfo | null>(null);
     const phases = Object.keys(draft.phases);

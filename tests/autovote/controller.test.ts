@@ -564,6 +564,15 @@ describe('createAutovoteController', () => {
             expect(host.runVotingCycle).not.toHaveBeenCalled();
         });
 
+        it.each([true, false])('uses browser account readiness %s before the cycle', async (ready) => {
+            const isAccountReady = jest.fn().mockResolvedValue(ready);
+            setup({ isAccountReady });
+            jest.mocked(host.getSettings).mockResolvedValue(invalid({ app: {}, hasToken: false }));
+            await startAndRead();
+            expect(isAccountReady).toHaveBeenCalled();
+            expect(host.runVotingCycle).toHaveBeenCalledTimes(ready ? 1 : 0);
+        });
+
         it('surfaces the cycle error message and logs it', async () => {
             setup();
             jest.mocked(host.runVotingCycle).mockResolvedValue({ success: false, error: 'API request failed' });
@@ -642,6 +651,16 @@ describe('createAutovoteController', () => {
             jest.mocked(host.getSettings).mockResolvedValue(invalid(null));
             await controller!.maybeResume();
             expect(controller!.getState().running).toBe(false);
+        });
+
+        it.each([true, false])('uses browser account readiness %s for resume', async (ready) => {
+            const isAccountReady = jest.fn().mockResolvedValue(ready);
+            setup({ isAccountReady });
+            jest.mocked(host.getSetting).mockResolvedValue(true);
+            jest.mocked(host.getSettings).mockResolvedValue(invalid({ app: {}, hasToken: false }));
+            await controller!.maybeResume();
+            expect(controller!.getState().running).toBe(ready);
+            expect(host.runVotingCycle).toHaveBeenCalledTimes(ready ? 1 : 0);
         });
 
         it('stays stopped when reading the flag fails', async () => {
@@ -1066,6 +1085,14 @@ describe('createAutovoteController', () => {
             log.overslept!(120_000, 60_000);
             expect(host.logRendererWarning).toHaveBeenLastCalledWith(formatOversleptMessage(120_000, 60_000));
             expect(host.logRendererWarning).toHaveBeenCalledTimes(6);
+        });
+
+        it('delivers a cadence delay through the embedded host without sending diagnostic text', async () => {
+            const onCadenceDelay = jest.fn(async () => {});
+            setup({ onCadenceDelay });
+            await captured.chainDeps!.log.overslept!(120_000, 60_000);
+            expect(onCadenceDelay).toHaveBeenCalledWith();
+            expect(host.logRendererWarning).not.toHaveBeenCalled();
         });
 
         it('publishes the next run as an absolute instant, or clears it', () => {

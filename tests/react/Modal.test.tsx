@@ -7,6 +7,23 @@ import { fireEvent, render, screen } from './helpers/test-utils';
 import { Modal } from '@/components/ui/Modal';
 
 describe('Modal', () => {
+    test('keeps independently mounted dialogs ordered when the lower dialog unmounts', () => {
+        const closeLower = jest.fn();
+        const closeUpper = jest.fn();
+        const initialOverflow = document.body.style.overflow;
+        const lower = render(<Modal isOpen title="Lower" onClose={closeLower} />);
+        const upper = render(<Modal isOpen title="Upper" onClose={closeUpper} />);
+
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(closeLower).not.toHaveBeenCalled();
+        expect(closeUpper).toHaveBeenCalledTimes(1);
+        lower.unmount();
+        expect(document.body.style.overflow).toBe('hidden');
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(closeUpper).toHaveBeenCalledTimes(2);
+        upper.unmount();
+        expect(document.body.style.overflow).toBe(initialOverflow);
+    });
     test('renders nothing when closed', () => {
         const { container } = render(
             <Modal isOpen={false} onClose={() => {}}>
@@ -38,6 +55,17 @@ describe('Modal', () => {
         );
         fireEvent.keyDown(document, { key: 'Escape' });
         expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    test('ignores a non-keyboard event sent to the keydown listener', () => {
+        const onClose = jest.fn();
+        render(
+            <Modal isOpen onClose={onClose} title="T">
+                content
+            </Modal>,
+        );
+        document.dispatchEvent(new Event('keydown'));
+        expect(onClose).not.toHaveBeenCalled();
     });
 
     test('moves focus into the dialog on open', () => {

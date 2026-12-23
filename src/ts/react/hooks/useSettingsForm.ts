@@ -1,3 +1,4 @@
+import { useRendererEnvironment } from '@/contexts/RendererEnvironment';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { effectiveTimezone, getUiDefaultSettings } from '../../core/settings/uiDefaults';
 import * as ipc from '@/api/ipc';
@@ -129,14 +130,19 @@ export function useSettingsForm({
         setFormValues((prev) => ({ ...prev, [key]: value }));
     }, []);
 
-    const handleUiChange = useCallback<UiChangeHandler>((key, value) => {
-        setUiValues((prev) => ({ ...prev, [key]: value }));
-        // Theme is the only UI value that touches the DOM live — applying
-        // here keeps the change visible while the user is still editing.
-        if (key === 'theme') {
-            document.documentElement.setAttribute('data-theme', value as string);
-        }
-    }, []);
+    const surface = useRendererEnvironment()?.surface ?? document.documentElement;
+
+    const handleUiChange = useCallback<UiChangeHandler>(
+        (key, value) => {
+            setUiValues((prev) => ({ ...prev, [key]: value }));
+            // Theme is the only UI value that touches the DOM live — applying
+            // here keeps the change visible while the user is still editing.
+            if (key === 'theme') {
+                surface.setAttribute('data-theme', value as string);
+            }
+        },
+        [surface],
+    );
 
     const handleResetGlobal = useCallback<SettingResetHandler>(
         (key) => {
@@ -147,12 +153,15 @@ export function useSettingsForm({
         [schema],
     );
 
-    const handleResetUi = useCallback<UiResetHandler>((key) => {
-        setUiValues((prev) => ({ ...prev, [key]: DEFAULT_UI_VALUES[key] }));
-        if (key === 'theme') {
-            document.documentElement.setAttribute('data-theme', DEFAULT_UI_VALUES.theme);
-        }
-    }, []);
+    const handleResetUi = useCallback<UiResetHandler>(
+        (key) => {
+            setUiValues((prev) => ({ ...prev, [key]: DEFAULT_UI_VALUES[key] }));
+            if (key === 'theme') {
+                surface.setAttribute('data-theme', DEFAULT_UI_VALUES.theme);
+            }
+        },
+        [surface],
+    );
 
     const handleResetAll = useCallback(() => {
         if (schema) {
@@ -163,8 +172,8 @@ export function useSettingsForm({
             setFormValues(newFormValues);
         }
         setUiValues({ ...DEFAULT_UI_VALUES });
-        document.documentElement.setAttribute('data-theme', DEFAULT_UI_VALUES.theme);
-    }, [schema]);
+        surface.setAttribute('data-theme', DEFAULT_UI_VALUES.theme);
+    }, [schema, surface]);
 
     // Persist the UI + global-default values that differ from what is already
     // persisted. Only changed keys are written: each global-default write

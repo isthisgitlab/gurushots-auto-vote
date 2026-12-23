@@ -162,6 +162,58 @@ beforeEach(() => {
 });
 
 describe('runSnapGame', () => {
+    test('uses the injected transport and stops on an unclear photo answer', async () => {
+        const transport = {
+            startTurboSession: jest
+                .fn<
+                    ReturnType<typeof turboModule.startTurboSession>,
+                    Parameters<typeof turboModule.startTurboSession>
+                >()
+                .mockResolvedValue(snapSession(0, 1)),
+            submitSnapVote: jest
+                .fn<ReturnType<typeof turboModule.submitSnapVote>, Parameters<typeof turboModule.submitSnapVote>>()
+                .mockResolvedValue(landed({ ok: false, unclear: true })),
+            submitSnapScore: jest.fn<
+                ReturnType<typeof turboModule.submitSnapScore>,
+                Parameters<typeof turboModule.submitSnapScore>
+            >(),
+        };
+
+        const result = await runSnapGame(CHALLENGE, 'tok', deps({ transport }));
+
+        expect(result).toMatchObject({ answered: 0, won: false, stopReason: 'vote-unclear' });
+        expect(transport.startTurboSession).toHaveBeenCalledWith(77, 'tok');
+        expect(transport.submitSnapVote).toHaveBeenCalledWith('sess', 'img0', 'yes', 'tok');
+        expect(transport.submitSnapVote).toHaveBeenCalledTimes(1);
+        expect(turbo.startTurboSession).not.toHaveBeenCalled();
+        expect(turbo.submitSnapVote).not.toHaveBeenCalled();
+    });
+
+    test('uses the injected transport for a scored answer', async () => {
+        const transport = {
+            startTurboSession: jest
+                .fn<
+                    ReturnType<typeof turboModule.startTurboSession>,
+                    Parameters<typeof turboModule.startTurboSession>
+                >()
+                .mockResolvedValue(scoreSession()),
+            submitSnapVote: jest.fn<
+                ReturnType<typeof turboModule.submitSnapVote>,
+                Parameters<typeof turboModule.submitSnapVote>
+            >(),
+            submitSnapScore: jest
+                .fn<ReturnType<typeof turboModule.submitSnapScore>, Parameters<typeof turboModule.submitSnapScore>>()
+                .mockResolvedValue(scored({ completed: true })),
+        };
+        vision.judgeSnapVideoFrames.mockResolvedValue(4);
+
+        const result = await runSnapGame(CHALLENGE, 'tok', deps({ transport }));
+
+        expect(result).toMatchObject({ answered: 1, won: true, stopReason: 'completed' });
+        expect(transport.submitSnapScore).toHaveBeenCalledWith('score-sess', 'video0', 4, 'tok');
+        expect(turbo.submitSnapScore).not.toHaveBeenCalled();
+    });
+
     test('answers every photo and wins on the last answer', async () => {
         turbo.submitSnapVote
             .mockResolvedValueOnce(landed({ communityPct: 50 }))

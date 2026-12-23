@@ -35,6 +35,7 @@ describe('Capacitor entry', () => {
     let winSpy: jest.SpiedFunction<typeof globalThis.addEventListener>;
 
     beforeEach(() => {
+        document.body.innerHTML = '<div id="root"></div>';
         savedGlobals = Object.fromEntries(GLOBALS.map((k) => [k, (globalThis as RendererGlobals)[k]]));
         // Capture (don't attach) the lifecycle listeners so nothing leaks
         // between isolated module loads.
@@ -247,8 +248,7 @@ describe('Capacitor entry', () => {
     };
 
     const addRoot = (...children: string[]) => {
-        const root = document.createElement('div');
-        root.id = 'root';
+        const root = document.getElementById('root')!;
         for (const text of children) {
             const child = document.createElement('span');
             child.textContent = text;
@@ -299,7 +299,7 @@ describe('Capacitor entry', () => {
         await flush();
         expect(m.mountApp).toHaveBeenCalledTimes(1);
         // The App mount carries the Capacitor background host.
-        expect(m.mountApp).toHaveBeenCalledWith(m.backgroundHost);
+        expect(m.mountApp).toHaveBeenCalledWith(document.getElementById('root'), m.backgroundHost);
         expect(m.mountLogin).not.toHaveBeenCalled();
         // Stale DOM from a previous tree is cleared before mounting.
         expect(root.childNodes).toHaveLength(0);
@@ -392,6 +392,7 @@ describe('Capacitor entry', () => {
     });
 
     test('an unreadable token mounts Login (no #root present)', async () => {
+        document.body.innerHTML = '';
         const m = load({ getSettingThrows: true });
         await flush();
         expect(m.mountLogin).toHaveBeenCalledTimes(1);
@@ -407,7 +408,7 @@ describe('Capacitor entry', () => {
         expect(docListeners.visibilitychange).toBeUndefined();
         expect(m.mountApp).toHaveBeenCalledTimes(1);
         // The Capacitor host is the App mount's background host off-native too.
-        expect(m.mountApp).toHaveBeenCalledWith(m.backgroundHost);
+        expect(m.mountApp).toHaveBeenCalledWith(document.getElementById('root'), m.backgroundHost);
     });
 
     test('a bootstrap failure is logged and still mounts', async () => {

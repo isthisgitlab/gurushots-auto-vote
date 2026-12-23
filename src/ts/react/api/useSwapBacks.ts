@@ -1,3 +1,4 @@
+import { getRendererApi } from './ipc';
 import { useLayoutEffect, useState } from 'react';
 
 import type { Challenge } from '../../core/types/gurushots';
@@ -30,7 +31,7 @@ export function useSwapBacks(challenge: Challenge | null | undefined): SwapBackO
         let cancelled = false;
         void (async () => {
             try {
-                const res = await window.api.getSwapBacks(challengeId);
+                const res = await getRendererApi().getSwapBacks(challengeId);
                 if (!cancelled) setItems(res?.success && Array.isArray(res.items) ? res.items : []);
             } catch {
                 if (!cancelled) setItems([]);

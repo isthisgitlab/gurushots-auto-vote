@@ -1,15 +1,15 @@
 {
-    "app": 317144,
-    "login": 91623,
-    "logs": 112327,
-    "capacitor": 657657,
-    "web": 244881,
-    "headless": 418562,
+    "app": 323770,
+    "login": 91917,
+    "logs": 112667,
+    "capacitor": 658702,
+    "web": 246057,
+    "headless": 418600,
     "preload": 1439,
     "preloadLogs": 583,
-    "remote": 322683,
-    "remoteLoader": 80848,
-    "bookmarkletLoader": 228912,
-    "bookmarkletPanel": 2883,
-    "bookmarkletControl": 329531
+    "remote": 323415,
+    "remoteLoader": 81023,
+    "bookmarkletLoader": 775603,
+    "bookmarkletPanel": 3077,
+    "bookmarkletControl": 330441
 }

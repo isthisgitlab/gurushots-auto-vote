@@ -1,18 +1,37 @@
 import { selectBallot } from '../../../core/voting/ballotSelector';
 
 import type { ActiveChallengesResponse, Challenge, VoteImagesResponse } from '../../../core/types/gurushots';
-import type { VotingPassApi } from '../../../core/types/votingPass';
+import type { VotingPassApi, VotingPassDeps } from '../../../core/types/votingPass';
 import type { SubmissionOutcome } from './controller';
 
 export interface PassPage<Snapshot> {
     challenges(): Promise<ActiveChallengesResponse>;
     ballot(challenge: Challenge): Promise<{ snapshot: Snapshot; pool: VoteImagesResponse; limit: number } | null>;
+    release?(snapshot: Snapshot): boolean;
 }
 
 export async function runSharedPass<Snapshot>(
     page: PassPage<Snapshot>,
     signal: AbortSignal,
     submit: (snapshot: Snapshot, ids: string[]) => Promise<SubmissionOutcome>,
+    actions?: Pick<VotingPassApi, 'applyBoost' | 'applyBoostToEntry' | 'applyTurbo'> &
+        Partial<
+            Pick<
+                VotingPassApi,
+                | 'runTurboGame'
+                | 'getMyMissions'
+                | 'getMyCompletedChallenges'
+                | 'getEligiblePhotos'
+                | 'getEligiblePhotosWalk'
+                | 'getImageData'
+                | 'getCurrentMemberProfile'
+                | 'searchTagAutocomplete'
+                | 'submitToChallenge'
+            >
+        >,
+    options?: Partial<Pick<VotingPassDeps, 'currency' | 'entryAges' | 'missions' | 'operations' | 'scenarios'>> & {
+        challengeId?: string | number;
+    },
 ): Promise<void | 'blocked' | 'unavailable'> {
     // The shell must install its platform before this function loads the pass and logger.
     const cancellation =
@@ -25,6 +44,10 @@ export async function runSharedPass<Snapshot>(
     if (signal.aborted) cancel();
     let readFailed = false;
     let current: Awaited<ReturnType<PassPage<Snapshot>['ballot']>> = null;
+    const releaseCurrent = () => {
+        if (current) page.release?.(current.snapshot);
+        current = null;
+    };
     const deny = async (): Promise<never> => {
         cancel();
         throw new Error('Action unavailable');
@@ -33,6 +56,7 @@ export async function runSharedPass<Snapshot>(
         getActiveChallenges: async () => page.challenges(),
         getVoteImages: async (challenge) => {
             try {
+                releaseCurrent();
                 current = await page.ballot(challenge);
             } catch {
                 current = null;
@@ -63,20 +87,32 @@ export async function runSharedPass<Snapshot>(
             if (outcome !== 'confirmed') cancel();
             return { outcome };
         },
-        applyBoost: deny,
-        applyBoostToEntry: deny,
-        applyTurbo: deny,
-        getEligiblePhotos: deny,
-        getImageData: deny,
-        submitToChallenge: deny,
-        runTurboGame: deny,
+        applyBoost: actions?.applyBoost ?? deny,
+        applyBoostToEntry: actions?.applyBoostToEntry ?? deny,
+        applyTurbo: actions?.applyTurbo ?? deny,
+        getEligiblePhotos: actions?.getEligiblePhotos ?? deny,
+        getEligiblePhotosWalk: actions?.getEligiblePhotosWalk,
+        getImageData: actions?.getImageData ?? deny,
+        getCurrentMemberProfile: actions?.getCurrentMemberProfile,
+        searchTagAutocomplete: actions?.searchTagAutocomplete,
+        submitToChallenge: actions?.submitToChallenge ?? deny,
+        runTurboGame: actions?.runTurboGame ?? deny,
+        getMyMissions: actions?.getMyMissions,
+        getMyCompletedChallenges: actions?.getMyCompletedChallenges,
     };
     try {
-        const result = await runVotingPass('', null, { api, cleanupStaleMetadata: null, interChallengeDelay: () => 0 });
+        const { challengeId = null, ...deps } = options ?? {};
+        const result = await runVotingPass('', challengeId, {
+            ...deps,
+            api,
+            cleanupStaleMetadata: null,
+            interChallengeDelay: () => 0,
+        });
         if (readFailed) return 'unavailable';
         if (result.submissionOutcome === 'blocked') return 'blocked';
         if (!result.success && !signal.aborted && result.submissionOutcome !== 'uncertain') return 'unavailable';
     } finally {
+        releaseCurrent();
         signal.removeEventListener('abort', cancel);
     }
 }

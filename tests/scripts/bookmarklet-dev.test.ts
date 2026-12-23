@@ -14,16 +14,42 @@ jest.mock('../../scripts/bookmarklet-dev-key', () => ({
     ...jest.requireActual<typeof import('../../scripts/bookmarklet-dev-key')>('../../scripts/bookmarklet-dev-key'),
 }));
 
+jest.mock('../../scripts/bookmarklet-update', () => {
+    const actual = jest.requireActual<typeof import('../../scripts/bookmarklet-update')>(
+        '../../scripts/bookmarklet-update',
+    );
+    return {
+        __esModule: true,
+        ...actual,
+        createBookmarkletBootstrap: (options: Parameters<typeof actual.createBookmarkletBootstrap>[0]) =>
+            actual.createBookmarkletBootstrap({ ...options, origin: 'http://127.0.0.1:17837/' }),
+    };
+});
+
 jest.mock('esbuild', () => ({
     __esModule: true,
     ...jest.requireActual<typeof import('esbuild')>('esbuild'),
     build: jest.fn(jest.requireActual<typeof import('esbuild')>('esbuild').build),
 }));
 
+jest.mock('../../scripts/lib/bookmarklet-model', () => {
+    const fs = jest.requireActual<typeof import('node:fs')>('node:fs');
+    const path = jest.requireActual<typeof import('node:path')>('node:path');
+    const os = jest.requireActual<typeof import('node:os')>('node:os');
+    return {
+        modelAssetsDir: fs.mkdtempSync(path.join(os.tmpdir(), 'bookmarklet-model-test-')),
+        prepareBookmarkletModel: jest.fn().mockResolvedValue({
+            directory: 'model/test/',
+            manifest: { 'vision-model/config.json': { sha256: 'a'.repeat(64), size: 3 } },
+        }),
+    };
+});
+
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
 import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto';
 import http from 'node:http';
+import type { ListenOptions } from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as devKeys from '../../scripts/bookmarklet-dev-key';
@@ -31,16 +57,49 @@ import { loadDevKey } from '../../scripts/bookmarklet-dev-key';
 import { verifyBookmarkletManifest } from '../../scripts/bookmarklet-update';
 import os from 'node:os';
 import { main, runCli, startBookmarkletDev } from '../../scripts/bookmarklet-dev';
+import { modelAssetsDir } from '../../scripts/lib/bookmarklet-model';
 
 jest.setTimeout(120000);
 
 let fixture: string;
 let keyPath: string;
+let testPort: number;
+const listen = http.Server.prototype.listen;
+beforeAll(async () => {
+    const probe = http.createServer();
+    await new Promise<void>((resolve, reject) => {
+        probe.once('error', reject);
+        probe.listen(0, '127.0.0.1', resolve);
+    });
+    try {
+        const address = probe.address();
+        if (!address || typeof address === 'string') throw new Error('Expected a TCP server address');
+        testPort = address.port;
+    } finally {
+        await new Promise<void>((resolve, reject) => probe.close((error) => (error ? reject(error) : resolve())));
+    }
+});
 beforeEach(() => {
     fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'bookmarklet-key-test-'));
     keyPath = path.join(fixture, 'key.pem');
+    fs.mkdirSync(path.join(modelAssetsDir, 'test', 'vision-model'), { recursive: true });
+    fs.writeFileSync(path.join(modelAssetsDir, 'test', 'vision-model', 'config.json'), 'abc');
+    jest.spyOn(http.Server.prototype, 'listen').mockImplementation(function (
+        this: http.Server,
+        ...args: [ListenOptions | number, (string | (() => void))?, (() => void)?]
+    ) {
+        const [options, callback] = args;
+        if (typeof options === 'object' && options !== null && 'port' in options && options.port === 17837) {
+            return Reflect.apply(listen, this, [{ ...options, port: testPort }, callback]) as http.Server;
+        }
+        return Reflect.apply(listen, this, args) as http.Server;
+    });
 });
-afterEach(() => fs.rmSync(fixture, { recursive: true, force: true }));
+afterAll(() => fs.rmSync(modelAssetsDir, { recursive: true, force: true }));
+afterEach(() => {
+    jest.restoreAllMocks();
+    fs.rmSync(fixture, { recursive: true, force: true });
+});
 
 test('serves only the development assets on the bound host', async () => {
     const { server, origin } = await startBookmarkletDev(keyPath);
@@ -64,6 +123,28 @@ test('serves only the development assets on the bound host', async () => {
         expect(panel.headers.get('content-security-policy')).toContain('frame-ancestors https://gurushots.com');
         expect((await fetch(`${origin}/remote/bookmarkletPanel-bundle.js`)).status).toBe(200);
         expect((await fetch(`${origin}/remote/styles.css`)).status).toBe(200);
+        const css = await (await fetch(`${origin}/remote/styles.css`)).text();
+        const loaderBuild = jest
+            .mocked(build)
+            .mock.calls.find(
+                ([options]) =>
+                    Array.isArray(options.entryPoints) &&
+                    options.entryPoints.some(
+                        (entry) => typeof entry === 'string' && entry.endsWith('/bookmarklet/loader.ts'),
+                    ),
+            );
+        expect(loaderBuild?.[0].define?.__BOOKMARKLET_STYLES__).toBe(JSON.stringify(css));
+        expect(loaderBuild?.[0].define?.__BOOKMARKLET_MODEL_DIRECTORY__).toBe(JSON.stringify('model/test/'));
+        expect(loaderBuild?.[0].define?.__BOOKMARKLET_MODEL_MANIFEST__).toContain('vision-model/config.json');
+        const model = await fetch(`${origin}/model/test/vision-model/config.json`);
+        expect(await model.text()).toBe('abc');
+        expect(model.headers.get('access-control-allow-origin')).toBe('https://gurushots.com');
+        expect(
+            (await fetch(`${origin}/model/test/vision-model/config.json`, { method: 'HEAD' })).headers.get(
+                'content-length',
+            ),
+        ).toBe('3');
+        expect((await fetch(`${origin}/model/test/unknown`)).status).toBe(404);
         expect((await fetch(`${origin}/control/`)).status).toBe(404);
         expect((await fetch(`${origin}/loader.js`, { method: 'HEAD' })).status).toBe(200);
         expect((await fetch(`${origin}/loader.js`, { method: 'POST' })).status).toBe(405);
@@ -74,6 +155,16 @@ test('serves only the development assets on the bound host', async () => {
             }).on('error', reject);
         });
         expect(status).toBe(400);
+    } finally {
+        await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    }
+});
+
+test('closes the response if a staged model asset cannot be read', async () => {
+    const { server, origin } = await startBookmarkletDev(keyPath);
+    try {
+        fs.unlinkSync(path.join(modelAssetsDir, 'test', 'vision-model', 'config.json'));
+        await expect(fetch(`${origin}/model/test/vision-model/config.json`)).rejects.toThrow();
     } finally {
         await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
     }
@@ -178,9 +269,14 @@ test('rejects an unsuccessful loader response', async () => {
 
 test('keeps the installer stable and changes the loader on restart', async () => {
     const first = await startBookmarkletDev(keyPath);
-    const firstHtml = await (await fetch(first.origin)).text();
-    const firstLoader = await (await fetch(`${first.origin}/loader.js`)).text();
-    await new Promise<void>((resolve) => first.server.close(() => resolve()));
+    let firstHtml: string;
+    let firstLoader: string;
+    try {
+        firstHtml = await (await fetch(first.origin)).text();
+        firstLoader = await (await fetch(`${first.origin}/loader.js`)).text();
+    } finally {
+        await new Promise<void>((resolve) => first.server.close(() => resolve()));
+    }
     const second = await startBookmarkletDev(keyPath);
     try {
         expect(await (await fetch(second.origin)).text()).toBe(firstHtml);
@@ -198,16 +294,23 @@ test('leaves a malformed key unchanged', () => {
 
 test('refuses an occupied port before building or launching Chrome', async () => {
     const listener = http.createServer((_req, res) => res.end('original'));
-    await new Promise<void>((resolve) => listener.listen(17837, '127.0.0.1', resolve));
+    await new Promise<void>((resolve, reject) => {
+        listener.once('error', reject);
+        listener.listen(testPort, '127.0.0.1', resolve);
+    });
     jest.mocked(build).mockClear();
     jest.mocked(spawnSync).mockClear();
     try {
         await expect(main()).rejects.toThrow('127.0.0.1:17837');
+        expect(http.Server.prototype.listen).toHaveBeenCalledWith(
+            { host: '127.0.0.1', port: 17837, exclusive: true },
+            expect.any(Function),
+        );
         expect(jest.mocked(build)).not.toHaveBeenCalled();
         expect(jest.mocked(spawnSync)).not.toHaveBeenCalled();
         expect(fs.existsSync(keyPath)).toBe(false);
         const body = await new Promise<string>((resolve, reject) => {
-            http.get('http://127.0.0.1:17837/', { agent: false }, (response) => {
+            http.get(`http://127.0.0.1:${testPort}/`, { agent: false }, (response) => {
                 let text = '';
                 response.on('data', (chunk: Buffer) => {
                     text += chunk.toString();
@@ -236,10 +339,10 @@ test('preserves listen errors other than an occupied port', async () => {
 
 test('refuses a second server without changing the first', async () => {
     const first = await startBookmarkletDev(keyPath);
-    const installer = await (await fetch(first.origin)).text();
-    const otherKey = path.join(fixture, 'other.pem');
-    jest.mocked(build).mockClear();
     try {
+        const installer = await (await fetch(first.origin)).text();
+        const otherKey = path.join(fixture, 'other.pem');
+        jest.mocked(build).mockClear();
         await expect(startBookmarkletDev(otherKey)).rejects.toThrow('127.0.0.1:17837');
         expect(build).not.toHaveBeenCalled();
         expect(fs.existsSync(otherKey)).toBe(false);

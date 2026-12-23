@@ -57,7 +57,7 @@ describe('Remote entry', () => {
             },
         }));
         jest.doMock(`${SRC}/react/pages/App`, () => ({
-            mountApp: jest.fn((_host: unknown, remoteTransport?: unknown) => {
+            mountApp: jest.fn((_container: unknown, _host: unknown, remoteTransport?: unknown) => {
                 m.mounted.push(remoteTransport);
                 return null;
             }),
@@ -78,6 +78,14 @@ describe('Remote entry', () => {
         expect(m.installDisconnect).toHaveBeenCalledTimes(1);
         expect(m.installDisconnect.mock.invocationCallOrder[0]).toBeLessThan(m.installed.mock.invocationCallOrder[0]);
         expect((globalThis as RendererGlobals).__capacitorBootstrap).toBe(true);
+    });
+
+    test('does not mount when the root element is missing', async () => {
+        document.body.innerHTML = '';
+        const m = load({ marker: 'remote-transport' });
+        await flush();
+        expect(m.installed).toHaveBeenCalledWith(m.transport);
+        expect(m.mounted).toEqual([]);
     });
 
     test('inside the Android app it keeps the direct current page unchanged', async () => {

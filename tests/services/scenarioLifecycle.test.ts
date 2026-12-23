@@ -141,7 +141,9 @@ let missions: unknown[] | null;
 const getBankroll = jest.fn(async () => bankroll);
 const getMyCompletedChallenges = jest.fn(async () => completed);
 const getMyMissions = jest.fn(async () => missions);
-const claimChallengeResources = jest.fn(async (_id: string | number, _token: string) => true);
+const claimChallengeResources = jest.fn(
+    async (_id: string | number, _token: string): Promise<boolean | 'uncertain'> => true,
+);
 const claimMissionPrize = jest.fn(async (_id: string | number, _token: string) => true);
 
 const claims = (): ClaimDeps => ({
@@ -1214,6 +1216,13 @@ describe('the reward claims of a rule', () => {
         completed = [claimable(7)];
         cancellation.isCancelled.mockReturnValue(true);
         await expect(claimChallengeReward('tok', '7', claims())).resolves.toBe('cancelled');
+    });
+
+    test('an unresolved scenario claim is reported as uncertain', async () => {
+        completed = [claimable(7)];
+        claimChallengeResources.mockResolvedValueOnce('uncertain');
+        await expect(claimChallengeReward('tok', '7', claims())).resolves.toBe('uncertain');
+        expect(claimChallengeResources).toHaveBeenCalledTimes(1);
     });
 });
 

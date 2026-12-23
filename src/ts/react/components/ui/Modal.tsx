@@ -1,3 +1,5 @@
+import { useRendererEnvironment, rendererActiveElement } from '@/contexts/RendererEnvironment';
+import type { RendererEnvironment } from '@/contexts/RendererEnvironment';
 import { useLayoutEffect, useCallback, useRef, useId, createPortal } from 'react';
 import { rendererTranslator } from '../../../core/translations/renderer';
 import { StrokeIcon, ICON_PATHS } from './StrokeIcon';
@@ -16,26 +18,31 @@ const FOCUSABLE_SELECTOR =
 // The open modals, outermost first. A modal can open from inside another (the
 // photo chooser from a settings modal); only the topmost one answers Escape and
 // Tab, and the page scroll lock outlives all but the last to close.
-const openModalIds: string[] = [];
+const modalStacks = new Map<HTMLElement, { entries: object[]; overflow: string }>();
 
-const isTopmost = (id: string): boolean => openModalIds[openModalIds.length - 1] === id;
+const isTopmost = (scroll: HTMLElement, entry: object): boolean => {
+    const entries = modalStacks.get(scroll)?.entries;
+    return entries?.at(-1) === entry;
+};
 
-/**
- * Keep this modal on the stack while it is open. Its own effect, keyed on the
- * open state alone, so the modal holds its place for as long as it stays open:
- * registering again would move it above one opened from inside it.
- */
-function useModalStack(isOpen: boolean, id: string) {
+function useModalStack(isOpen: boolean, entry: object, scroll: HTMLElement) {
     useLayoutEffect(() => {
         if (!isOpen) return undefined;
-        openModalIds.push(id);
-        // Prevent body scroll when modal is open
-        document.body.style.overflow = 'hidden';
+        let stack = modalStacks.get(scroll);
+        if (!stack) {
+            stack = { entries: [], overflow: scroll.style.overflow };
+            modalStacks.set(scroll, stack);
+        }
+        stack.entries.push(entry);
+        scroll.style.overflow = 'hidden';
         return () => {
-            openModalIds.splice(openModalIds.indexOf(id), 1);
-            document.body.style.overflow = openModalIds.length > 0 ? 'hidden' : '';
+            stack.entries = stack.entries.filter((item) => item !== entry);
+            if (stack.entries.length === 0) {
+                scroll.style.overflow = stack.overflow;
+                modalStacks.delete(scroll);
+            }
         };
-    }, [isOpen, id]);
+    }, [isOpen, entry, scroll]);
 }
 
 // Close-button label, read from the page translator rather than the
@@ -72,6 +79,9 @@ export function Modal({
     className = '',
     showCloseButton = true,
 }: ModalProps) {
+    const environment: RendererEnvironment | null = useRendererEnvironment();
+    const scroll = environment?.scroll ?? document.body;
+    const eventTarget = environment?.surface ?? document;
     // DaisyUI's .modal-box is `width: 91.666667%` capped by its max-width, so a
     // larger cap here fills more of a desktop window without hurting phones —
     // the percentage keeps the gutter on narrow viewports either way.
@@ -104,8 +114,9 @@ export function Modal({
     );
 
     const handleKeyDown = useCallback(
-        (e: KeyboardEvent) => {
-            if (!isTopmost(titleId)) return;
+        (e: Event) => {
+            if (!(e instanceof KeyboardEvent)) return;
+            if (!isTopmost(scroll, modalBoxRef)) return;
             if (e.key === 'Escape') {
                 onCloseRef.current?.();
                 return;
@@ -123,7 +134,7 @@ export function Modal({
             }
             const first = focusable[0];
             const last = focusable[focusable.length - 1];
-            const active = document.activeElement;
+            const active = rendererActiveElement(environment);
             const inside = box?.contains(active);
             if (e.shiftKey && (active === first || !inside)) {
                 e.preventDefault();
@@ -133,27 +144,27 @@ export function Modal({
                 first.focus();
             }
         },
-        [getFocusable, titleId],
+        [getFocusable, scroll, environment],
     );
 
     useLayoutEffect(() => {
         if (!isOpen) return undefined;
 
         // Remember the trigger so focus can return to it on close.
-        previouslyFocusedRef.current = document.activeElement;
-        document.addEventListener('keydown', handleKeyDown);
+        previouslyFocusedRef.current = rendererActiveElement(environment);
+        eventTarget.addEventListener('keydown', handleKeyDown);
         // Move focus into the dialog (first focusable element, else the box).
         const focusable = getFocusable();
         (focusable[0] || modalBoxRef.current)?.focus();
 
         return () => {
-            document.removeEventListener('keydown', handleKeyDown);
+            eventTarget.removeEventListener('keydown', handleKeyDown);
             const prev = previouslyFocusedRef.current;
             if (prev && typeof prev.focus === 'function') prev.focus();
         };
-    }, [isOpen, handleKeyDown, getFocusable]);
+    }, [isOpen, handleKeyDown, getFocusable, eventTarget, environment]);
 
-    useModalStack(isOpen, titleId);
+    useModalStack(isOpen, modalBoxRef, scroll);
 
     if (!isOpen) {
         return null;
@@ -203,7 +214,7 @@ export function Modal({
                 {children}
             </div>
         </div>,
-        document.body,
+        environment?.portal ?? document.body,
     );
 }
 

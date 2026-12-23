@@ -86,7 +86,7 @@ const copyRetainedTree = (retained: { tree: string; version: string }, target: s
     const dest = path.join(target, retained.version);
     fs.mkdirSync(dest, { recursive: true });
     fs.copyFileSync(path.join(retained.tree, retained.version, 'loader.js'), path.join(dest, 'loader.js'));
-    for (const dir of ['remote', 'control']) {
+    for (const dir of ['remote', 'control', 'model']) {
         const source = path.join(retained.tree, retained.version, dir);
         if (fs.existsSync(source)) fs.cpSync(source, path.join(dest, dir), { recursive: true });
     }

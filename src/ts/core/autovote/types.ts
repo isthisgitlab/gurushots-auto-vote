@@ -49,6 +49,7 @@ export type AutovoteHost = {
     // IPC, all built by the adapter from react/api/ipc.ts.
     runVotingCycle: WindowApi['runVotingCycle'];
     getSettings: WindowApi['getSettings'];
+    isAccountReady?: () => Promise<boolean>;
     getSetting: WindowApi['getSetting'];
     getEffectiveSetting: WindowApi['getEffectiveSetting'];
     getCadenceInputs: WindowApi['getCadenceInputs'];
@@ -60,6 +61,7 @@ export type AutovoteHost = {
     callOrNull: CallOrNull;
     logRendererDebug: (message: string) => Promise<void>;
     logRendererWarning: (message: string) => Promise<void>;
+    onCadenceDelay?: () => Promise<void>;
     logRendererError: (message: string) => Promise<void>;
     // Timers driving the resume hold only, injectable so tests drive the hold
     // through the host. The cycle timer is NOT theirs: the shared cadence

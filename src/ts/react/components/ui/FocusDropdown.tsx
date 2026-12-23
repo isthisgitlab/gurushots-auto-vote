@@ -60,7 +60,7 @@ export function FocusDropdown({
     useEffect(() => {
         if (!open) return undefined;
         const closeOnOutsidePress = (e: PointerEvent) => {
-            if (wrapperRef.current?.contains(e.target as Node | null)) return;
+            if (e.composedPath().includes(wrapperRef.current as EventTarget)) return;
             setOpen(false);
             setDismissed(false);
         };

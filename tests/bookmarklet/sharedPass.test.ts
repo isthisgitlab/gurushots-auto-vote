@@ -145,6 +145,27 @@ test('denies automatic actions and cancels subsequent work', async () => {
     ).toBe('unavailable');
 });
 
+test('passes scheduled photo actions through the injected adapters', async () => {
+    const pass =
+        require('../../src/ts/core/services/votingOrchestrator') as typeof import('../../src/ts/core/services/votingOrchestrator');
+    const applyBoost = jest.fn(async () => ({ success: true }));
+    const applyBoostToEntry = jest.fn(async () => ({ success: true }));
+    const applyTurbo = jest.fn(async () => ({ ok: true, raw: { success: true } }));
+    jest.mocked(pass.runVotingPass).mockImplementation(async (_token, _filter, deps) => {
+        await deps.api.applyBoostToEntry('challenge', 'photo', '');
+        await deps.api.applyTurbo('challenge', 'photo', '');
+        return { success: true };
+    });
+    await runSharedPass(
+        { challenges: async () => ({ challenges: [] }), ballot: async () => null },
+        new AbortController().signal,
+        jest.fn(),
+        { applyBoost, applyBoostToEntry, applyTurbo },
+    );
+    expect(applyBoostToEntry).toHaveBeenCalledWith('challenge', 'photo', '');
+    expect(applyTurbo).toHaveBeenCalledWith('challenge', 'photo', '');
+});
+
 test('turns a thrown ballot read into an unavailable pass', async () => {
     const pass =
         require('../../src/ts/core/services/votingOrchestrator') as typeof import('../../src/ts/core/services/votingOrchestrator');

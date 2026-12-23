@@ -468,6 +468,44 @@ describe('a preview in the grid', () => {
 });
 
 describe('the focus hand-off', () => {
+    test('clears the focus hand-off when a focus event targets a text node', () => {
+        const { rerender } = grid();
+        const button = more();
+        button.focus();
+        const text = document.createTextNode('fixture');
+        button.appendChild(text);
+        text.dispatchEvent(new FocusEvent('focus'));
+        rerender(
+            <PhotoGrid
+                {...baseProps({
+                    picker: basePicker({
+                        state: { status: 'ready', listing: listing([photo(1), photo(2)]), order: 'votes' },
+                    }),
+                })}
+            />,
+        );
+        expect(document.activeElement).not.toBe(statusRegion());
+    });
+
+    test('tracks focus from an SVG inside the load more button', () => {
+        const { rerender } = grid();
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('tabindex', '0');
+        more().appendChild(svg);
+        svg.focus();
+        expect(document.activeElement).toBe(svg);
+        rerender(
+            <PhotoGrid
+                {...baseProps({
+                    picker: basePicker({
+                        state: { status: 'ready', listing: listing([photo(1), photo(2)]), order: 'votes' },
+                    }),
+                })}
+            />,
+        );
+        expect(document.activeElement).toBe(statusRegion());
+    });
+
     test('the button its final batch takes away hands the focus to the status line', () => {
         const { rerender } = grid();
         const button = more();

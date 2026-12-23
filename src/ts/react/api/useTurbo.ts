@@ -1,3 +1,4 @@
+import { getRendererApi } from './ipc';
 import { useCallback } from 'react';
 import { useAsyncIpcAction } from './useAsyncIpcAction';
 
@@ -7,10 +8,10 @@ import { useAsyncIpcAction } from './useAsyncIpcAction';
  */
 export function useTurbo() {
     const apply = useAsyncIpcAction((challengeId: string | number, imageId: string) =>
-        window.api.applyTurbo(challengeId, imageId),
+        getRendererApi().applyTurbo(challengeId, imageId),
     );
     const auto = useAsyncIpcAction((challengeId: string | number, challengeTitle: string) =>
-        window.api.playAutoTurbo(challengeId, challengeTitle),
+        getRendererApi().playAutoTurbo(challengeId, challengeTitle),
     );
 
     const clearError = useCallback(() => {

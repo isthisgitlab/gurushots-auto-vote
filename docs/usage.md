@@ -58,19 +58,13 @@ Where the pairing key is kept, and how to remove it, is described under [Where y
 
 1. Add the bookmark from the [bookmarklet install page](https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/).
 2. Sign in to GuruShots, open **Current challenges**, and click the bookmark.
-3. Choose **Start**, review the active limits, and confirm in the GuruShots tab. Keep the tab open while voting. Choose **Stop** to stop.
+3. Use **Settings** to configure the account and its challenges. Choose **Start** to run the schedule or **Stop** to stop it. Keep the GuruShots tab open. Chrome can suspend the tab or delay its timers, which can cause a scheduled action to miss its deadline.
 
-Automatic spending is unavailable. If GuruShots asks for verification, complete it on the site. If the result of a vote is uncertain, check the last vote on GuruShots before confirming that you checked it. Settings and pending vote records are stored in the browser. Clearing site data removes them.
+If GuruShots asks for verification, complete it on the site. If an action has an uncertain result, check it on GuruShots before confirming **Check pending action**. The first Snap game can take longer while Chrome downloads the model from GitHub Pages. Chrome runs the model on the device.
+
+Open **Logs** to see or download the recent action history. If a scheduled cycle starts late, the log warns that some deadlines may have passed. **Delete all local data** removes the bookmarklet data for the signed-in account. Clear GuruShots site data in Chrome to remove all accounts' bookmarklet data on this device.
 
 When the signed bookmarklet becomes available, replace the old bookmark once using the HTTPS install page. Later releases use the same bookmark. If the signing key is lost or compromised, install the replacement bookmark from that page.
-
-#### Open Remote access from GuruShots
-
-1. Add the bookmark from the [bookmarklet install page](https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/).
-2. Open `https://gurushots.com` and click the bookmark. Choose **Open Remote access** in the panel. Allow the new window if your browser blocks it.
-3. Use **Copy link** in the desktop app. Paste the link only in the Remote access window on `isthisgitlab.github.io`.
-
-The desktop app must stay open. You can close the panel while the control window is open. Closing the control window or forgetting the pairing ends that connection and leaves desktop voting alone. Paste the link again after reopening or reloading the control window. Use **Reset pairing** on the desktop if someone else may have copied your link.
 
 ### CLI commands
 

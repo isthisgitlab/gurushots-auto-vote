@@ -38,7 +38,7 @@ const SCENARIO_UNAVAILABLE_ERROR = 'scenario-settings-unavailable';
  * (`data-incomplete`), or its scenario settings are unavailable (`scenario-unavailable`).
  */
 const fetchLiveChallenge = async (
-    strategy: ApiStrategy,
+    strategy: Pick<ApiStrategy, 'getActiveChallenges'>,
     token: string,
     challengeId: string | number,
 ): Promise<{ challenge: Challenge } | { refused: 'not-found' | 'data-incomplete' | 'scenario-unavailable' }> => {

@@ -85,7 +85,7 @@ const joinChallengeSingle = async (
     deps: JoinDeps,
     { spendCoins = false, expectedCost }: { spendCoins?: boolean; expectedCost?: number } = {},
 ): Promise<JoinSingleResult> => {
-    if (!token) return { status: 'not-authenticated', challengeId, cost: 0 };
+    if (!(deps.accountReady?.() ?? Boolean(token))) return { status: 'not-authenticated', challengeId, cost: 0 };
 
     let candidates;
     try {

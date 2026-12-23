@@ -344,17 +344,21 @@ test('a marker that cannot be read back prevents dispatch', async () => {
 test('concurrent submissions cannot dispatch twice', async () => {
     const deps: RunDependencies<string> = fixture();
     let settle: (value: 'confirmed') => void = () => {};
+    let started: () => void = () => {};
+    const ready = new Promise<void>((resolve) => {
+        started = resolve;
+    });
     deps.adapter.submit = jest.fn(
         () =>
             new Promise((resolve) => {
                 settle = resolve;
+                started();
             }),
     );
     deps.run = async (_account, _signal, submit) => {
         const first = submit('ballot', ['photo']);
         expect(await submit('ballot', ['photo'])).toBe('blocked');
-        await Promise.resolve();
-        await Promise.resolve();
+        await ready;
         settle('confirmed');
         await first;
     };
@@ -439,4 +443,119 @@ test('reconciliation is refused outside an uncertain idle state', async () => {
     expect(await controller.reconcile()).toBe(false);
     await controller.start();
     expect(controller.status()).toBe('disposed');
+});
+
+test('shares account ownership with the run and expires the lease after it returns', async () => {
+    const deps: RunDependencies<string> = fixture();
+    deps.lockScope = async () => 'opaque';
+    let ownsAccount: (scope: string) => boolean = () => false;
+    deps.run = async (_account, _signal, submit, lease) => {
+        ownsAccount = lease.ownsAccount;
+        expect(ownsAccount('opaque')).toBe(true);
+        expect(ownsAccount('other')).toBe(false);
+        expect(await submit('ballot', ['photo'])).toBe('confirmed');
+    };
+    await createRunController(deps).start();
+    expect(ownsAccount('opaque')).toBe(false);
+});
+
+test('retains the lock and publishes uncertainty after an unawaited vote settles', async () => {
+    const deps: RunDependencies<string> = fixture();
+    let settle: (value: 'uncertain') => void = () => {};
+    let started: () => void = () => {};
+    let ownsAccount: (scope: string) => boolean = () => false;
+    const ready = new Promise<void>((resolve) => {
+        started = resolve;
+    });
+    deps.adapter.submit = jest.fn(
+        () =>
+            new Promise((resolve) => {
+                settle = resolve;
+                started();
+            }),
+    );
+    deps.run = async (_account, _signal, submit, lease) => {
+        ownsAccount = lease.ownsAccount;
+        submit('ballot', ['photo']).catch(() => {});
+    };
+    const controller = createRunController(deps);
+    const running = controller.start();
+    await ready;
+    expect(ownsAccount('fixture')).toBe(true);
+    settle('uncertain');
+    await running;
+    expect(controller.status()).toBe('uncertain');
+    expect(ownsAccount('fixture')).toBe(false);
+    expect(deps.pending.getItem('gurushots-bookmarklet-pending')).toBe('pending');
+});
+
+test('refuses ownership when the account disappears during the ownership check', async () => {
+    const deps = fixture();
+    let reads = 0;
+    deps.adapter.read = async () => (++reads === 1 ? { accountId: 'fixture', snapshot: 'ballot' } : null);
+    const controller = createRunController(deps);
+    await controller.start();
+    expect(controller.status()).toBe('unavailable');
+});
+
+test('stops if cancellation arrives after the locked account read', async () => {
+    const deps = fixture();
+    let reads = 0;
+    const controller = createRunController(deps);
+    deps.adapter.read = async () => {
+        if (++reads === 3) controller.stop();
+        return { accountId: 'fixture', snapshot: 'ballot' };
+    };
+    await controller.start();
+    expect(deps.adapter.submit).not.toHaveBeenCalled();
+    expect(controller.status()).toBe('idle');
+});
+
+test('stops when the account watcher immediately detects a change', async () => {
+    const deps = fixture();
+    const unwatch = jest.fn();
+    deps.adapter.watchAccountChange = (stop) => {
+        stop();
+        return unwatch;
+    };
+    const controller = createRunController(deps);
+    await controller.start();
+    expect(unwatch).toHaveBeenCalled();
+    expect(deps.adapter.submit).not.toHaveBeenCalled();
+});
+
+test('does not publish blocked when a stopped submission returns blocked', async () => {
+    const deps = fixture();
+    let settle: (value: 'blocked') => void = () => {};
+    let entered: () => void = () => {};
+    const ready = new Promise<void>((resolve) => {
+        entered = resolve;
+    });
+    deps.adapter.submit = jest.fn(
+        () =>
+            new Promise((resolve) => {
+                settle = resolve;
+                entered();
+            }),
+    );
+    const controller = createRunController(deps);
+    const run = controller.start();
+    await ready;
+    controller.stop();
+    settle('blocked');
+    await run;
+    expect(controller.status()).toBe('idle');
+});
+
+test('does not replace stopped status when the initial marker read throws', async () => {
+    const deps = fixture();
+    const controller = createRunController(deps);
+    deps.pending.getItem = () => {
+        throw new Error('unavailable');
+    };
+    controller.subscribe((status) => {
+        if (status === 'starting') controller.stop();
+    });
+    await controller.start();
+    expect(controller.status()).toBe('idle');
 });

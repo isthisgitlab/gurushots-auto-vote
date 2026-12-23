@@ -6,7 +6,7 @@
         "src/ts/shells/capacitor/bridge/capacitor.ts",
         "src/ts/shells/headless/index.ts",
         "src/ts/react/pages/Login.tsx",
-        "src/ts/react/pages/App.tsx",
+        "src/ts/shells/electron/page.tsx",
         "src/ts/react/pages/Logs.tsx",
         "src/ts/shells/capacitor/page.tsx",
         "src/ts/shells/web/page.tsx",

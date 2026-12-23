@@ -1,3 +1,4 @@
+import { getRendererApi } from './ipc';
 import { useState, useCallback } from 'react';
 import { useAsyncIpcAction } from './useAsyncIpcAction';
 import { errorMessage } from '../../core/errorMessage';
@@ -11,7 +12,7 @@ export type AuthenticateResult = { success: true } | { success: false; error: st
 
 // Always called with all three args by `authenticate` below, which owns the default.
 const invokeAuthenticate = (username: string, password: string, isMock: boolean) =>
-    window.api.authenticate(username, password, isMock);
+    getRendererApi().authenticate(username, password, isMock);
 
 /**
  * Hook for authentication via IPC.
@@ -49,7 +50,7 @@ export function useAuth(): {
      */
     const login = useCallback(async () => {
         try {
-            await window.api.login();
+            await getRendererApi().login();
         } catch (err) {
             clearAuthError();
             void logRendererError(`Login transition failed: ${errorMessage(err)}`);
@@ -62,7 +63,7 @@ export function useAuth(): {
      */
     const logout = useCallback(async () => {
         try {
-            await window.api.logout();
+            await getRendererApi().logout();
         } catch (err) {
             clearAuthError();
             void logRendererError(`Logout failed: ${errorMessage(err)}`);

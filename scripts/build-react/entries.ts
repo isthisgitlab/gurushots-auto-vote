@@ -12,7 +12,7 @@ const shellsDir = path.join(__dirname, '..', '..', 'src', 'ts', 'shells');
 // Entry points for each page
 const entryPoints = {
     login: path.join(reactDir, 'pages', 'Login.tsx'),
-    app: path.join(reactDir, 'pages', 'App.tsx'),
+    app: path.join(shellsDir, 'electron', 'page.tsx'),
     logs: path.join(reactDir, 'pages', 'Logs.tsx'),
     capacitor: path.join(shellsDir, 'capacitor', 'page.tsx'),
     // Browser entry served by the web shell (`pnpm web`, src/ts/shells/web/server.ts).
@@ -136,7 +136,10 @@ const perEntryOptions: Record<EntryName, BuildOptions> = {
     remoteLoader: { external: [...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS], banner: REQUIRE_SHIM },
     bookmarkletControl: { external: [...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS], banner: REQUIRE_SHIM },
     bookmarkletLoader: {
-        external: [...new Set([...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS, '@huggingface/transformers'])],
+        external: [
+            ...RENDERER_EXTERNALS.filter((name) => name !== '@huggingface/transformers'),
+            ...CAPACITOR_EXTERNALS,
+        ],
         banner: REQUIRE_SHIM,
     },
     bookmarkletPanel: { external: [...RENDERER_EXTERNALS, ...CAPACITOR_EXTERNALS], banner: REQUIRE_SHIM },

@@ -13,8 +13,7 @@
  * says to scan the QR code on the computer and mounts nothing else.
  */
 
-// Tell App.tsx not to auto-mount when imported below; the remote page mounts it itself,
-// after the bridge is installed (the web entry uses the same flag).
+// Suppress the Login auto-mount while this page installs its bridge.
 (globalThis as { __capacitorBootstrap?: boolean }).__capacitorBootstrap = true;
 
 import { createTrysteroTransport } from '../../core/remote/trystero';
@@ -42,7 +41,8 @@ void (async () => {
     installPeerBridge(transport);
     // The remote controller rides the same transport; AutovoteProvider builds it from the
     // platform kind the bridge just marked.
-    mountApp(noopBackgroundHost, transport);
+    const container = document.getElementById('root');
+    if (container) mountApp(container, noopBackgroundHost, transport);
 })().catch(() => {
     // A transport that cannot be built (no WebRTC, the room refused us) leaves the page on
     // the offline-or-reset message, which is the true state of a desktop it cannot reach.

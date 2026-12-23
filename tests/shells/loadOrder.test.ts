@@ -65,6 +65,19 @@ describe('the shell platform modules load with the port clear and the logger moc
         expect(failures).toEqual([]);
     });
 
+    test('the bookmarklet can load its runtime before an account installs the platform', () => {
+        jest.resetModules();
+        jest.isolateModules(() => {
+            clearInstalledPlatform();
+            jest.doMock('../../src/ts/core/logger', () => {
+                throw new Error('Logger loaded before the bookmarklet installed its platform');
+            });
+            expect(() => {
+                require('../../src/ts/shells/bookmarklet/appRuntime');
+            }).not.toThrow();
+        });
+    });
+
     // The recording doMock must never outlive its isolate (it would answer
     // later loads with silent stubs), and the isolated loads cleared the
     // slot and installed shell platforms on it: both are restored here, so

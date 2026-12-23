@@ -78,6 +78,9 @@ write_inventory() {
     fi
     remote=$(jq -er '[.assets[].name | select(test("^remote-page-v[0-9]+\\.zip$"))] | if length == 1 then .[0] else error("Expected one remote page ZIP") end' "$inventory")
     required+=("$remote" "$remote.sha256")
+    if jq -e '[.assets[] | select(.name == "bookmarklet-archive.json")] | length == 1' "$inventory" >/dev/null; then
+        required+=(bookmarklet-model.tar.gz)
+    fi
     for name in "${required[@]}"; do
         jq -e --arg name "$name" '[.assets[] | select(.name == $name)] | length == 1' "$inventory" >/dev/null \
             || fail "Expected one release file named $name."

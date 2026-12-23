@@ -25,8 +25,8 @@
  */
 
 import * as settings from '../settings';
-import * as apiFactory from '../apiFactory';
-import * as auth from '../services/auth';
+import { authorizeScenarioReads } from './scenarioReads';
+import type { AuthorizeScenarioReads } from './scenarioReads';
 import { INSTALLATION_KEY, refreshScenarioStateAsync } from '../scenarioStateStore';
 import { ledgerForMode, listSimulationSubjects } from '../services/scenarioStatus';
 import { announceEffectiveChange, readEffective } from '../services/effectiveEvents';
@@ -235,7 +235,7 @@ const finishRequest = (request: unknown) => {
     return { requestId, target, ok, error: error ?? null };
 };
 
-const buildLifecycleHandlers = () =>
+const buildLifecycleHandlers = (authorize: AuthorizeScenarioReads = authorizeScenarioReads) =>
     ({
         'get-scenario-capabilities': async () =>
             safely('get-scenario-capabilities', () => ({
@@ -258,9 +258,9 @@ const buildLifecycleHandlers = () =>
         'list-simulation-subjects': async (event: unknown, kind: SubjectKind) => {
             if (!SUBJECT_KINDS.includes(kind)) return invalidArgs;
             return safely('list-simulation-subjects', async () => {
-                const guard = auth.requireAuthToken('scenario subjects');
-                if (!guard.ok) return guard.response;
-                const listed = await listSimulationSubjects(kind, guard.token, apiFactory.getApiStrategy());
+                const guard = authorize('scenario subjects');
+                if (!guard.ok) return { success: false as const, error: guard.response.error };
+                const listed = await listSimulationSubjects(kind, guard.token, guard.strategy);
                 return { success: true as const, ...listed };
             });
         },

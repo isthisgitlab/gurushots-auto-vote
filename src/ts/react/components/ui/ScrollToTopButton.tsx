@@ -1,3 +1,4 @@
+import { useRendererEnvironment } from '@/contexts/RendererEnvironment';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from '@/contexts/TranslationContext';
 import { scrollBehavior } from '@/utils/scrollBehavior';
@@ -12,18 +13,20 @@ const SCROLL_THRESHOLD = 300;
  */
 export function ScrollToTopButton() {
     const { t } = useTranslation();
+    const scroll = useRendererEnvironment()?.scroll;
     const [visible, setVisible] = useState(false);
 
     useEffect(() => {
-        const onScroll = () => setVisible(window.scrollY > SCROLL_THRESHOLD);
+        const onScroll = () => setVisible((scroll?.scrollTop ?? window.scrollY) > SCROLL_THRESHOLD);
         onScroll();
-        window.addEventListener('scroll', onScroll, { passive: true });
-        return () => window.removeEventListener('scroll', onScroll);
-    }, []);
+        const target = scroll ?? window;
+        target.addEventListener('scroll', onScroll, { passive: true });
+        return () => target.removeEventListener('scroll', onScroll);
+    }, [scroll]);
 
     const handleClick = useCallback(() => {
-        window.scrollTo({ top: 0, behavior: scrollBehavior() });
-    }, []);
+        (scroll ?? window).scrollTo({ top: 0, behavior: scrollBehavior() });
+    }, [scroll]);
 
     if (!visible) {
         return null;

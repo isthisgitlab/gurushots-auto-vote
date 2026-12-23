@@ -98,15 +98,16 @@ const playTurboBattle = async (
     challenge: Challenge,
     battle: { firstImageId: string; secondImageId: string },
     token: string,
+    transport: NonNullable<TurboGameOptions['classicTransport']>,
 ): Promise<{ correct: boolean; flipped: boolean; won: boolean }> => {
-    const first = await submitTurboSelection(challenge.id, battle.firstImageId, token);
+    const first = await transport.submitTurboSelection(challenge.id, battle.firstImageId, token);
     if (first.ok) {
         return { correct: true, flipped: false, won: first.state === 'WON' };
     }
 
     // First pick lost or errored — flip to the other image.
     await sleep(TURBO_SELECTION_DELAY_MS);
-    const second = await submitTurboSelection(challenge.id, battle.secondImageId, token);
+    const second = await transport.submitTurboSelection(challenge.id, battle.secondImageId, token);
     if (!second.ok) {
         const code = second.errorCode || first.errorCode;
         if (code) {
@@ -124,8 +125,12 @@ const playTurboBattle = async (
  * counting malformed ones as double failures, and stops early once a response
  * reports state === 'WON'.
  */
-const runTurboMiniGame = async (challenge: Challenge, token: string): Promise<TurboMiniGameResult> => {
-    const set = await getChallengeTurbo(challenge.id, token);
+const runTurboMiniGame = async (
+    challenge: Challenge,
+    token: string,
+    transport: NonNullable<TurboGameOptions['classicTransport']> = { getChallengeTurbo, submitTurboSelection },
+): Promise<TurboMiniGameResult> => {
+    const set = await transport.getChallengeTurbo(challenge.id, token);
     if (!set) {
         logger.withCategory('turbo').warning(`${logger.challengeTag(challenge)} No turbo battle set returned`, null);
         return { played: 0, correct: 0, flipped: 0, doubleFailed: 0, won: false };
@@ -146,7 +151,7 @@ const runTurboMiniGame = async (challenge: Challenge, token: string): Promise<Tu
 
         played++;
         const { firstImageId, secondImageId } = battle;
-        const outcome = await playTurboBattle(challenge, { firstImageId, secondImageId }, token);
+        const outcome = await playTurboBattle(challenge, { firstImageId, secondImageId }, token, transport);
         if (outcome.correct) correct++;
         else doubleFailed++;
         if (outcome.flipped) flipped++;
@@ -171,7 +176,8 @@ const runTurboGame = async (
     options: TurboGameOptions = {},
 ): Promise<TurboGameResult> => {
     const mode = challenge.member?.turbo?.mode;
-    if (mode === 'classic') return { kind: 'classic', ...(await runTurboMiniGame(challenge, token)) };
+    if (mode === 'classic')
+        return { kind: 'classic', ...(await runTurboMiniGame(challenge, token, options.classicTransport)) };
     if (mode === 'snap') return { kind: 'snap', ...(await runSnapGame(challenge, token, options)) };
     logger.withCategory('turbo').warning(`${logger.challengeTag(challenge)} Turbo mode unknown; no game played`, null);
     return { kind: 'classic', played: 0, correct: 0, flipped: 0, doubleFailed: 0, won: false };

@@ -8,18 +8,8 @@ import { installBookmarkletPlatform } from './platform';
 import { createPendingStorage } from './pending';
 import type { PageBallot, SiteAngular } from '../pageAdapter';
 
-export interface ActiveLimits {
-    exposure: number[];
-    target: number[];
-    finalExposure: number[];
-    finalTarget: number[];
-    finalWindow: boolean[];
-    finalWindowDuration: number[];
-    lastMinuteThreshold: number[];
-    voteOnlyInLastMinute: boolean[];
-    voteBeforeFinalWindow: boolean[];
-    voteBeforeFinalWindowLeadMin: number[];
-}
+import { readActiveLimits } from './limits';
+import type { ActiveLimits } from './limits';
 
 type VotingSetting =
     | 'exposure'
@@ -56,24 +46,9 @@ async function buildStandaloneRuntime({ win, doc, angular }: { win: Window; doc:
         return null;
     }
     const settings = require('../../../core/settings') as typeof import('../../../core/settings');
-    const loaded = settings.loadSettings();
+    settings.loadSettings();
     if (settings.getSettingsRecovery()?.blocking) return null;
-    const unique = <T>(values: T[]): T[] => [...new Set(values)];
-    const ids = challenges.length ? challenges.map((challenge) => challenge.id) : [null];
-    const limits = (): ActiveLimits => ({
-        exposure: unique(ids.map((id) => settings.getEffectiveSetting('exposure', id))),
-        target: unique(ids.map((id) => settings.getEffectiveSetting('exposureTarget', id))),
-        finalExposure: unique(ids.map((id) => settings.getEffectiveSetting('finalWindowExposure', id))),
-        finalTarget: unique(ids.map((id) => settings.getEffectiveSetting('finalWindowExposureTarget', id))),
-        finalWindow: unique(ids.map((id) => settings.getEffectiveSetting('useFinalWindowExposure', id))),
-        finalWindowDuration: unique(ids.map((id) => settings.getEffectiveSetting('finalWindowDuration', id))),
-        lastMinuteThreshold: unique(ids.map((id) => settings.getEffectiveSetting('lastMinuteThreshold', id))),
-        voteOnlyInLastMinute: unique(ids.map((id) => settings.getEffectiveSetting('voteOnlyInLastMinute', id))),
-        voteBeforeFinalWindow: unique(ids.map((id) => settings.getEffectiveSetting('voteBeforeFinalWindow', id))),
-        voteBeforeFinalWindowLeadMin: unique(
-            ids.map((id) => settings.getEffectiveSetting('voteBeforeFinalWindowLeadMin', id)),
-        ),
-    });
+    const limits = () => readActiveLimits(settings, scopes.size ? [...scopes.keys()] : [null]);
     const controller = createRunController<PageBallot | null>({
         pending: createPendingStorage(win.localStorage, accountScope),
         locks: win.navigator.locks,
@@ -114,13 +89,16 @@ async function buildStandaloneRuntime({ win, doc, angular }: { win: Window; doc:
                 const list = page.challenges;
                 page.challenges = async () => {
                     const current = await list();
-                    if (
-                        current.fetchFailed ||
-                        current.challenges.length !== scopes.size ||
-                        current.challenges.some((challenge) => !scopes.has(String(challenge.id)))
-                    ) {
-                        return { challenges: [], fetchFailed: true };
+                    if (current.fetchFailed) return current;
+                    const nextScopes = new Map<string, string>();
+                    for (const challenge of current.challenges) {
+                        const id = String(challenge.id);
+                        nextScopes.set(id, scopes.get(id) ?? (await digest(`challenge:${account}:${id}`)));
                     }
+                    if (signal.aborted || readPageAccount(doc, angular) !== account)
+                        return { challenges: [], fetchFailed: true };
+                    scopes.clear();
+                    for (const [id, scope] of nextScopes) scopes.set(id, scope);
                     return current;
                 };
                 const result = await runSharedPass(page, signal, submit);
@@ -130,7 +108,7 @@ async function buildStandaloneRuntime({ win, doc, angular }: { win: Window; doc:
                 const now = Math.floor(Date.now() / 1000);
                 const byId = new Map(current.challenges.map((challenge) => [String(challenge.id), challenge]));
                 const cadence = await computeNextCycleDelayMs(current.challenges, now, {
-                    normalDelayMs: getRandomCheckFrequencyMs(loaded.app),
+                    normalDelayMs: getRandomCheckFrequencyMs(settings.loadSettings().app),
                     lastMinuteCheckMinutes: 1,
                     minGapMs: MIN_CYCLE_GAP_MS,
                     resolveThreshold: (id) =>

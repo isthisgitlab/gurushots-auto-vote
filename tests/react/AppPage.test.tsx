@@ -14,6 +14,7 @@ import { resetPlatformKind } from '../helpers/platformKind';
 import { markPlatformKind } from '../../src/ts/core/platform/kind';
 import { CURRENT_NOTICE_VERSION } from '../../src/ts/core/noticeVersion';
 import { flag, gone, installEffectiveBus, settingsOf, text } from './helpers/effective';
+import { RendererEnvironmentProvider } from '@/contexts/RendererEnvironment';
 
 import type { ComponentChildren } from 'preact';
 import type { RendererGlobals } from '../../src/ts/core/types/capacitor';
@@ -105,8 +106,7 @@ jest.mock('@/components/app/LogsModal', () => ({ LogsModal: mockStub('LogsModal'
 jest.mock('@/components/app/UpdateDialog', () => ({ UpdateDialog: mockStub('UpdateDialog') }));
 jest.mock('@/components/app/WelcomeModal', () => ({ WelcomeModal: mockStub('WelcomeModal') }));
 
-// The auto-mount and every default `<App />` render pass the no-op background
-// host down to AutovoteProvider; the sentinel pins the identity.
+// Default app renders pass the no-op background host to AutovoteProvider.
 const mockNoopHost = { marker: 'noop-background-host' };
 jest.mock('@/contexts/noopBackgroundHost', () => ({ noopBackgroundHost: mockNoopHost }));
 
@@ -119,7 +119,6 @@ describe('App page', () => {
     let originals: Record<string, unknown>;
 
     beforeAll(async () => {
-        // Imported with no #root, so the module-load auto-mount is a no-op.
         ({ default: App, mountApp } = await import('@/pages/App'));
         await Promise.resolve();
     });
@@ -170,6 +169,45 @@ describe('App page', () => {
         render(<App />);
         expect(screen.getByText('common.loading')).toBeTruthy();
         await waitFor(() => expect(screen.getByText('app.title')).toBeTruthy());
+    });
+
+    test.each([true, false])('uses the embedded account check when readiness is %s', async (ready) => {
+        jest.mocked(window.api.getSettings).mockResolvedValue(
+            invalid({
+                app: { onboardingCompleted: true, noticeAcknowledgedVersion: CURRENT_NOTICE_VERSION },
+                hasToken: !ready,
+            }),
+        );
+        const surface = document.createElement('div');
+        const portal = document.createElement('div');
+        surface.append(portal);
+        render(
+            <RendererEnvironmentProvider
+                environment={{ surface, portal, scroll: surface, isAccountReady: () => ready }}
+            >
+                <App />
+            </RendererEnvironmentProvider>,
+        );
+        await waitFor(() => expect(mockProps.ChallengesSection.isLoggedIn).toBe(ready));
+        expect(mockProps.DiscoverSection.isLoggedIn).toBe(ready);
+    });
+
+    test.each([true, false])('honors start confirmation: %s', async (confirmed) => {
+        const surface = document.createElement('div');
+        const portal = document.createElement('div');
+        surface.append(portal);
+        const confirmStart = jest.fn().mockResolvedValue(confirmed);
+        render(
+            <RendererEnvironmentProvider environment={{ surface, portal, scroll: surface, confirmStart }}>
+                <App />
+            </RendererEnvironmentProvider>,
+        );
+        await waitFor(() => expect(screen.getByText('app.title')).toBeTruthy());
+        await act(async () => {
+            await mockProps.AutoVoteControls.onStart();
+        });
+        expect(confirmStart).toHaveBeenCalledTimes(1);
+        expect(mockAutovote.start).toHaveBeenCalledTimes(confirmed ? 1 : 0);
     });
 
     test('logged-in mock user: theme applied, props derived from settings', async () => {
@@ -652,37 +690,28 @@ describe('App page', () => {
         expect(mockProps.ChallengesProvider).toBe(last);
     });
 
-    test('mountApp renders into #root and is a no-op without it', async () => {
-        mountApp();
-        expect(document.body.textContent).toBe('');
-
-        const root = document.createElement('div');
-        root.id = 'root';
-        document.body.appendChild(root);
-        mountApp();
-        await waitFor(() => expect(root.textContent).toContain('app.title'));
+    test('mountApp uses only the supplied container and can unmount', async () => {
+        const siteRoot = document.createElement('div');
+        siteRoot.id = 'root';
+        siteRoot.textContent = 'site';
+        const panel = document.createElement('div');
+        document.body.append(siteRoot, panel);
+        const root = mountApp(panel);
+        await waitFor(() => expect(panel.textContent).toContain('app.title'));
+        expect(siteRoot.textContent).toBe('site');
+        act(() => root.unmount());
+        expect(panel.textContent).toBe('');
     });
 
-    test('module load auto-mounts unless the Capacitor bootstrap flag is set', async () => {
+    test('importing App does not mount into the page', async () => {
         const root = document.createElement('div');
         root.id = 'root';
         document.body.appendChild(root);
-
-        (globalThis as RendererGlobals).__capacitorBootstrap = true;
         jest.isolateModules(() => {
             require('@/pages/App');
         });
         await Promise.resolve();
         expect(root.textContent).toBe('');
-
-        delete (globalThis as RendererGlobals).__capacitorBootstrap;
-        jest.isolateModules(() => {
-            require('@/pages/App');
-        });
-        await Promise.resolve();
-        expect(root.textContent).toBe('common.loading');
-        // The auto-mount passes the no-op background host to the provider.
-        expect(mockProps.AutovoteProvider.backgroundHost).toBe(mockNoopHost);
     });
 
     describe('the effective presentation', () => {

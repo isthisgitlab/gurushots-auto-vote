@@ -70,8 +70,8 @@ export const createResumeHold = ({
             if (!request) return;
             const wasRunning = await host.getSetting('autovoteRunning');
             if (!wasRunning) return;
-            const settings = await host.getSettings();
-            if (!settings?.hasToken) return;
+            const ready = host.isAccountReady ? await host.isAccountReady() : (await host.getSettings())?.hasToken;
+            if (!ready) return;
             const native = await host.background.status();
             if (native.running) {
                 if (!flags.disposed()) await start(request);

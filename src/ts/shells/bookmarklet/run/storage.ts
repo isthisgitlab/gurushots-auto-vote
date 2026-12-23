@@ -1,10 +1,28 @@
 import { isPlainObject } from '../../../core/plainObject';
+import { createFullBookmarkletSettings, fullSettingsKey } from './fullSettings';
 import type { PlatformStorage, SettingsFileTransport } from '../../../core/platform/port';
 import type { ThroughResult } from '../../../core/types/stores';
 
 export interface BrowserScope {
     account: string;
     challenges: Map<string, string>;
+}
+
+const settingsKey = (account: string) => `gurushots-bookmarklet:settings:${account}`;
+const storePrefix = 'gurushots-bookmarklet:store:';
+
+/** Remove only this account's bookmarklet settings and stores. The caller holds its account lease. */
+export function removeBookmarkletAccountData(storage: Storage, account: string): void {
+    const prefix = `${storePrefix}[${JSON.stringify(account)},`;
+    const keys = [settingsKey(account), fullSettingsKey(account)];
+    for (let index = 0; index < storage.length; index++) {
+        const key = storage.key(index);
+        if (key?.startsWith(prefix)) keys.push(key);
+    }
+    for (const key of keys) {
+        storage.removeItem(key);
+        if (storage.getItem(key) !== null) throw new Error('Could not delete bookmarklet data');
+    }
 }
 const allowed = new Set([
     'exposure',
@@ -51,9 +69,14 @@ type RecordData = {
 };
 const off = { autoBoost: false, autoTurbo: false, useTurbo: false, autoSubmit: false, emergencySubmit: 0 };
 
-export function createBrowserStorage(storage: Storage, scope: () => BrowserScope): PlatformStorage {
+export function createBrowserStorage(
+    storage: Storage,
+    scope: () => BrowserScope,
+    ownsAccount?: (account: string) => boolean,
+): PlatformStorage {
     const memory = new Map<string, string>();
-    const key = () => `gurushots-bookmarklet:settings:${scope().account}`;
+    const failed = new Set<string>();
+    const key = () => settingsKey(scope().account);
     const record = (): RecordData => {
         const raw = storage.getItem(key());
         if (raw === null) return { version: 1, defaults: off, overrides: {} };
@@ -132,6 +155,11 @@ export function createBrowserStorage(storage: Storage, scope: () => BrowserScope
     };
     const settingsFile = (name: string): SettingsFileTransport => {
         const config = name === 'gurushots-config';
+        if (config && ownsAccount)
+            return createFullBookmarkletSettings(storage, scope, ownsAccount, () => ({
+                raw: readConfig(),
+                overrides: record().overrides,
+            }));
         const read = () => (config ? readConfig() : null);
         return {
             readRaw: read,
@@ -164,9 +192,63 @@ export function createBrowserStorage(storage: Storage, scope: () => BrowserScope
     };
     return {
         lockPolicy: 'none',
-        loaded: () => true,
+        loaded: (name) => !failed.has(JSON.stringify([scope().account, name])),
         settingsFile: (ref) => settingsFile(ref.prefKey),
         jsonStore: (ref) => {
+            if (ownsAccount) {
+                const storeKey = (account: string) => `${storePrefix}${JSON.stringify([account, ref.prefKey])}`;
+                const statusKey = (account: string) => JSON.stringify([account, ref.prefKey]);
+                const read = () => {
+                    const account = scope().account;
+                    try {
+                        if (!ownsAccount(account) || scope().account !== account)
+                            throw new Error('Account ownership required');
+                        const value = storage.getItem(storeKey(account));
+                        if (!ownsAccount(account) || scope().account !== account)
+                            throw new Error('Account ownership required');
+                        failed.delete(statusKey(account));
+                        return value;
+                    } catch (error) {
+                        failed.add(statusKey(account));
+                        throw error;
+                    }
+                };
+                const update = (fn: (value: string | null) => string | null): ThroughResult => {
+                    const account = scope().account;
+                    try {
+                        if (!ownsAccount(account)) return 'failed';
+                        const next = fn(read());
+                        if (next === null) return 'aborted';
+                        if (scope().account !== account || !ownsAccount(account)) return 'failed';
+                        storage.setItem(storeKey(account), next);
+                        failed.delete(statusKey(account));
+                        return 'saved';
+                    } catch {
+                        failed.add(statusKey(account));
+                        return 'failed';
+                    }
+                };
+                return {
+                    readRaw: read,
+                    writeRaw: (value) => {
+                        if (update(() => value) !== 'saved') throw new Error('Browser store write failed');
+                    },
+                    hydrate: async () => {},
+                    reread: async () => {
+                        try {
+                            read();
+                            return true;
+                        } catch {
+                            return false;
+                        }
+                    },
+                    updateNow: update,
+                    updateThrough: async (fn) => update(fn),
+                    peekStored: async () => read(),
+                    flush: async () => {},
+                    discard: () => {},
+                };
+            }
             const name = () => `${scope().account}:${ref.prefKey}`;
             const read = () => memory.get(name()) ?? null;
             const update = (fn: (value: string | null) => string | null): ThroughResult => {

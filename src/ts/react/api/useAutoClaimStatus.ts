@@ -1,3 +1,4 @@
+import { getRendererApi } from './ipc';
 import { useCallback, useEffect } from 'react';
 import { useIpcQuery } from './useIpcQuery';
 
@@ -15,7 +16,7 @@ export type AutoClaimStatus = Extract<Awaited<ReturnType<WindowApi['getAutoClaim
  * @param running - refetch key: whether autovote runs
  */
 export function useAutoClaimStatus(nextRunAt: number | null, running: boolean): AutoClaimStatus | null {
-    const queryFn = useCallback(() => window.api.getAutoClaimStatus(), []);
+    const queryFn = useCallback(() => getRendererApi().getAutoClaimStatus(), []);
     const { data, error, refetch } = useIpcQuery(queryFn, { subscribe: true });
 
     useEffect(() => {

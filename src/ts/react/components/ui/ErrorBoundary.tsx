@@ -1,3 +1,5 @@
+import { RendererEnvironmentContext } from '@/contexts/RendererEnvironment';
+import type { RendererEnvironment } from '@/contexts/RendererEnvironment';
 import { Component } from 'react';
 import { rendererTranslator } from '../../../core/translations/renderer';
 import * as ipc from '@/api/ipc';
@@ -23,6 +25,8 @@ export type ErrorBoundaryState = { error: Partial<Error> | null };
  * its `message`/`stack`.
  */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+    static override contextType = RendererEnvironmentContext;
+    declare context: RendererEnvironment | null;
     loggedErrorKey: string | null;
 
     constructor(props: ErrorBoundaryProps) {
@@ -91,13 +95,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                     >
                         {tr('errors.dismiss')}
                     </button>
-                    <button
-                        type="button"
-                        className="btn btn-sm btn-neutral max-sm:min-h-10"
-                        onClick={this.handleReload}
-                    >
-                        {tr('errors.reload')}
-                    </button>
+                    {!this.context && (
+                        <button
+                            type="button"
+                            className="btn btn-sm btn-neutral max-sm:min-h-10"
+                            onClick={this.handleReload}
+                        >
+                            {tr('errors.reload')}
+                        </button>
+                    )}
                 </div>
             </div>
         );

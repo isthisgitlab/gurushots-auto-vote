@@ -28,8 +28,8 @@
 
 import * as logger from '../logger';
 import * as settings from '../settings';
-import * as apiFactory from '../apiFactory';
-import * as auth from '../services/auth';
+import { authorizeScenarioReads } from './scenarioReads';
+import type { AuthorizeScenarioReads, ScenarioReadStrategy } from './scenarioReads';
 import { isIdArg } from './isIdArg';
 import { invalidArgs, isName, log, safely } from './scenarioSupport';
 import { buildLifecycleHandlers } from './scenarioLifecycle.handlers';
@@ -103,6 +103,7 @@ const withVoteSample = <S extends { history?: VoteHistory }>(state: S, challenge
 const loadLiveScenario = async (
     label: string,
     challengeId: string | number,
+    authorize: AuthorizeScenarioReads,
 ): Promise<
     | { ok: false; response: { success: false; error: string; issues?: ScenarioIssue[] } }
     | {
@@ -121,13 +122,13 @@ const loadLiveScenario = async (
         ok: false,
         response: { success: false as const, error, ...extra },
     });
-    const guard = auth.requireAuthToken(label);
+    const guard = authorize(label);
     if (!guard.ok) return { ok: false, response: guard.response };
     await refreshScenarioStateAsync();
     const status = getScenarioStatus(challengeId);
     if (!status.scenario) return refuse(status.assigned ? 'unknown-scenario' : 'no-scenario');
     if (status.corrupt) return refuse(status.corrupt === 'unloaded' ? 'state-unloaded' : 'state-unreadable');
-    const strategy = apiFactory.getApiStrategy();
+    const { strategy } = guard;
     const response: ActiveChallengesResponse | null = await strategy.getActiveChallenges(guard.token);
     const found = findActionableChallenge(response, challengeId);
     // A marked challenge (or one a prune-unsafe read dropped) refuses: a
@@ -241,8 +242,8 @@ const resolveSimulatedScenario = (
 const readStartingEvidence = async (
     subject: SimulationSubject,
     token: string,
+    strategy: ScenarioReadStrategy,
 ): Promise<{ ok: true; evidence: SimulationEvidence } | { ok: false; response: Refusal }> => {
-    const strategy = apiFactory.getApiStrategy();
     const bankroll = await strategy.getBankroll(token);
     const refuse = (error: string) => ({ ok: false as const, response: { success: false as const, error } });
     if (subject.kind === 'installation') return { ok: true, evidence: { provenance: 'installation', bankroll } };
@@ -266,9 +267,9 @@ const readStartingEvidence = async (
     };
 };
 
-const buildHandlers = () =>
+const buildHandlers = (authorize: AuthorizeScenarioReads = authorizeScenarioReads) =>
     ({
-        ...buildLifecycleHandlers(),
+        ...buildLifecycleHandlers(authorize),
 
         'get-scenarios': async () =>
             safely('get-scenarios', () => ({
@@ -385,7 +386,7 @@ const buildHandlers = () =>
         'dry-run-scenario': async (event: unknown, challengeId: string | number) => {
             if (!isIdArg(challengeId)) return invalidArgs;
             return safely('dry-run-scenario', async () => {
-                const loaded = await loadLiveScenario('scenario dry run', challengeId);
+                const loaded = await loadLiveScenario('scenario dry run', challengeId, authorize);
                 if (!loaded.ok) return loaded.response;
                 const { status } = loaded;
                 // A plan that has not started has no phase clock yet: its in-phase bounds are left out.
@@ -427,7 +428,7 @@ const buildHandlers = () =>
                 const parsed = parseSimulationRequest(request);
                 if (!parsed.ok) return { success: false as const, error: parsed.error };
                 const { subject, until, assumptions } = parsed.request;
-                const guard = auth.requireAuthToken('scenario simulation');
+                const guard = authorize('scenario simulation');
                 if (!guard.ok) return guard.response;
                 const resolved = resolveSimulatedScenario(parsed.request.scenario, subject);
                 if (!resolved.ok) return resolved.response;
@@ -439,7 +440,7 @@ const buildHandlers = () =>
                 }
                 // The one read of the subject's starting evidence, through the read-only producers, before the simulation
                 // opens: nothing is read or requested after it does.
-                const evidence = await readStartingEvidence(subject, guard.token);
+                const evidence = await readStartingEvidence(subject, guard.token, guard.strategy);
                 if (!evidence.ok) return evidence.response;
                 const input: SimulationInput = {
                     scenario: resolved.scenario,

@@ -60,10 +60,10 @@ const methodForChannel = (channel: string): string => METHOD_BY_ALIAS_CHANNEL.ge
 
 /** The desktop's window.api, called by manifest channel. A channel without a method rejects. */
 const callWindowApi = async (channel: string, args: unknown[]): Promise<unknown> => {
-    const api: Record<string, ((...callArgs: never[]) => unknown) | undefined> = window.api;
+    const api: Record<string, ((...callArgs: never[]) => unknown) | undefined> = ipc.getRendererApi();
     const method = api[methodForChannel(channel)];
     if (typeof method !== 'function') throw new Error(`No window.api method serves ${channel}`);
-    return method.apply(window.api, args as never[]);
+    return method.apply(api, args as never[]);
 };
 
 /** The pairing answer the sync reads: the bridge's answer, null for a failed query, undefined for a host without the channel — any of them may mean the feature is off here. */

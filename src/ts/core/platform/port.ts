@@ -194,6 +194,7 @@ export type PlatformAssets = {
         location: () => string;
         bundled: () => Promise<boolean>;
         loadTransformers: () => Promise<TransformersModule>;
+        configureTransformers?: (env: TransformersModule['env']) => Promise<void>;
     } & ({ device: 'cpu'; cpuThreadLimit: number } | { device: 'wasm'; cpuThreadLimit?: never });
 };
 

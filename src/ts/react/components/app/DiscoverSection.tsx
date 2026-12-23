@@ -1,3 +1,4 @@
+import { useRendererEnvironment, findRendererElement } from '@/contexts/RendererEnvironment';
 import { useState } from 'react';
 import { useTranslation } from '@/contexts/TranslationContext';
 import { useMemberChallenges } from '@/api/useMemberChallenges';
@@ -492,6 +493,7 @@ export function DiscoverSection({
     timezone: string;
 }) {
     const { t } = useTranslation();
+    const environment = useRendererEnvironment();
     const { items, loading, error, refetch } = useMemberChallenges();
     // The rows: the open challenges, those that just started (until the open list shows them), the upcoming ones.
     const { rows, nowSec } = useDiscoverRows(items, error !== null, refetch);
@@ -595,7 +597,7 @@ export function DiscoverSection({
                     clearResult(id);
                     void refetch();
                     // The button that opened the dialog is gone with the row's line: focus goes to the row's Join.
-                    window.setTimeout(() => document.getElementById(`discover-join-${id}`)?.focus(), 0);
+                    window.setTimeout(() => findRendererElement(environment, `discover-join-${id}`)?.focus(), 0);
                 }}
             />
 

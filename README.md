@@ -198,7 +198,7 @@ Auto-vote in a signed-in GuruShots tab without installing the desktop app.
 2. Sign in to GuruShots, open **Current challenges**, and click the bookmark.
 3. Choose **Start**, review the limits, and confirm in the GuruShots tab. Keep the tab open while voting. Choose **Stop** to end the run.
 
-The bookmarklet handles voting only. Pairing is optional. Choose **Open Remote access** to control a running desktop app in a separate window. See the [usage guide](docs/usage.md#vote-from-gurushots) for details.
+The bookmarklet opens the app in the signed-in GuruShots tab. Use **Settings** to configure your account and challenges. Keep the tab open for automatic runs. The bookmarklet loads from GitHub Pages and runs without the desktop app. See the [usage guide](docs/usage.md#vote-from-gurushots) for details.
 
 ### GUI
 

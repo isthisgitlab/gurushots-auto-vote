@@ -1,3 +1,4 @@
+import { useRendererEnvironment } from '@/contexts/RendererEnvironment';
 import { useId, useState } from 'react';
 import type { ComponentChildren } from 'preact';
 import type { Challenge } from '../../../core/types/gurushots';
@@ -78,11 +79,12 @@ export function ChallengeChip({
     className?: string;
     children: ComponentChildren;
 }) {
+    const environment = useRendererEnvironment();
     return (
         <button
             type="button"
             className={`btn btn-sm max-w-full whitespace-nowrap${className ? ` ${className}` : ''}`}
-            onClick={() => scrollToChallenge(challengeId)}
+            onClick={() => scrollToChallenge(challengeId, environment)}
         >
             {children}
         </button>

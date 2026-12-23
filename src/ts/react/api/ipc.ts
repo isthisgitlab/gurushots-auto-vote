@@ -26,11 +26,28 @@ import type { StopFenceRead } from '../../core/settings';
  */
 type BridgeCalls<M extends PropertyKey> = Record<M, (...args: unknown[]) => unknown>;
 
+let rendererApi: WindowApi | undefined;
+
+/** Install the private bridge before mounting the renderer. Unmount before cleanup. */
+export const installRendererApi = (api: WindowApi): (() => void) => {
+    if (rendererApi) throw new Error('Renderer API is already installed');
+    rendererApi = api;
+    let active = true;
+    return () => {
+        if (!active) return;
+        active = false;
+        rendererApi = undefined;
+    };
+};
+
+/** Resolve the current bridge at call time. */
+export const getRendererApi = (): WindowApi => rendererApi ?? window.api;
+
 /**
  * @param method - bridge method name
  */
 const forward = <M extends keyof WindowApi>(method: M): WindowApi[M] =>
-    ((...args: unknown[]) => (window.api as BridgeCalls<M>)[method](...args)) as WindowApi[M];
+    ((...args: unknown[]) => (getRendererApi() as BridgeCalls<M>)[method](...args)) as WindowApi[M];
 
 /**
  * A bridge method a host may leave out: absent (or no bridge at all) resolves
@@ -43,7 +60,7 @@ const forwardOptional =
         method: M,
     ): ((...args: Parameters<WindowApi[M]>) => ReturnType<WindowApi[M]> | undefined) =>
     (...args) =>
-        (window.api as Partial<BridgeCalls<M>> | undefined)?.[method]?.(...args) as
+        (getRendererApi() as Partial<BridgeCalls<M>> | undefined)?.[method]?.(...args) as
             | ReturnType<WindowApi[M]>
             | undefined;
 
@@ -63,7 +80,7 @@ function logBestEffort(
 ): Promise<void> {
     try {
         // The renderer sends the message only; the handler's `data` is optional at runtime.
-        const api = window.api as Partial<BridgeCalls<typeof method>> | undefined;
+        const api = getRendererApi() as Partial<BridgeCalls<typeof method>> | undefined;
         return Promise.resolve(api?.[method]?.(message)).then(dropLogOutcome, dropLogOutcome);
     } catch {
         return Promise.resolve();

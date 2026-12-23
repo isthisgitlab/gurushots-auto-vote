@@ -204,7 +204,7 @@ test('stops before scheduling if the page becomes unavailable after a pass', asy
     await runtime.controller.dispose();
 });
 
-test('stops when the discovered challenge list changes during a pass', async () => {
+test('stops when a challenge read fails during a pass', async () => {
     jest.mocked(adapter.readPageAccount).mockReturnValue('account-fixture');
     jest.mocked(adapter.listPageChallenges).mockReturnValueOnce([]).mockReturnValueOnce(null);
     jest.mocked(pass.runSharedPass).mockImplementationOnce(async (page) => {
@@ -217,6 +217,58 @@ test('stops when the discovered challenge list changes during a pass', async () 
     await runtime.controller.start();
     expect(runtime.controller.status()).toBe('unavailable');
     await runtime.controller.dispose();
+});
+
+test.each([
+    ['join', ['first-fixture'], ['first-fixture', 'second-fixture']],
+    ['expiry', ['first-fixture', 'second-fixture'], ['second-fixture']],
+])('refreshes challenge scopes after a %s during a run', async (_change, initial, updated) => {
+    const roster = (ids: string[]) => ids.map((id) => invalid<adapter.PageChallenge>({ id }));
+    jest.mocked(adapter.listPageChallenges).mockReturnValueOnce(roster(initial)).mockReturnValue(roster(updated));
+    jest.mocked(settings.getEffectiveSetting).mockImplementation(
+        invalid((_key: string, id: string | null) => (id === 'first-fixture' ? 10 : 20)),
+    );
+    let scheduled: () => void = () => {};
+    const ready = new Promise<void>((resolve) => {
+        scheduled = resolve;
+    });
+    jest.mocked(scheduler.computeNextCycleDelayMs).mockImplementationOnce(async (challenges) => {
+        expect(challenges.map((challenge) => challenge.id)).toEqual(updated);
+        scheduled();
+        return invalid({ delayMs: 100 });
+    });
+    jest.mocked(pass.runSharedPass)
+        .mockImplementationOnce(async (page) => {
+            expect((await page.challenges()).challenges.map((challenge) => challenge.id)).toEqual(updated);
+            return undefined;
+        })
+        .mockImplementationOnce(async (page) => {
+            expect((await page.challenges()).challenges.map((challenge) => challenge.id)).toEqual(updated);
+            return 'unavailable';
+        });
+    const runtime = await createStandaloneRuntime({ win: window, doc: document, angular });
+    expect(runtime).not.toBeNull();
+    if (!runtime) return;
+    jest.useFakeTimers();
+    try {
+        const running = runtime.controller.start();
+        await ready;
+        expect(runtime.limits().exposure).toEqual(updated.map((id) => (id === 'first-fixture' ? 10 : 20)));
+        const scopes = jest.mocked(installBookmarkletPlatform).mock.calls[0][1].challenges;
+        expect([...scopes.keys()]).toEqual(updated);
+        for (const [id, scope] of scopes) {
+            expect(scope).toMatch(/^[A-Za-z0-9_-]{43}$/);
+            expect(scope).not.toContain(id);
+        }
+        await jest.advanceTimersByTimeAsync(100);
+        await running;
+        expect(pass.runSharedPass).toHaveBeenCalledTimes(2);
+        expect(runtime.setSetting('exposure', 60, 'first-fixture')).toBe(updated.includes('first-fixture'));
+        expect(runtime.setSetting('exposure', 60, 'second-fixture')).toBe(true);
+    } finally {
+        await runtime.controller.dispose();
+        jest.useRealTimers();
+    }
 });
 
 test('schedules another pass after a successful pass', async () => {
@@ -320,5 +372,41 @@ test('allows startup to be retried after hashing fails', async () => {
     Object.defineProperty(window, 'crypto', { configurable: true, value: webcrypto });
     const runtime = await createStandaloneRuntime({ win: window, doc: document, angular });
     expect(runtime).not.toBeNull();
+    await runtime?.controller.dispose();
+});
+
+test('reads global limits when no challenges exist', async () => {
+    const runtime = await createStandaloneRuntime({ win: window, doc: document, angular });
+    expect(runtime?.limits().exposure).toEqual([40]);
+    await runtime?.controller.dispose();
+});
+
+test('rejects a challenge refresh if the account changes during discovery', async () => {
+    jest.mocked(adapter.listPageChallenges)
+        .mockImplementationOnce(() => [])
+        .mockImplementationOnce(() => {
+            jest.mocked(adapter.readPageAccount).mockReturnValue('different');
+            return [];
+        });
+    jest.mocked(pass.runSharedPass).mockImplementation(async (page) => {
+        expect(await page.challenges()).toEqual({ challenges: [], fetchFailed: true });
+        return 'unavailable';
+    });
+    const runtime = await createStandaloneRuntime({ win: window, doc: document, angular });
+    await runtime?.controller.start();
+    await runtime?.controller.dispose();
+});
+
+test('rejects a challenge refresh if the run stops during discovery', async () => {
+    const runtime = await createStandaloneRuntime({ win: window, doc: document, angular });
+    jest.mocked(adapter.listPageChallenges).mockImplementationOnce(() => {
+        runtime?.controller.stop();
+        return [];
+    });
+    jest.mocked(pass.runSharedPass).mockImplementation(async (page) => {
+        expect(await page.challenges()).toEqual({ challenges: [], fetchFailed: true });
+        return 'unavailable';
+    });
+    await runtime?.controller.start();
     await runtime?.controller.dispose();
 });

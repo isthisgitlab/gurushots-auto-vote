@@ -17,6 +17,8 @@ import { manualOnlyOnLine } from './votingOrchestrator/manualOnly';
 import type { ApiStrategy } from '../apiFactory';
 import type { Challenge } from '../types/gurushots';
 
+type ManualVoteStrategy = Pick<ApiStrategy, 'getVoteImages' | 'submitVotes'>;
+
 /**
  * Spacing between successful manual votes within a single cycle. Both
  * the CLI loop (BaseMiddleware.cliVoteManual) and the IPC vote-all
@@ -40,7 +42,12 @@ const STAGGER_MS = 1000;
  * @param strategy - API strategy (real or mock)
  * @param now - Unix seconds
  */
-const submitVotesForChallenge = async (challenge: Challenge, strategy: ApiStrategy, token: string, now: number) => {
+const submitVotesForChallenge = async (
+    challenge: Challenge,
+    strategy: ManualVoteStrategy,
+    token: string,
+    now: number,
+) => {
     if (isMarkedChallenge(challenge)) {
         return { outcome: 'not-eligible', errorMessage: 'challenge data cannot be read' };
     }
@@ -77,7 +84,7 @@ const submitVotesForChallenge = async (challenge: Challenge, strategy: ApiStrate
  */
 const voteAllChallengesManual = async (
     challenges: Challenge[],
-    strategy: ApiStrategy,
+    strategy: ManualVoteStrategy,
     token: string,
     {
         onProgress,

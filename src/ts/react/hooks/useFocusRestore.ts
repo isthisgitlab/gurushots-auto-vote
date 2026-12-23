@@ -1,3 +1,5 @@
+import { useRendererEnvironment, rendererActiveElement } from '@/contexts/RendererEnvironment';
+import type { RendererEnvironment } from '@/contexts/RendererEnvironment';
 /**
  * Restores keyboard focus when the button a press left focused unmounts (WCAG 2.4.3): without it,
  * focus drops to `body` and the keyboard user is lost.
@@ -6,8 +8,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
 /** Focus is nowhere: on the page itself, or on an element that has just been removed. */
-const focusIsLost = (): boolean => {
-    const active = document.activeElement;
+const focusIsLost = (environment: RendererEnvironment | null): boolean => {
+    const active = rendererActiveElement(environment);
     return active === null || active === document.body || !active.isConnected;
 };
 
@@ -37,9 +39,11 @@ const focusIsLost = (): boolean => {
  */
 export function useFocusRestore(fallback: () => HTMLElement | null): (trigger: HTMLElement) => void {
     const triggerRef = useRef<HTMLElement | null>(null);
+    const environment = useRendererEnvironment();
+    const eventTarget = environment?.surface ?? document;
 
     useEffect(() => {
-        const forgetOnBlur = (event: FocusEvent) => {
+        const forgetOnBlur = (event: Event) => {
             const trigger = triggerRef.current;
             if (!trigger || event.target !== trigger) return;
             queueMicrotask(() => {
@@ -48,21 +52,25 @@ export function useFocusRestore(fallback: () => HTMLElement | null): (trigger: H
                 // a click() in one task, as tests do): a microtask checkpoint follows every listener the browser
                 // dispatches, so this microtask runs before any later click handler, and only a script-called
                 // focus() keeps the stack busy.
-                if (triggerRef.current === trigger && trigger.isConnected && document.activeElement !== trigger) {
+                if (
+                    triggerRef.current === trigger &&
+                    trigger.isConnected &&
+                    rendererActiveElement(environment) !== trigger
+                ) {
                     triggerRef.current = null;
                 }
             });
         };
-        const forgetOnFocusElsewhere = (event: FocusEvent) => {
+        const forgetOnFocusElsewhere = (event: Event) => {
             if (triggerRef.current && event.target !== triggerRef.current) triggerRef.current = null;
         };
-        document.addEventListener('focusout', forgetOnBlur);
-        document.addEventListener('focusin', forgetOnFocusElsewhere);
+        eventTarget.addEventListener('focusout', forgetOnBlur);
+        eventTarget.addEventListener('focusin', forgetOnFocusElsewhere);
         return () => {
-            document.removeEventListener('focusout', forgetOnBlur);
-            document.removeEventListener('focusin', forgetOnFocusElsewhere);
+            eventTarget.removeEventListener('focusout', forgetOnBlur);
+            eventTarget.removeEventListener('focusin', forgetOnFocusElsewhere);
         };
-    }, []);
+    }, [environment, eventTarget]);
 
     // The check runs after every render rather than after the action: the recorded element can
     // unmount well after the action resolved (a read that supersedes the action's own removes it).
@@ -70,10 +78,13 @@ export function useFocusRestore(fallback: () => HTMLElement | null): (trigger: H
         const trigger = triggerRef.current;
         if (!trigger || trigger.isConnected) return;
         triggerRef.current = null;
-        if (focusIsLost()) fallback()?.focus({ preventScroll: true });
+        if (focusIsLost(environment)) fallback()?.focus({ preventScroll: true });
     });
 
-    return useCallback((trigger: HTMLElement) => {
-        triggerRef.current = document.activeElement === trigger ? trigger : null;
-    }, []);
+    return useCallback(
+        (trigger: HTMLElement) => {
+            triggerRef.current = rendererActiveElement(environment) === trigger ? trigger : null;
+        },
+        [environment],
+    );
 }

@@ -1,5 +1,6 @@
 import { invalid } from '../../helpers/invalid';
 import {
+    closeUnselectedPageBallot,
     enterPageBallot,
     listPageChallenges,
     openPageChallenge,
@@ -69,6 +70,26 @@ function fixture(full = false, silent = false) {
         .addEventListener('click', () => modal.remove());
     return { modal, member, controller, angular, confirm };
 }
+
+test('only closes the ballot while it is unselected and still belongs to the account', () => {
+    const { angular, controller, member, modal } = fixture();
+    const ballot = readPageBallot(document, angular, 'account')!;
+    const close = document.createElement('button');
+    close.className = 'modal-vote__close';
+    close.setAttribute('ng-click', '$ctrl.close()');
+    const listener = jest.fn(() => modal.remove());
+    close.addEventListener('click', listener);
+    modal.append(close);
+    controller.voted['photo-1'] = 'photo-1';
+    expect(closeUnselectedPageBallot(document, angular, ballot)).toBe(false);
+    controller.voted = {};
+    member.id = 'other';
+    expect(closeUnselectedPageBallot(document, angular, ballot)).toBe(false);
+    expect(listener).not.toHaveBeenCalled();
+    member.id = 'account';
+    expect(closeUnselectedPageBallot(document, angular, ballot)).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+});
 
 test.each([false, true])('confirms the normal ballot action when full=%s', async (full) => {
     const { angular, modal } = fixture(full);
@@ -141,6 +162,97 @@ test('validates challenge timing and opens only the bound Vote control', () => {
     expect(openPageChallenge(document, angular, 'account', challenges[0])).toBe(true);
     expect(click).toHaveBeenCalledTimes(1);
     controller.challenge.start_time = new Date(NaN);
+    expect(listPageChallenges(document, angular, 'account')).toBeNull();
+});
+
+test('projects site challenge data without losing its row and controller', () => {
+    document.body.innerHTML = '<ng1-challenges-joined><challenges-item></challenges-item></ng1-challenges-joined>';
+    const row = document.querySelector('challenges-item')!;
+    const challenge = {
+        id: 12,
+        title: 'Fixture',
+        type: 'default',
+        start_time: new Date(1000),
+        close_time: new Date(2000),
+        entries: 2,
+        players: 3,
+        max_photo_submits: 4,
+        boost_enable: true,
+        turbo_enable: true,
+        tags: ['nature'],
+        ranking_levels: { level_1: 50 },
+        first_prizes: [{ type: 'coins', amount: 5 }],
+        achievements_and_prizes: [
+            { title: 'First', rank: { min_rank: 1, max_rank: 1 }, prizes: [{ type: 'coins', amount: 5 }] },
+        ],
+        image: { id: 'cover', member_id: 'owner' },
+        member: {
+            boost: { state: 'AVAILABLE', timeout: 1500 },
+            turbo: { state: 'WON', mode: 'classic', time_to_open: 1400 },
+            ranking: {
+                exposure: { exposure_factor: 30, vote_ratio: 2 },
+                total: { rank: 7, votes: 20, level_name: 'Rookie' },
+                entries: [
+                    { id: 'photo-1', votes: 10, boosting: true, turbo: false },
+                    { id: 'photo-2', turbo: true },
+                ],
+            },
+        },
+    };
+    const controller = { challenge };
+    const angular: SiteAngular = {
+        element: () => ({
+            controller: () => controller,
+            injector: () => ({ get: () => ({ getCurrentMember: () => ({ id: 'account', logged_in: true }) }) }),
+        }),
+    };
+    const projected = listPageChallenges(document, angular, 'account')?.[0];
+    expect(projected).toMatchObject({
+        id: '12',
+        max_photo_submits: 4,
+        boost_enable: true,
+        turbo_enable: true,
+        tags: ['nature'],
+        ranking_levels: { level_1: 50 },
+        first_prizes: challenge.first_prizes,
+        achievements_and_prizes: challenge.achievements_and_prizes,
+        image: { id: 'cover', member_id: 'owner' },
+        member: challenge.member,
+    });
+    expect(projected?.row).toBe(row);
+    expect(projected?.controller).toBe(controller);
+    challenge.member.ranking.entries = invalid([null]);
+    expect(listPageChallenges(document, angular, 'account')).toBeNull();
+    challenge.member.ranking.entries = invalid([{ id: '' }]);
+    expect(listPageChallenges(document, angular, 'account')).toBeNull();
+    challenge.member.ranking.entries = invalid([{ id: 'same' }, { id: 'same' }]);
+    expect(listPageChallenges(document, angular, 'account')).toBeNull();
+    challenge.member.ranking.entries = invalid('bad');
+    expect(listPageChallenges(document, angular, 'account')).toBeNull();
+    challenge.member.ranking.entries = [{ id: 'photo-1', votes: 10, boosting: true, turbo: false }];
+    challenge.achievements_and_prizes = invalid([{ title: 'tier', rank: null, prizes: null }]);
+    expect(listPageChallenges(document, angular, 'account')?.[0]).toMatchObject({
+        achievements_and_prizes: [{ title: 'tier' }],
+    });
+    challenge.first_prizes = invalid('bad');
+    expect(listPageChallenges(document, angular, 'account')?.[0]?.first_prizes).toBeUndefined();
+    challenge.ranking_levels = invalid({ level_1: 'bad' });
+    expect(listPageChallenges(document, angular, 'account')?.[0]?.ranking_levels).toEqual({});
+    challenge.ranking_levels = invalid(null);
+    expect(listPageChallenges(document, angular, 'account')?.[0]?.ranking_levels).toBeUndefined();
+    challenge.member.ranking.entries[0].boosting = invalid('yes');
+    expect(listPageChallenges(document, angular, 'account')).toBeNull();
+    challenge.member.ranking.entries[0].boosting = true;
+    challenge.member.boost = invalid('bad');
+    expect(listPageChallenges(document, angular, 'account')).toBeNull();
+    challenge.member.boost = { state: 'AVAILABLE', timeout: 1500 };
+    challenge.member.turbo = invalid('bad');
+    expect(listPageChallenges(document, angular, 'account')).toBeNull();
+    challenge.member.turbo = { state: 'WON', mode: 'classic', time_to_open: 1400 };
+    challenge.member.boost.timeout = NaN;
+    expect(listPageChallenges(document, angular, 'account')).toBeNull();
+    challenge.member.boost.timeout = 1500;
+    challenge.member.turbo.time_to_open = -1;
     expect(listPageChallenges(document, angular, 'account')).toBeNull();
 });
 
@@ -955,4 +1067,19 @@ test('blocks when verification state cannot be read', async () => {
         ),
     ).resolves.toBe('blocked');
     expect(click).not.toHaveBeenCalled();
+});
+
+test('does not close a ballot when its close control is hidden or duplicated', () => {
+    const { angular, modal } = fixture();
+    const ballot = readPageBallot(document, angular, 'account');
+    if (!ballot) throw new Error('Missing fixture ballot');
+    const close = document.createElement('button');
+    close.className = 'modal-vote__close';
+    close.setAttribute('ng-click', '$ctrl.close()');
+    close.hidden = true;
+    modal.append(close);
+    expect(closeUnselectedPageBallot(document, angular, ballot)).toBe(false);
+    close.hidden = false;
+    modal.append(close.cloneNode());
+    expect(closeUnselectedPageBallot(document, angular, ballot)).toBe(false);
 });

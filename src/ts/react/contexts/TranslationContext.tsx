@@ -8,6 +8,7 @@ import * as ipc from '../api/ipc';
 import type { ComponentChildren } from 'preact';
 import type { IpcQueryTools } from '../api/useIpcQuery';
 import type { TranslateVars } from '../../core/translations/translator';
+import { useRendererEnvironment } from './RendererEnvironment';
 import { errorMessage } from '../../core/errorMessage';
 
 /**
@@ -29,15 +30,19 @@ const fetchLanguage = () => ipc.getSetting('language');
 
 // Hand a language to the page translator and mark the document with it (screen readers pick their voice and
 // hyphenation from `lang`), so hook-less consumers (ErrorBoundary, Modal) render in the same language.
-const adoptLanguage = (language: string) => {
+const adoptLanguage = (language: string, surface: HTMLElement) => {
     rendererTranslator.setCurrentLanguage(language);
-    document.documentElement.lang = language;
+    surface.lang = language;
 };
 
 // Adopt a language before publishing it.
-const applyLanguage = (saved: unknown, { setData }: Pick<IpcQueryTools<string, Error>, 'setData'>) => {
+const applyLanguage = (
+    saved: unknown,
+    { setData }: Pick<IpcQueryTools<string, Error>, 'setData'>,
+    surface: HTMLElement,
+) => {
     const language = resolveLanguage(saved);
-    adoptLanguage(language);
+    adoptLanguage(language, surface);
     setData(language);
 };
 
@@ -60,11 +65,15 @@ const logLanguageSaveFailure = (reason: unknown) => {
  * the settings for either. The native menu follows through the same refresh route a saved change uses.
  */
 export function TranslationProvider({ children }: { children?: ComponentChildren }) {
+    const surface = useRendererEnvironment()?.surface ?? document.documentElement;
     // The effective language once one is known: the saved language no longer decides what is painted.
     const effectiveRef = useRef<string | null>(null);
-    const applyBaseline = useCallback((saved: unknown, tools: Pick<IpcQueryTools<string, Error>, 'setData'>) => {
-        if (effectiveRef.current === null) applyLanguage(saved, tools);
-    }, []);
+    const applyBaseline = useCallback(
+        (saved: unknown, tools: Pick<IpcQueryTools<string, Error>, 'setData'>) => {
+            if (effectiveRef.current === null) applyLanguage(saved, tools, surface);
+        },
+        [surface],
+    );
     const {
         data: language,
         setData,
@@ -94,10 +103,10 @@ export function TranslationProvider({ children }: { children?: ComponentChildren
         effectiveRef.current = effectiveLanguage;
         const next = resolveLanguage(effectiveLanguage);
         if (next === language) return;
-        adoptLanguage(next);
+        adoptLanguage(next, surface);
         setData(next);
         Promise.resolve(ipc.refreshMenu()).catch(() => {});
-    }, [effectiveLanguage, language, setData]);
+    }, [effectiveLanguage, language, setData, surface]);
 
     // A new `t` per language re-renders memoized consumers, so the text
     // always matches `language`.
@@ -128,14 +137,14 @@ export function TranslationProvider({ children }: { children?: ComponentChildren
             }
             // The saved language is what this window paints unless a scenario's effective one is over it: the host says which.
             if (effectiveRef.current === null) {
-                adoptLanguage(lang);
+                adoptLanguage(lang, surface);
                 setData(lang);
             }
             Promise.resolve(ipc.refreshMenu()).catch(() => {});
             await refresh();
             return true;
         },
-        [setData, refresh],
+        [setData, refresh, surface],
     );
 
     const getCurrentLanguage = useCallback(() => language, [language]);

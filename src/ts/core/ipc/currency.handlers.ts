@@ -22,6 +22,7 @@ import { dropContext } from '../services/libraryCache';
 import { CURRENCY_OUTCOME } from '../voting/currencyActions';
 import { CHOSEN_PHOTO_ID_RE } from '../settings/limits';
 import { swapBackLedger, mockSwapBackLedger } from '../swapBackStore';
+import { createSwapPreviews, previewKey } from '../services/swapPreviews';
 
 import type { IpcHandlerMap, IpcReplyFn } from './invokeHandler';
 import type { ApiStrategy } from '../apiFactory';
@@ -29,39 +30,7 @@ import type { SpendOutcome } from '../services/currencyActions';
 
 const sanitizeForLog = logger.sanitizeLogString;
 
-// Swap previews awaiting confirmation, keyed `challengeId:imageId`. The commit
-// must name the exact candidate the user was shown, which is either the app's
-// ranked suggestion or a photo the user chose from the library. For a chosen
-// photo this gate proves only that the commit names the id of a recent,
-// single-use preview for that entry, which passed the live checks, the
-// library-id format and "not already entered"; eligibility is the server's call
-// when the swap is spent, as for the Pick… submit. An entry is single-use
-// (deleted on any commit attempt) and expires after PREVIEW_TTL_MS; a later
-// preview for the same entry replaces it. Bounded so a long session cannot grow
-// it without limit.
-const swapPreviews: Map<string, { candidateId: string; expiresAt: number }> = new Map();
-const PREVIEW_TTL_MS = 5 * 60 * 1000;
-const MAX_SWAP_PREVIEWS = 32;
-
-const previewKey = (challengeId: string | number, imageId: string | number) => `${challengeId}:${imageId}`;
-
-const rememberSwapPreview = (key: string, candidateId: string) => {
-    const now = Date.now();
-    for (const [k, v] of swapPreviews) {
-        if (v.expiresAt <= now) swapPreviews.delete(k);
-    }
-    if (swapPreviews.size >= MAX_SWAP_PREVIEWS) {
-        // Non-empty here (size >= MAX_SWAP_PREVIEWS), so the oldest key exists.
-        swapPreviews.delete(swapPreviews.keys().next().value as string);
-    }
-    swapPreviews.set(key, { candidateId, expiresAt: now + PREVIEW_TTL_MS });
-};
-
-const takeSwapPreview = (key: string): string | null => {
-    const entry = swapPreviews.get(key);
-    swapPreviews.delete(key);
-    return entry && entry.expiresAt > Date.now() ? entry.candidateId : null;
-};
+const { remember: rememberSwapPreview, take: takeSwapPreview } = createSwapPreviews();
 
 // Mock mode keeps its swap-back records in memory — it must never touch the
 // real ledger file (same rule as metadata/join state). The in-memory ledger is

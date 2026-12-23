@@ -1,3 +1,5 @@
+import { useRendererEnvironment, rendererActiveElement } from '@/contexts/RendererEnvironment';
+import type { RendererEnvironment } from '@/contexts/RendererEnvironment';
 import { useLayoutEffect, useRef } from 'react';
 import { deriveChallengeCardView, minimalCardView, needsSecondTick, nextBoundaryFlip } from '@/utils/challengeCardView';
 import { isMinimalCardChallenge } from '@/utils/challengeAlerts';
@@ -61,8 +63,8 @@ const conflictWarning = (
  * Focus is nowhere: on nothing, on the page itself, or on an element that has
  * just been removed.
  */
-const focusIsLost = (): boolean => {
-    const active = document.activeElement;
+const focusIsLost = (environment: RendererEnvironment | null): boolean => {
+    const active = rendererActiveElement(environment);
     return active === null || active === document.body || !active.isConnected;
 };
 
@@ -115,6 +117,7 @@ export function ChallengeCard({
     // renders without them, never an error surface.
     const deadline = useDeadlineActions(challenge, settingsVersion, passVersion);
     const { t } = useTranslation();
+    const environment = useRendererEnvironment();
     const boostWarning = conflictWarning(t, timezone, 'boost', deadline.boostBlockedBy, deadline.boostReleaseAt);
     const turboWarning = conflictWarning(t, timezone, 'turbo', deadline.turboBlockedBy, deadline.turboReleaseAt);
     const swapBacks = useSwapBacks(challenge);
@@ -170,10 +173,10 @@ export function ChallengeCard({
     const lastFocusRef = useRef<Element | null>(null);
     useLayoutEffect(() => {
         const last = lastFocusRef.current;
-        const active = document.activeElement;
+        const active = rendererActiveElement(environment);
         lastFocusRef.current = active;
         if (!minimal || !last || last.isConnected || last.closest('[role="dialog"]') === null) return;
-        if (focusIsLost()) headingRef.current?.focus({ preventScroll: true });
+        if (focusIsLost(environment)) headingRef.current?.focus({ preventScroll: true });
     });
 
     // id + scroll-mt make the card a smooth-scroll target for the anchor chips

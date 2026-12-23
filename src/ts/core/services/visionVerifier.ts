@@ -85,6 +85,7 @@ const loadClassifier = async (threads: number | null): Promise<ZeroShotImageClas
         env.backends.onnx.wasm!.wasmPaths = './';
         env.backends.onnx.wasm!.numThreads = 1;
     }
+    await visionModel.configureTransformers?.(env);
     return pipeline('zero-shot-image-classification', 'vision-model', {
         dtype: 'q8',
         device: visionModel.device,

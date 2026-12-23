@@ -58,19 +58,13 @@ Kur tiek glabāta savienošanas atslēga un kā to noņemt, aprakstīts sadaļā
 
 1. Pievienojiet grāmatzīmi no [grāmatzīmes iestatīšanas lapas](https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/).
 2. Piesakieties vietnē GuruShots, atveriet **Current challenges** un noklikšķiniet uz grāmatzīmes.
-3. Izvēlieties **Sākt**, pārskatiet aktīvos ierobežojumus un apstipriniet tos GuruShots cilnē. Balsošanas laikā atstājiet cilni atvērtu. Lai apturētu balsošanu, izvēlieties **Apturēt**.
+3. Atveriet **Iestatījumi**, lai konfigurētu kontu un izaicinājumus. Lai palaistu ieplānotās darbības, izvēlieties **Sākt**. Lai tās apturētu, izvēlieties **Apturēt**. Atstājiet GuruShots cilni atvērtu. Chrome var apturēt cilnes darbību vai aizkavēt taimerus, tāpēc ieplānota darbība var nokavēt termiņu.
 
-Automātiska resursu tērēšana nav pieejama. Ja GuruShots pieprasa pārbaudi, pabeidziet to vietnē. Ja balsojuma rezultāts nav zināms, pārbaudiet pēdējo balsojumu vietnē GuruShots un pēc tam apstipriniet pārbaudi. Iestatījumi un nepabeigtu balsojumu ieraksti glabājas pārlūkā. Vietnes datu dzēšana tos noņem.
+Ja GuruShots pieprasa pārbaudi, pabeidziet to vietnē. Ja darbības iznākums nav zināms, pārbaudiet to GuruShots vietnē un tikai tad apstipriniet darbību ar **Pārbaudīt nepabeigto darbību**. Pirmā Snap spēle var prasīt ilgāku laiku, kamēr Chrome ielādē modeli no GitHub Pages. Chrome izmanto modeli jūsu ierīcē.
+
+Atveriet **Žurnāls**, lai skatītu vai lejupielādētu pēdējo darbību vēsturi. Ja ieplānotais cikls sākas ar kavēšanos, žurnālā redzams brīdinājums par iespējami nokavētiem termiņiem. **Dzēst visus lokālos datus** izdzēš pašreizējā konta grāmatzīmes datus. Notīriet GuruShots vietnes datus Chrome, lai šajā ierīcē izdzēstu visu kontu grāmatzīmes datus.
 
 Kad parakstītā grāmatzīme būs pieejama, vienreiz aizstājiet veco grāmatzīmi, izmantojot HTTPS instalēšanas lapu. Vēlākām versijām derēs tā pati grāmatzīme. Ja parakstīšanas atslēga tiek pazaudēta vai nonāk svešās rokās, pievienojiet aizstājošo grāmatzīmi no šīs lapas.
-
-#### Attālinātā piekļuve no GuruShots
-
-1. Pievienojiet grāmatzīmi no [grāmatzīmes iestatīšanas lapas](https://isthisgitlab.github.io/gurushots-auto-vote/bookmarklet/).
-2. Atveriet `https://gurushots.com` un noklikšķiniet uz grāmatzīmes. Panelī izvēlieties **Atvērt attālināto piekļuvi**. Ja pārlūks bloķē jauno logu, atļaujiet to.
-3. Darbvirsmas lietotnē izvēlieties **Kopēt saiti**. Ielīmējiet saiti tikai attālinātās vadības logā vietnē `isthisgitlab.github.io`.
-
-Darbvirsmas lietotnei jāpaliek atvērtai. Paneli varat aizvērt, kamēr vadības logs ir atvērts. Aizverot vadības logu vai noņemot savienojumu pārī, attālinātais savienojums beidzas. Darbvirsmas lietotne turpina balsošanu, ja tā bija ieslēgta. Ja atverat vadības logu no jauna vai pārlādējat lapu, ielīmējiet saiti vēlreiz. Ja kāds cits varētu būt nokopējis saiti, darbvirsmas lietotnē izvēlieties **Atiestatīt savienošanu pārī**.
 
 ### CLI komandas
 

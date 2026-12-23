@@ -647,6 +647,19 @@ describe('rankVisually', () => {
         });
     });
 
+    test('lets the browser configure verified assets before creating the classifier', async () => {
+        installWebviewTestPlatform();
+        const configure = jest.fn(async (env: typeof import('@huggingface/transformers').env) => {
+            env.localModelPath = 'https://assets.example/model/';
+        });
+        platform().assets.visionModel.configureTransformers = configure;
+        logitsBy({ a: [-2, -2] });
+        await rankVisually(LEAVES, [hex('a')], [photo('a')], 1, { logger: makeLogger(), ...joint() });
+        expect(configure).toHaveBeenCalledTimes(1);
+        expect(mockTransformers.env.localModelPath).toBe('https://assets.example/model/');
+        expect(mockTransformers.pipeline).toHaveBeenCalledTimes(1);
+    });
+
     describe('the joint step', () => {
         // The logged "Everything Sports" join (2026-11-03): the model's logits for the 12 shortlisted photos,
         // in the tier order the pick was ranked in. 41d4 (golf, 5,470 votes) led the accepted group under the

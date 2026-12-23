@@ -187,7 +187,7 @@ Balsojiet automātiski GuruShots cilnē bez darbvirsmas lietotnes instalēšanas
 2. Piesakieties vietnē GuruShots, atveriet **Current challenges** un noklikšķiniet uz grāmatzīmes.
 3. Izvēlieties **Sākt**, pārskatiet ierobežojumus un apstipriniet tos GuruShots cilnē. Balsošanas laikā atstājiet cilni atvērtu. Lai apturētu balsošanu, izvēlieties **Apturēt**.
 
-Grāmatzīme pati tikai balso. Savienošana pārī nav obligāta. Lai atsevišķā logā vadītu datorā atvērtu lietotni, izvēlieties **Atvērt attālināto piekļuvi**. Plašākus norādījumus skatiet [lietošanas ceļvedī](docs/usage.lv.md#balsošana-vietnē-gurushots).
+Grāmatzīme atver lietotni GuruShots cilnē, kurā esat pieteicies. Konta un izaicinājumu iestatījumi ir pieejami sadaļā **Iestatījumi**. Automātiskās darbības laikā atstājiet cilni atvērtu. Grāmatzīmes kods tiek ielādēts no GitHub Pages, un darbvirsmas lietotne nav vajadzīga. Plašākus norādījumus skatiet [lietošanas ceļvedī](docs/usage.lv.md#balsošana-vietnē-gurushots).
 
 ### Grafiskā lietotne
 

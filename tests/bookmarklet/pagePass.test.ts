@@ -6,6 +6,7 @@ import type { PageBallot, PageChallenge, SiteAngular } from '../../src/ts/shells
 const angular: SiteAngular = { element: () => ({ controller: () => null, injector: () => undefined }) };
 
 jest.mock('../../src/ts/shells/bookmarklet/pageAdapter', () => ({
+    closeUnselectedPageBallot: jest.fn(),
     listPageChallenges: jest.fn(),
     openPageChallenge: jest.fn(),
     readPageAccount: jest.fn(),
@@ -123,4 +124,10 @@ test('stops waiting when the ballot never becomes ready', async () => {
     } finally {
         jest.useRealTimers();
     }
+});
+
+test('releases an unused ballot through the page adapter', () => {
+    const page = createPagePass(document, angular, 'fixture', new AbortController().signal);
+    page.release?.(ballot);
+    expect(adapter.closeUnselectedPageBallot).toHaveBeenCalledWith(document, angular, ballot);
 });

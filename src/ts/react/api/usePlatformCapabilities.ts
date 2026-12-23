@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useRendererEnvironment } from '@/contexts/RendererEnvironment';
 
 import { platformKind } from '../../core/platform/kind';
 
@@ -41,20 +42,21 @@ export type PlatformCapabilities = {
  * page.
  */
 export function usePlatformCapabilities(): PlatformCapabilities {
+    const embedded = useRendererEnvironment() !== null;
     return useMemo(() => {
         const native = isNativePlatform();
         const remote = platformKind() === 'remote';
         return {
-            inAppLogs: native || remote,
+            inAppLogs: native || remote || embedded,
             batteryGuidance: native,
             backgroundService: native,
-            settingsFile: !native && !remote,
+            settingsFile: !native && !remote && !embedded,
             relaunchesAfterWipe: platformKind() !== 'web' && !remote,
-            showsLogout: !remote,
+            showsLogout: !remote && !embedded,
             showsLocalDataWipe: !remote,
-            showsUpdateInstall: !remote,
+            showsUpdateInstall: !remote && !embedded,
             showsRemoteAccessSection: platformKind() === 'electron',
             viewPrefsLocal: remote,
         };
-    }, []);
+    }, [embedded]);
 }

@@ -18,8 +18,7 @@ import './platform';
 
 import type { RendererGlobals } from '../../core/types/capacitor';
 
-// Tell App.tsx not to auto-mount when imported below. The import
-// must happen after this assignment.
+// Suppress Login auto-mount while bootstrap installs the bridge.
 (globalThis as RendererGlobals).__capacitorBootstrap = true;
 
 import { installBridge, isCapacitorNative, seedBridgeProfiles, subscribe } from './bridge/capacitor';

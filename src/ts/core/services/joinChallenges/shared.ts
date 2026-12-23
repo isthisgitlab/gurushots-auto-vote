@@ -17,6 +17,7 @@ import type { PreJoinHook } from '../scenarioRunner/lifecycle';
  * The join flow's endpoints and state (documented in the joinChallenges.ts header).
  */
 export interface JoinDeps {
+    accountReady?: () => boolean;
     getMemberChallenges: typeof joinApi.getMemberChallenges;
     getBankroll: typeof joinApi.getBankroll;
     coinsUnlock: typeof joinApi.coinsUnlock;

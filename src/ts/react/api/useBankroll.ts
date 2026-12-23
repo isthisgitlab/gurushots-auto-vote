@@ -1,8 +1,9 @@
+import { getRendererApi } from './ipc';
 import { useIpcResultQuery } from './useIpcQuery';
 
 import type { Bankroll } from '../../core/types/gurushots';
 
-const fetchBankroll = () => window.api.getBankroll();
+const fetchBankroll = () => getRendererApi().getBankroll();
 const selectBalances = (result: Bankroll): Bankroll => ({
     keys: result.keys,
     swaps: result.swaps,

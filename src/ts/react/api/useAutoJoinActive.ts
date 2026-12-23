@@ -1,3 +1,4 @@
+import { getRendererApi } from './ipc';
 import { useCallback } from 'react';
 import { useIpcQuery } from './useIpcQuery';
 
@@ -10,7 +11,7 @@ import type { IpcQueryTools } from './useIpcQuery';
  * user toggles the setting or edits a profile.
  */
 export function useAutoJoinActive(): { active: boolean; refetch: () => Promise<void> } {
-    const queryFn = useCallback(() => window.api.getAutoJoinActive(), []);
+    const queryFn = useCallback(() => getRendererApi().getAutoJoinActive(), []);
     const apply = useCallback(
         (result: Awaited<ReturnType<WindowApi['getAutoJoinActive']>>, { setData }: IpcQueryTools<boolean, Error>) => {
             setData(result?.success ? result.active === true : false);

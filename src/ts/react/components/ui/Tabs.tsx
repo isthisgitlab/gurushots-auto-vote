@@ -1,3 +1,4 @@
+import { useRendererEnvironment, findRendererElement } from '@/contexts/RendererEnvironment';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from '@/contexts/TranslationContext';
 
@@ -65,6 +66,7 @@ export function TabList<T extends string>({
     rowClassName?: string;
 }) {
     const { t } = useTranslation();
+    const environment = useRendererEnvironment();
     const lastSeq = useRef(selectionSeq);
 
     // WAI-ARIA tabs: the tab that takes focus is the selected one.
@@ -78,7 +80,7 @@ export function TabList<T extends string>({
         if (next === null) return;
         event.preventDefault();
         onSelect(visible[next].id);
-        document.getElementById(tabId(visible[next].id))?.focus();
+        findRendererElement(environment, tabId(visible[next].id))?.focus();
     };
 
     // A selection or a reveal scrolls the active tab into the row (a phone's
@@ -86,7 +88,7 @@ export function TabList<T extends string>({
     useEffect(() => {
         if (selectionSeq === lastSeq.current) return;
         lastSeq.current = selectionSeq;
-        document.getElementById(tabId(active))?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+        findRendererElement(environment, tabId(active))?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
     });
 
     return (

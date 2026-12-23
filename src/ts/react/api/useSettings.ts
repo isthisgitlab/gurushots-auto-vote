@@ -1,3 +1,4 @@
+import { getRendererApi } from './ipc';
 import { useCallback } from 'react';
 import { useIpcQuery } from './useIpcQuery';
 
@@ -6,8 +7,8 @@ import type { RendererSettings, SettingValueOf } from '../../core/types/settings
 
 export type EnvironmentInfo = Awaited<ReturnType<WindowApi['getEnvironmentInfo']>>;
 
-const fetchSettings = () => window.api.getSettings();
-const fetchEnvironmentInfo = () => window.api.getEnvironmentInfo();
+const fetchSettings = () => getRendererApi().getSettings();
+const fetchEnvironmentInfo = () => getRendererApi().getEnvironmentInfo();
 
 /**
  * Hook for managing settings via IPC
@@ -36,7 +37,7 @@ export function useSettings(): {
         async <K extends string>(key: K, value: SettingValueOf<K>) => {
             try {
                 // `=== false`, not `!result`: only an explicit refusal fails the write.
-                if ((await window.api.setSetting(key, value)) === false) return false;
+                if ((await getRendererApi().setSetting(key, value)) === false) return false;
                 // Optimistic update
                 setSettings((prev) => (prev ? { ...prev, app: { ...prev.app, [key]: value } } : null));
                 return true;

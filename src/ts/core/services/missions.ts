@@ -187,8 +187,9 @@ const readMissionNeeds = async (
     token: string,
     nowMs: number,
     getMyMissions: (token: string) => Promise<Mission[] | null>,
+    accountReady?: () => boolean,
 ): Promise<MissionNeeds | null> => {
-    if (!token) return null;
+    if (!(accountReady?.() ?? Boolean(token))) return null;
     // The mission switches as this cycle starts, from the installation's published phase over the saved settings: the whole
     // cycle follows them. One that cannot be read means no mission is read or acted on this cycle, never the saved switch.
     const switches = settings.captureInstallationSettings(MISSION_SETTING_KEYS);
@@ -249,10 +250,16 @@ const readMissionNeeds = async (
 const loadMissionNeeds = async (
     token: string,
     nowMs: number,
-    { getMyMissions }: { getMyMissions: (token: string) => Promise<Mission[] | null> },
+    {
+        getMyMissions,
+        accountReady,
+    }: {
+        getMyMissions: (token: string) => Promise<Mission[] | null>;
+        accountReady?: () => boolean;
+    },
 ): Promise<MissionNeeds | null> => {
     try {
-        return await readMissionNeeds(token, nowMs, getMyMissions);
+        return await readMissionNeeds(token, nowMs, getMyMissions, accountReady);
     } catch (error) {
         cat().warning(`could not read missions: ${errorMessage(error) || error}`, null);
         return null;

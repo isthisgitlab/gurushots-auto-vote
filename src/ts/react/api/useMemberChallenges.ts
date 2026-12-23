@@ -1,3 +1,4 @@
+import { getRendererApi } from './ipc';
 import { useCallback } from 'react';
 import { useIpcQuery } from './useIpcQuery';
 
@@ -6,7 +7,7 @@ import type { IpcQueryTools } from './useIpcQuery';
 
 type MemberChallengesResult = Awaited<ReturnType<typeof window.api.getMemberChallenges>>;
 
-const fetchMemberChallenges = () => window.api.getMemberChallenges();
+const fetchMemberChallenges = () => getRendererApi().getMemberChallenges();
 
 /**
  * Fetches the list of un-joined ("open") challenges the member can join, via

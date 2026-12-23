@@ -375,7 +375,7 @@ describe('StatusHeader', () => {
         test('clicking an entry scrolls to its challenge', () => {
             wrap(<StatusHeader challenges={missedChallenges} nextRunAt={null} running={true} />);
             fireEvent.click(screen.getByText('Late one'));
-            expect(scrollToChallenge).toHaveBeenCalledWith('late');
+            expect(scrollToChallenge).toHaveBeenCalledWith('late', null);
         });
 
         const bankrollOf = (keys: number): Bankroll => ({ keys, swaps: 0, fills: 0, coins: 0 });

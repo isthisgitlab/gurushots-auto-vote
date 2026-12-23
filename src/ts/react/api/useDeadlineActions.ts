@@ -1,3 +1,4 @@
+import { getRendererApi } from './ipc';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLatestRef } from '../hooks/useLatestRef';
 
@@ -157,7 +158,7 @@ export function useDeadlineActions(
         setState((s) => ({ ...s, loading: true }));
         void (async () => {
             try {
-                const res = await window.api.getDeadlineActions(current);
+                const res = await getRendererApi().getDeadlineActions(current);
                 if (cancelled) return;
                 if (res && res.success) {
                     const settled = settledFrom(res);

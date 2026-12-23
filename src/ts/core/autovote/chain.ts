@@ -42,7 +42,8 @@ const createChainLog = (host: AutovoteHost): ChainLog => ({
     // and it lands on the Logs page the user actually reads.
     // Wording is shared with the Node host so the two surfaces
     // cannot drift.
-    overslept: (lateMs, waitMs) => host.logRendererWarning(formatOversleptMessage(lateMs, waitMs)),
+    overslept: (lateMs, waitMs) =>
+        host.onCadenceDelay ? host.onCadenceDelay() : host.logRendererWarning(formatOversleptMessage(lateMs, waitMs)),
 });
 
 /**

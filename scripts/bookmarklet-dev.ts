@@ -10,12 +10,14 @@ import { escapeBookmarkletHref, rawBookmarkletHref } from './build-site/bookmark
 import { loadDevKey } from './bookmarklet-dev-key';
 import { createBookmarkletBootstrap, signBookmarkletManifest } from './bookmarklet-update';
 import { runIfMain } from './lib/run-if-main';
+import { modelAssetsDir, prepareBookmarkletModel } from './lib/bookmarklet-model';
 
 const SITE = 'https://gurushots.com';
 type Asset = { body: Buffer; type: string; headers?: Record<string, string> };
 
 const startBookmarkletDev = async (keyPath?: string) => {
     const assets = new Map<string, Asset>();
+    const modelFiles = new Map<string, { file: string; size: number }>();
     let origin = '';
     const server = http.createServer((request, response) => {
         response.setHeader('Cache-Control', 'no-store');
@@ -29,6 +31,20 @@ const startBookmarkletDev = async (keyPath?: string) => {
         }
         const asset = assets.get(String(request.url));
         if (!asset) {
+            const modelFile = modelFiles.get(String(request.url));
+            if (modelFile) {
+                response.writeHead(200, {
+                    'Content-Type': 'application/octet-stream',
+                    'Content-Length': modelFile.size,
+                    'Access-Control-Allow-Origin': SITE,
+                });
+                if (request.method === 'HEAD') response.end();
+                else
+                    fs.createReadStream(modelFile.file)
+                        .on('error', () => response.destroy())
+                        .pipe(response);
+                return;
+            }
             response.writeHead(404).end();
             return;
         }
@@ -53,23 +69,6 @@ const startBookmarkletDev = async (keyPath?: string) => {
         const publicKey = createPublicKey(privateKey);
         const bootstrap = createBookmarkletBootstrap({ channel: 'dev', origin: `${origin}/`, publicKey });
         const capability = randomBytes(32).toString('hex');
-        const define = {
-            ...commonOptions.define,
-            __BOOKMARKLET_DEV_ORIGIN__: JSON.stringify(origin),
-            __BOOKMARKLET_DEV_CAPABILITY__: JSON.stringify(capability),
-        };
-        const bundle = async (name: 'bookmarkletLoader' | 'bookmarkletPanel') => {
-            const result = await build({
-                ...commonOptions,
-                ...perEntryOptions[name],
-                define,
-                entryPoints: [entryPoints[name]],
-                write: false,
-                sourcemap: false,
-            });
-            return Buffer.from(result.outputFiles[0].contents);
-        };
-        const [loader, panel] = await Promise.all([bundle('bookmarkletLoader'), bundle('bookmarkletPanel')]);
         const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'bookmarklet-dev-'));
         let css: Buffer;
         try {
@@ -83,6 +82,34 @@ const startBookmarkletDev = async (keyPath?: string) => {
         } finally {
             fs.rmSync(temp, { recursive: true, force: true });
         }
+        const model = await prepareBookmarkletModel();
+        const digest = model.directory.split('/')[1];
+        for (const [name, asset] of Object.entries(model.manifest)) {
+            modelFiles.set(`/${model.directory}${name}`, {
+                file: path.join(modelAssetsDir, digest, name),
+                size: asset.size,
+            });
+        }
+        const define = {
+            ...commonOptions.define,
+            __BOOKMARKLET_DEV_ORIGIN__: JSON.stringify(origin),
+            __BOOKMARKLET_DEV_CAPABILITY__: JSON.stringify(capability),
+            __BOOKMARKLET_STYLES__: JSON.stringify(css.toString('utf8')),
+            __BOOKMARKLET_MODEL_MANIFEST__: JSON.stringify(model.manifest),
+            __BOOKMARKLET_MODEL_DIRECTORY__: JSON.stringify(model.directory),
+        };
+        const bundle = async (name: 'bookmarkletLoader' | 'bookmarkletPanel') => {
+            const result = await build({
+                ...commonOptions,
+                ...perEntryOptions[name],
+                define,
+                entryPoints: [entryPoints[name]],
+                write: false,
+                sourcemap: false,
+            });
+            return Buffer.from(result.outputFiles[0].contents);
+        };
+        const [loader, panel] = await Promise.all([bundle('bookmarkletLoader'), bundle('bookmarkletPanel')]);
         const integrity = `sha384-${createHash('sha384').update(loader).digest('base64')}`;
         const manifest = signBookmarkletManifest(privateKey, { channel: 'dev', loader: 'loader.js', integrity });
         const bootstrapIntegrity = `sha384-${createHash('sha384').update(bootstrap).digest('base64')}`;

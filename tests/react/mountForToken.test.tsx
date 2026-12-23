@@ -29,13 +29,15 @@ const mockMount = (name: string) => () =>
 // Every app mount hands a root back (the real mountApp does); the swap must
 // unmount the previous one.
 const appRoots: Array<{ unmount: jest.MockedFunction<() => void> }> = [];
-const mockMountApp = jest.fn((_backgroundHost?: unknown) => {
+const mockMountApp = jest.fn((_container: Element, _backgroundHost?: unknown) => {
     mockMount('app')();
     const root = { unmount: jest.fn() };
     appRoots.push(root);
     return root;
 });
-jest.mock('@/pages/App', () => ({ mountApp: (backgroundHost?: unknown) => mockMountApp(backgroundHost) }));
+jest.mock('@/pages/App', () => ({
+    mountApp: (container: Element, backgroundHost?: unknown) => mockMountApp(container, backgroundHost),
+}));
 const mockMountLogin = jest.fn();
 jest.mock('@/pages/Login', () => ({
     mountLogin: (startupError?: string) => {
@@ -113,12 +115,18 @@ test('the App mount carries the background host the shell passes', () => {
     document.body.appendChild(root);
 
     // No host of its own: the omitted third arg is forwarded untouched, and
-    // the real mountApp defaults it to the no-op host (pinned by AppPage's
-    // auto-mount case).
+    // the real mountApp defaults it to the no-op host.
     mountForToken(true);
-    expect(mockMountApp).toHaveBeenLastCalledWith(undefined);
+    expect(mockMountApp).toHaveBeenLastCalledWith(root, undefined);
 
     const custom = invalid<BackgroundHost>({ marker: 'custom-host' });
     mountForToken(true, undefined, custom);
-    expect(mockMountApp).toHaveBeenLastCalledWith(custom);
+    expect(mockMountApp).toHaveBeenLastCalledWith(root, custom);
+});
+
+test('does not mount the app when the root is absent', () => {
+    document.body.innerHTML = '';
+    mockMountApp.mockClear();
+    mountForToken(true);
+    expect(mockMountApp).not.toHaveBeenCalled();
 });

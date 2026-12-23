@@ -2186,6 +2186,7 @@ export const logs: typeof english.logs = {
     title: 'Žurnāli',
     status: 'Statuss',
     empty: 'Vēl nav žurnāla ierakstu.',
+    export: 'Eksportēt žurnālu',
     connected: 'Savienots',
     disconnected: 'Nav savienots',
     levels: { DEBUG: 'Diagnostika', INFO: 'Informācija', WARN: 'Brīdinājums', ERROR: 'Kļūda' },
@@ -2448,6 +2449,9 @@ export const bookmarkletStandalone: typeof english.bookmarkletStandalone = {
     confirmStart: 'Sākt automātisko balsošanu vietnē GuruShots ar šiem ierobežojumiem?',
     stopOtherSessions: 'Vispirms apturiet citas Auto Vote sesijas.',
     confirmReconcile: 'Vai pārbaudījāt pēdējo balsojumu vietnē GuruShots?',
+    reconcileAction: 'Pārbaudīt nepabeigto darbību',
+    confirmReconcileAction:
+        'Pārbaudiet, vai pēdējā darbība vietnē GuruShots izdevās. Apstipriniet tikai pēc pārbaudes.',
     exposureLimit: 'Ekspozīcijas slieksnis (%)',
     targetLimit: 'Ekspozīcijas mērķis (%)',
     finalExposureLimit: 'Beigu perioda slieksnis (%)',

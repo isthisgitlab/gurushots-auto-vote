@@ -1,4 +1,5 @@
 import {
+    closeUnselectedPageBallot,
     enterPageBallot,
     listPageChallenges,
     openPageChallenge,
@@ -17,6 +18,7 @@ export function createPagePass(
 ): PassPage<PageBallot> {
     let challenges: PageChallenge[] = [];
     return {
+        release: (snapshot) => closeUnselectedPageBallot(doc, angular, snapshot),
         challenges: async () => {
             if (signal.aborted || readPageAccount(doc, angular) !== accountId)
                 return { challenges: [], fetchFailed: true };

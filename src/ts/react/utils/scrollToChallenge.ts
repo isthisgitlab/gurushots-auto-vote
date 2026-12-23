@@ -1,3 +1,5 @@
+import { findRendererElement } from '@/contexts/RendererEnvironment';
+import type { RendererEnvironment } from '@/contexts/RendererEnvironment';
 import type { Challenge } from '../../core/types/gurushots';
 import { scrollBehavior } from './scrollBehavior';
 /**
@@ -8,8 +10,8 @@ import { scrollBehavior } from './scrollBehavior';
  * The card also gets data-landed until it loses focus: the card shows its outline only for :focus-visible, which
  * a pointer jump (a click or tap on a chip) does not trigger, and data-landed keeps the landing cue for it.
  */
-export function scrollToChallenge(id: Challenge['id']) {
-    const card = document.getElementById(`challenge-${id}`);
+export function scrollToChallenge(id: Challenge['id'], environment: RendererEnvironment | null = null) {
+    const card = findRendererElement(environment, `challenge-${id}`);
     card?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
     card?.focus({ preventScroll: true });
     if (card) {

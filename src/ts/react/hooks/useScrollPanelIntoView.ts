@@ -1,3 +1,4 @@
+import { useRendererEnvironment, findRendererElement } from '@/contexts/RendererEnvironment';
 import { useLayoutEffect, useState } from 'react';
 
 /**
@@ -21,6 +22,7 @@ export function useScrollPanelIntoView(
     bodyRef: { readonly current: HTMLElement | null },
     stickyRef: { readonly current: HTMLElement | null },
 ): (panelId: string) => void {
+    const environment = useRendererEnvironment();
     const [pending, setPending] = useState<{ id: string } | null>(null);
 
     const requestScroll = (panelId: string) => {
@@ -32,7 +34,7 @@ export function useScrollPanelIntoView(
         if (pending === null) return;
         setPending(null); // the request is one-shot: consumed by the run after its render
         const body = bodyRef.current;
-        const panel = document.getElementById(pending.id);
+        const panel = findRendererElement(environment, pending.id);
         if (!body || !panel) return;
         const stickyHeight = stickyRef.current?.offsetHeight ?? 0;
         // The panel's top in the body's scrollable content, minus the chrome it must clear.
@@ -41,7 +43,7 @@ export function useScrollPanelIntoView(
         // Only a body scrolled past the panel top moves; a panel already in view (or below it) stays.
         if (body.scrollTop <= target) return;
         body.scrollTop = target;
-    }, [bodyRef, pending, stickyRef]);
+    }, [bodyRef, pending, stickyRef, environment]);
 
     return requestScroll;
 }

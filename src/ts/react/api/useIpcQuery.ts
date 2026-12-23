@@ -1,3 +1,4 @@
+import { getRendererApi } from './ipc';
 import { useState, useCallback, useLayoutEffect, useRef } from 'react';
 
 import type { Dispatch, SetStateAction } from 'react';
@@ -224,8 +225,8 @@ function useAutoFetch(
     }, [enabled, latestOnly, refetch, callIdRef]);
 
     useLayoutEffect(() => {
-        if (!enabled || !subscribe || !window.api?.onSettingsChanged) return undefined;
-        return window.api.onSettingsChanged(() => {
+        if (!enabled || !subscribe || !getRendererApi()?.onSettingsChanged) return undefined;
+        return getRendererApi().onSettingsChanged(() => {
             void revalidate();
         });
     }, [enabled, subscribe, revalidate]);

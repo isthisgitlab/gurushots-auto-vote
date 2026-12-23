@@ -174,9 +174,8 @@ export function PhotoGrid({
     // user had not moved the focus off it (see onBlurCapture), the focus goes to the status line (if it is
     // shown) instead of being lost.
     const keepFocus = {
-        onFocusCapture: () => {
-            // The focus event's target is typed as a bare EventTarget; the focused element is the same node.
-            lastFocusedTile.current = document.activeElement;
+        onFocusCapture: (event: FocusEvent<HTMLElement>) => {
+            lastFocusedTile.current = event.target instanceof Element ? event.target : null;
         },
         onBlurCapture: (event: FocusEvent<HTMLElement>) => {
             // The focus moving to another element of the grid keeps the hand-off. Moving anywhere else ends it, if

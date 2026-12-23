@@ -4,6 +4,7 @@
     "globalDependencies": ["package.json", "pnpm-lock.yaml", ".nvmrc", ".turbo/build-context.json"],
     "tasks": {
         "bundle:renderer-full": {
+            "dependsOn": ["bundle:css"],
             "inputs": [
                 "src/**",
                 "scripts/**",
@@ -17,6 +18,7 @@
             "env": ["NODE_ENV", "GITHUB_ACTIONS"]
         },
         "bundle:renderer-lite": {
+            "dependsOn": ["bundle:css"],
             "inputs": [
                 "src/**",
                 "scripts/**",
