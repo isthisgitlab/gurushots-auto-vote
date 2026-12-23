@@ -1,0 +1,35 @@
+packs:
+    actions:
+        - codeql/actions-queries:codeql-suites/actions-security-and-quality.qls
+    java:
+        - codeql/java-queries:codeql-suites/java-security-and-quality.qls
+    javascript:
+        - codeql/javascript-queries:codeql-suites/javascript-security-and-quality.qls
+
+paths-ignore:
+    - /.cache
+    - /.turbo
+    - /android/app/build
+    - /android/app/src/main/assets/public
+    - /android/build
+    - /build
+    - /coverage
+    - /dist
+    - /dist-site
+    - /node_modules
+    - /out
+
+query-filters:
+    - exclude:
+          id:
+              # The headless voting WebView runs the voting bundle through native
+              # bridges. It loads only the packaged origin, with file and content
+              # access off. The HTTP bridge is pinned to HTTPS *.gurushots.com.
+              - java/android/websettings-javascript-enabled
+              - java/android/webview-addjavascriptinterface
+              # Android confirms the APK install and checks its signing key.
+              - java/android/arbitrary-apk-installation
+              # The stored auth token goes to the fixed GuruShots API origin.
+              - js/file-access-to-http
+              # The app sanitizes API responses before writing its own logs.
+              - js/http-to-file-access

@@ -22,7 +22,7 @@
         "@/*": ["src/ts/react/*"]
     },
     "ignoreDependencies": ["app-builder-lib", "postject", "turbo"],
-    "ignoreBinaries": ["make", "notify-send"],
+    "ignoreBinaries": ["codeql", "make", "notify-send"],
     "rules": {
         "exports": "off",
         "nsExports": "off"
