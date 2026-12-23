@@ -162,8 +162,8 @@
     },
     "packageManager": "pnpm@12.30.1",
     "dependencies": {
-        "@capacitor/android": "^9.2.0",
-        "@capacitor/core": "^9.2.0",
+        "@capacitor/android": "^9.2.1",
+        "@capacitor/core": "^9.2.1",
         "@capacitor/preferences": "^9.0.3",
         "@capawesome-team/capacitor-android-foreground-service": "^9.0.0",
         "@huggingface/transformers": "^4.3.2",
@@ -178,7 +178,7 @@
         "zod": "^4.6.7"
     },
     "devDependencies": {
-        "@capacitor/cli": "^9.2.0",
+        "@capacitor/cli": "^9.2.1",
         "@electron/fuses": "^2.1.3",
         "@happy-dom/jest-environment": "^21.0.4",
         "@jest/globals": "^30.5.2",

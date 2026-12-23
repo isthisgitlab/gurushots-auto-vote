@@ -8,6 +8,8 @@
 import { renderHook, waitFor, act } from '@testing-library/preact';
 import { ChallengesRefusedError, useActiveChallenges } from '@/api/useActiveChallenges';
 import { RendererEnvironmentProvider } from '@/contexts/RendererEnvironment';
+import { ChallengesProvider, useChallenges } from '@/contexts/ChallengesContext';
+import type { ActiveChallengesResponse } from '../../src/ts/core/types/gurushots';
 import type { ComponentChildren } from 'preact';
 import { mockApi } from './helpers/setup';
 import { invalid } from '../helpers/invalid';
@@ -17,6 +19,48 @@ describe('useActiveChallenges', () => {
         window.api = invalid(mockApi);
         mockApi.getSettings.mockReset().mockResolvedValue(invalid({ hasToken: true }));
         mockApi.getActiveChallenges.mockReset().mockResolvedValue({ challenges: [] });
+    });
+
+    test('an idle bookmarklet poll refreshes the list and an action refetch survives overlap', async () => {
+        jest.useFakeTimers();
+        try {
+            const surface = document.createElement('div');
+            const environment = { surface, portal: surface, scroll: surface, isAccountReady: () => true };
+            const wrapper = ({ children }: { children?: ComponentChildren }) => (
+                <RendererEnvironmentProvider environment={environment}>
+                    <ChallengesProvider autovoteRunning={false}>{children}</ChallengesProvider>
+                </RendererEnvironmentProvider>
+            );
+            const response = (state: string) =>
+                invalid<ActiveChallengesResponse>({
+                    challenges: [{ id: 'one', close_time: 10, member: { turbo: { state } } }],
+                    pruneUnsafe: true,
+                });
+            mockApi.getActiveChallenges
+                .mockResolvedValueOnce(response('FREE'))
+                .mockResolvedValueOnce(response('IN_PROGRESS'));
+            const { result, unmount } = renderHook(useChallenges, { wrapper });
+            const state = () => result.current.challenges[0]?.member?.turbo?.state;
+            await waitFor(() => expect(state()).toBe('FREE'));
+
+            await act(async () => jest.advanceTimersByTime(60_000));
+            await waitFor(() => expect(state()).toBe('IN_PROGRESS'));
+
+            const poll = Promise.withResolvers<ActiveChallengesResponse>();
+            mockApi.getActiveChallenges.mockReturnValueOnce(poll.promise).mockResolvedValueOnce(response('WON'));
+            await act(async () => jest.advanceTimersByTime(60_000));
+            expect(mockApi.getActiveChallenges).toHaveBeenCalledTimes(3);
+            await act(async () => {
+                const afterEarnTurbo = result.current.refetch(true);
+                poll.resolve(response('IN_PROGRESS'));
+                await afterEarnTurbo;
+            });
+            expect(mockApi.getActiveChallenges).toHaveBeenCalledTimes(4);
+            await waitFor(() => expect(state()).toBe('WON'));
+            unmount();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     test('a null result with a token sets fetch_failed and preserves prior data', async () => {

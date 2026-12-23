@@ -1,6 +1,5 @@
 import { isIdArg } from '../../core/ipc/isIdArg';
-import { listPageChallenges } from './pageAdapter';
-import { readPageDiscovery } from './pageDiscovery';
+import { readPageActiveChallenges, readPageDiscovery } from './pageDiscovery';
 import { readPageBankroll } from './pageBankroll';
 import { createGuardedPageJoin } from './bridge/join';
 import { createBookmarkletLibraryHandlers, dispatchPageSubmission, submitPagePickedPhotos } from './bridge/library';
@@ -272,8 +271,8 @@ export async function createAppRuntimeHandlers(
         },
         'get-active-challenges': async () =>
             (await withLease(async () => {
-                const current = isAccountReady() ? listPageChallenges(doc, angular, account) : null;
-                if (!current) return { challenges: [], fetchFailed: true };
+                const current = await readPageActiveChallenges(doc, angular, account);
+                if (!current || !isAccountReady()) return { challenges: [], fetchFailed: true };
                 if (
                     !(await rememberRoster(
                         'active',
@@ -281,9 +280,8 @@ export async function createAppRuntimeHandlers(
                     ))
                 )
                     return { challenges: [], fetchFailed: true };
-                const results = current.map(({ row: _row, controller: _controller, ...challenge }) => challenge);
-                // A page roster can omit challenges that GuruShots has not rendered.
-                return { challenges: results, pruneUnsafe: true };
+                // The bookmarklet roster is not a deletion signal for stored settings.
+                return { challenges: current, pruneUnsafe: true };
             })) ?? { challenges: [], fetchFailed: true },
     };
 }

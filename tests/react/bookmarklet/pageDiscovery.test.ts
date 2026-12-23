@@ -1,4 +1,4 @@
-import { readPageDiscovery } from '../../../src/ts/shells/bookmarklet/pageDiscovery';
+import { readPageActiveChallenges, readPageDiscovery } from '../../../src/ts/shells/bookmarklet/pageDiscovery';
 import type { SiteAngular } from '../../../src/ts/shells/bookmarklet/pageAdapter';
 
 function fixture(response: object) {
@@ -22,6 +22,45 @@ function fixture(response: object) {
     return { member, angular, request };
 }
 const item = { id: 'challenge', title: 'Title', start_time: 1, close_time: 2, entries: 1, players: 2, join_coins: 0 };
+
+test('reads the new Turbo state from the active endpoint without relying on a page row', async () => {
+    const challenge = {
+        ...item,
+        type: 'flash',
+        member: { ranking: { exposure: { exposure_factor: 67 } }, turbo: { state: 'FREE', mode: 'classic' } },
+    };
+    const f = fixture({ success: true, challenges: [challenge] });
+    const read = () => readPageActiveChallenges(document, f.angular, 'account');
+    await expect(read()).resolves.toMatchObject([{ member: { turbo: { state: 'FREE' } } }]);
+    challenge.member.turbo.state = 'WON';
+    await expect(read()).resolves.toMatchObject([
+        { start_time: 1, close_time: 2, member: { turbo: { state: 'WON' } } },
+    ]);
+    expect(f.request).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ endPoint: 'get_my_active_challenges', body: {}, force: true }),
+    );
+    f.request.mockImplementationOnce(() => ({
+        subscribe: (observer) => {
+            f.member.id = 'other';
+            observer.next({ success: true, challenges: [challenge] });
+            return { unsubscribe() {} };
+        },
+    }));
+    await expect(read()).resolves.toBeNull();
+});
+
+test('distinguishes empty active challenges from an unsuccessful or malformed response', async () => {
+    for (const [response, expected] of [
+        [{ success: true, challenges: [] }, []],
+        [{ success: false, challenges: [] }, null],
+        [{ success: true }, null],
+        [{ success: true, challenges: [null] }, null],
+    ] as const) {
+        const { angular } = fixture(response);
+        await expect(readPageActiveChallenges(document, angular, 'account')).resolves.toEqual(expected);
+    }
+});
 
 test('reads the requested discovery filter for the bound account', async () => {
     const f = fixture({ success: true, items: [item] });

@@ -1,13 +1,11 @@
-import { readPageAccount } from './pageAdapter';
+import { readAccountPageObservable, type PageObservable } from './pageObservable';
 import type { SiteAngular } from './pageAdapter';
 import type { Bankroll } from '../../core/types/gurushots';
 
 type SiteRecord = Record<string, unknown>;
 const record = (value: unknown): value is SiteRecord => typeof value === 'object' && value !== null;
 
-type Observer = { next(value: unknown): void; error(): void; complete(): void };
-type Subscription = { unsubscribe(): void };
-type BankrollService = { getBankroll(): { subscribe(observer: Observer): Subscription } };
+type BankrollService = { getBankroll(): PageObservable };
 
 function parseBankroll(value: unknown): Bankroll | null {
     if (
@@ -40,42 +38,11 @@ export async function readPageBankroll(
     angular: SiteAngular,
     accountId: string,
 ): Promise<Bankroll | null> {
-    const pages = doc.querySelectorAll('ng1-challenges-joined');
-    if (pages.length !== 1 || !accountId || readPageAccount(doc, angular) !== accountId) return null;
-    try {
-        const candidate: unknown = angular.element(pages[0]).injector()?.get('BankrollService');
-        if (
-            !record(candidate) ||
-            typeof candidate.getBankroll !== 'function' ||
-            readPageAccount(doc, angular) !== accountId
-        )
-            return null;
+    const result = await readAccountPageObservable(doc, angular, accountId, (getService) => {
+        const candidate = getService('BankrollService');
+        if (!record(candidate) || typeof candidate.getBankroll !== 'function') return null;
         const service = candidate as BankrollService;
-        const result = await new Promise<unknown>((resolve) => {
-            let subscription: Subscription | undefined;
-            let settled = false;
-            const finish = (value: unknown) => {
-                if (settled) return;
-                settled = true;
-                clearTimeout(timer);
-                try {
-                    subscription?.unsubscribe();
-                } finally {
-                    resolve(value);
-                }
-            };
-            const timer = setTimeout(() => finish(null), 30000);
-            try {
-                subscription = service
-                    .getBankroll()
-                    .subscribe({ next: finish, error: () => finish(null), complete: () => finish(null) });
-                if (settled) subscription.unsubscribe();
-            } catch {
-                finish(null);
-            }
-        });
-        return readPageAccount(doc, angular) === accountId ? parseBankroll(result) : null;
-    } catch {
-        return null;
-    }
+        return () => service.getBankroll();
+    });
+    return parseBankroll(result);
 }

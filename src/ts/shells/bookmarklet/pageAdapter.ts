@@ -502,7 +502,11 @@ function pagePrizeTiers(value: unknown): PrizeTier[] | undefined {
     });
 }
 
-function projectPageChallenge(challenge: SiteRecord, row: Element, controller: SiteRecord): PageChallenge | null {
+function projectChallenge(
+    challenge: SiteRecord,
+    start: unknown,
+    close: unknown,
+): Omit<PageChallenge, 'row' | 'controller'> | null {
     if (!record(challenge.member) || !record(challenge.member.ranking) || !record(challenge.member.ranking.exposure))
         return null;
     const exposure = challenge.member.ranking.exposure.exposure_factor;
@@ -510,8 +514,6 @@ function projectPageChallenge(challenge: SiteRecord, row: Element, controller: S
     const ranking = challenge.member.ranking;
     const exposureData = challenge.member.ranking.exposure;
     const challengeId = id(challenge.id);
-    const start = challenge.start_time instanceof Date ? challenge.start_time.getTime() : NaN;
-    const close = challenge.close_time instanceof Date ? challenge.close_time.getTime() : NaN;
     if (
         !challengeId ||
         typeof challenge.title !== 'string' ||
@@ -557,8 +559,8 @@ function projectPageChallenge(challenge: SiteRecord, row: Element, controller: S
         id: challengeId,
         title: challenge.title,
         type: challenge.type,
-        start_time: start / 1000,
-        close_time: close / 1000,
+        start_time: start,
+        close_time: close,
         entries: challenge.entries,
         players: challenge.players,
         ...fields(challenge, ['url', 'welcome_message', 'status', 'badge'] as const, text),
@@ -642,10 +644,14 @@ function projectPageChallenge(challenge: SiteRecord, row: Element, controller: S
                     : {}),
             },
         },
-        row,
-        controller,
     };
 }
+
+export function projectActiveChallenge(value: unknown): Challenge | null {
+    return record(value) ? projectChallenge(value, value.start_time, value.close_time) : null;
+}
+
+const pageTime = (value: unknown) => (value instanceof Date ? value.getTime() / 1000 : NaN);
 
 export function listPageChallenges(doc: Document, angular: SiteAngular, runAccountId: string): PageChallenge[] | null {
     const pages = doc.querySelectorAll(ACTIVE_CHALLENGES_HOST);
@@ -656,9 +662,10 @@ export function listPageChallenges(doc: Document, angular: SiteAngular, runAccou
         const name = row.tagName.toLowerCase() === 'challenges-item' ? 'challengesItem' : 'challengesItemMobile';
         const controller = angular.element(row).controller(name);
         if (!record(controller) || !record(controller.challenge) || account(angular, row) !== runAccountId) return null;
-        const challenge = projectPageChallenge(controller.challenge, row, controller);
+        const { challenge: raw } = controller;
+        const challenge = projectChallenge(raw, pageTime(raw.start_time), pageTime(raw.close_time));
         if (!challenge || challenges.some((item) => item.id === challenge.id)) return null;
-        challenges.push(challenge);
+        challenges.push({ ...challenge, row, controller });
     }
     return challenges;
 }

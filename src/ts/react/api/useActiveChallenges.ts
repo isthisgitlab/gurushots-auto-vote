@@ -150,7 +150,9 @@ export function useActiveChallenges(autovoteRunning: boolean = false): {
 
     const { data, loading, error, refetch } = useIpcQuery(queryFn, {
         initialData: [] as Challenge[],
-        singleFlight: true,
+        // The bookmarklet serializes requests at its account lease. Queue a post-action
+        // read there even if an earlier poll has not settled at the renderer.
+        singleFlight: !isAccountReady,
         clearErrorOnStart: false,
         showLoading,
         apply,

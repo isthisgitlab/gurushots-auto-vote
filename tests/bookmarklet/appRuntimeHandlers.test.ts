@@ -6,7 +6,7 @@ import { buildPhotoTools } from '../../src/ts/core/ipc/actions/entries';
 import { dispatchPageSubmission } from '../../src/ts/shells/bookmarklet/bridge/library';
 import { joinChallengeSingle, forgetUnconfirmedPayment } from '../../src/ts/core/services/joinChallenges';
 import { createGuardedPageJoin } from '../../src/ts/shells/bookmarklet/bridge/join';
-import { listPageChallenges } from '../../src/ts/shells/bookmarklet/pageAdapter';
+import { readPageActiveChallenges } from '../../src/ts/shells/bookmarklet/pageDiscovery';
 import { readPageBankroll } from '../../src/ts/shells/bookmarklet/pageBankroll';
 import { dispatchPageCurrencyAction } from '../../src/ts/shells/bookmarklet/bridge/currency';
 import { submitPagePickedPhotos } from '../../src/ts/shells/bookmarklet/bridge/library';
@@ -28,8 +28,10 @@ jest.mock('../../src/ts/core/services/joinChallenges', () => ({
     isAutoJoinActive: jest.fn(() => false),
 }));
 jest.mock('../../src/ts/shells/bookmarklet/bridge/join', () => ({ createGuardedPageJoin: jest.fn(async () => ({})) }));
-jest.mock('../../src/ts/shells/bookmarklet/pageAdapter', () => ({ listPageChallenges: jest.fn() }));
-jest.mock('../../src/ts/shells/bookmarklet/pageDiscovery', () => ({ readPageDiscovery: jest.fn(async () => []) }));
+jest.mock('../../src/ts/shells/bookmarklet/pageDiscovery', () => ({
+    readPageDiscovery: jest.fn(async () => []),
+    readPageActiveChallenges: jest.fn(),
+}));
 jest.mock('../../src/ts/shells/bookmarklet/bridge/discovery', () => ({
     getPageDiscovery: jest.fn(async () => ({ success: true, items: [] })),
 }));
@@ -262,7 +264,7 @@ test('forwards leased photo and currency operations', async () => {
 test('returns a roster only after it is remembered', async () => {
     const rememberRoster = jest.fn(async () => true);
     const { handlers } = await setup({ withLease, isAccountReady: () => true, rememberRoster });
-    jest.mocked(listPageChallenges).mockReturnValue(invalid([{ id: '1', row: {}, controller: {}, title: 'test' }]));
+    jest.mocked(readPageActiveChallenges).mockResolvedValue(invalid([{ id: '1', title: 'test' }]));
     await expect(handlers['get-active-challenges']()).resolves.toEqual({
         challenges: [{ id: '1', title: 'test' }],
         pruneUnsafe: true,
@@ -270,7 +272,7 @@ test('returns a roster only after it is remembered', async () => {
     expect(rememberRoster).toHaveBeenCalledWith('active', ['1']);
     rememberRoster.mockResolvedValueOnce(false);
     await expect(handlers['get-active-challenges']()).resolves.toEqual({ challenges: [], fetchFailed: true });
-    jest.mocked(listPageChallenges).mockReturnValueOnce(null);
+    jest.mocked(readPageActiveChallenges).mockResolvedValueOnce(null);
     await expect(handlers['get-active-challenges']()).resolves.toEqual({ challenges: [], fetchFailed: true });
     jest.mocked(readPageBankroll).mockResolvedValue(invalid({ coins: 5 }));
     await expect(handlers['get-bankroll']()).resolves.toEqual({ success: true, coins: 5 });

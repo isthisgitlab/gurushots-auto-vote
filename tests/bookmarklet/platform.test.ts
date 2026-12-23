@@ -44,6 +44,7 @@ test('manual photo actions confirm and revalidate the account under the lease', 
     const swap = jest.fn().mockResolvedValue({ success: true });
     const setChallengeTurbo = jest.fn().mockResolvedValue({ success: true });
     const claimResources = jest.fn(async () => null);
+    let turboWon = false;
     const request = jest.fn(({ endPoint }: { endPoint: string }) => ({
         subscribe: (observer: { next(value: unknown): void }) => {
             const replies: Record<string, object> = {
@@ -53,6 +54,23 @@ test('manual photo actions confirm and revalidate the account under the lease', 
                 },
                 submit_challenge_turbo_selection: { success: true, is_successful_selection: true, state: 'WON' },
                 get_member_challenges: { success: true, items: [] },
+                get_my_active_challenges: {
+                    success: true,
+                    challenges: [
+                        {
+                            ...challenge,
+                            start_time: challenge.start_time.getTime() / 1000,
+                            close_time: challenge.close_time.getTime() / 1000,
+                            member: {
+                                ...challenge.member,
+                                turbo: {
+                                    ...challenge.member.turbo,
+                                    state: turboWon ? 'WON' : challenge.member.turbo.state,
+                                },
+                            },
+                        },
+                    ],
+                },
                 get_my_completed_challenges: {
                     success: true,
                     completed_challenges: ['closed-first', 'closed-second'].map((id) => ({
@@ -62,6 +80,7 @@ test('manual photo actions confirm and revalidate the account under the lease', 
                 },
                 get_my_missions: { success: true, list: [] },
             };
+            if (endPoint === 'submit_challenge_turbo_selection') turboWon = true;
             observer.next(replies[endPoint]);
             return { unsubscribe: () => {} };
         },
@@ -161,6 +180,7 @@ test('manual photo actions confirm and revalidate the account under the lease', 
                 confirm.mockReturnValueOnce(true);
                 expect((await runtime.api.applyBoost('challenge', 'photo')).success).toBe(true);
                 expect(boostPhoto).toHaveBeenCalledTimes(1);
+                request.mockClear();
                 confirm.mockReturnValueOnce(false);
                 await expect(runtime.api.playAutoTurbo('challenge', 'Title')).resolves.toMatchObject({
                     success: false,
@@ -184,6 +204,10 @@ test('manual photo actions confirm and revalidate the account under the lease', 
                     'get_challenge_turbo',
                     'submit_challenge_turbo_selection',
                 ]);
+                expect(challenge.member.turbo.state).toBe('AVAILABLE');
+                await expect(runtime.api.getActiveChallenges()).resolves.toMatchObject({
+                    challenges: [{ id: 'challenge', member: { turbo: { state: 'WON' } } }],
+                });
                 await expect(
                     runtime.api.swapEntryPhoto('challenge', 'photo', 'replacement', true),
                 ).resolves.toMatchObject({
