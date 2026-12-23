@@ -6,6 +6,7 @@
 
 import { act, render, screen, waitFor, fireEvent, within } from './helpers/test-utils';
 import { ProfilesSection } from '@/components/app/ProfilesSection';
+import { useSettingsSchema } from '@/api/useSettingsSchema';
 import { SettingsNavProvider } from '@/contexts/SettingsNavContext';
 import { mockApi } from './helpers/setup';
 import { invalid } from '../helpers/invalid';
@@ -92,6 +93,10 @@ const INTENT: ChallengeValues = {
 };
 
 const onDirtyChange = jest.fn();
+const TestProfilesSection = () => {
+    const schemaState = useSettingsSchema(true);
+    return <ProfilesSection isOpen={true} onDirtyChange={onDirtyChange} schemaState={schemaState} />;
+};
 
 const withSchema = (
     profileLimits: { maxChallengeProfiles: number; maxProfileNameLength: number } = {
@@ -125,7 +130,7 @@ const renderSection = async (
     withProfiles(profiles);
     render(
         <SettingsNavProvider value={shownNav('profiles')}>
-            <ProfilesSection isOpen={true} onDirtyChange={onDirtyChange} />
+            <TestProfilesSection />
         </SettingsNavProvider>,
     );
     await waitFor(() => expect(screen.queryByText('common.loading')).toBeNull());
@@ -323,7 +328,7 @@ describe('ProfilesSection — the picker', () => {
         mockApi.getChallengeProfiles.mockReset().mockRejectedValue(new Error('ipc down'));
         render(
             <SettingsNavProvider value={shownNav('profiles')}>
-                <ProfilesSection isOpen={true} onDirtyChange={onDirtyChange} />
+                <TestProfilesSection />
             </SettingsNavProvider>,
         );
         await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('app.profilesLoadError'));
@@ -766,7 +771,7 @@ describe('ProfilesSection — the Save as new profile row', () => {
         withProfiles({ tactic: TACTIC, other: {} });
         render(
             <SettingsNavProvider value={shownNav('profiles')}>
-                <ProfilesSection isOpen={true} onDirtyChange={onDirtyChange} />
+                <TestProfilesSection />
             </SettingsNavProvider>,
         );
         await waitFor(() => expect(screen.queryByText('common.loading')).toBeNull());

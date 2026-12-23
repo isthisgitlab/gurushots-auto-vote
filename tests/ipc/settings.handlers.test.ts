@@ -349,7 +349,7 @@ describe('get-settings-schema', () => {
         settings.SETTINGS_TIERS = invalid({ basic: ['boostTime'] });
         settings.MAX_CHALLENGE_PROFILES = invalid(20);
         settings.MAX_PROFILE_NAME_LENGTH = invalid(40);
-        settings.getGlobalDefault = jest.fn().mockReturnValue(1800);
+        settings.getGlobalDefaults = jest.fn().mockReturnValue({ boostTime: 1800 });
 
         const result = await handlers['get-settings-schema']();
 
@@ -375,14 +375,14 @@ describe('get-settings-schema', () => {
             tiers: { basic: ['boostTime'] },
             profileLimits: { maxChallengeProfiles: 20, maxProfileNameLength: 40 },
         });
-        expect(settings.getGlobalDefault).toHaveBeenCalledWith('boostTime');
+        expect(settings.getGlobalDefaults).toHaveBeenCalledTimes(1);
         // The validate function must never cross the IPC boundary.
         expect(invalid<Record<string, Record<string, unknown>>>(result.schema).boostTime.validate).toBeUndefined();
     });
 
     test('returns an empty schema shape when building it throws', async () => {
         settings.SETTINGS_SCHEMA = invalid({ boostTime: { type: 'number' } });
-        settings.getGlobalDefault = invalid(jest.fn(boom));
+        settings.getGlobalDefaults = invalid(jest.fn(boom));
         await expect(handlers['get-settings-schema']()).resolves.toEqual({ schema: {}, defaults: {} });
     });
 });

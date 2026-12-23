@@ -118,15 +118,7 @@ export function ChallengeSettingsModal({
 }) {
     const { t } = useTranslation();
     const { rearmSchedule } = useAutovote();
-    const {
-        schema,
-        defaults,
-        groups,
-        tiers,
-        profileLimits,
-        refetch: refetchSchema,
-        loading: schemaLoading,
-    } = useSettingsSchema();
+    const { schema, defaults, groups, tiers, profileLimits, loading: schemaLoading } = useSettingsSchema(isOpen);
     const appSettings = useAppSettings(isOpen);
     const form = useChallengeOverrides({
         isOpen,
@@ -134,7 +126,6 @@ export function ChallengeSettingsModal({
         challengeTitle,
         schema,
         defaults,
-        refetchSchema,
         rearmSchedule,
         onClose,
     });

@@ -92,6 +92,7 @@ export const saveWindowBounds = persistence.saveWindowBounds;
 export const getWindowBounds = persistence.getWindowBounds;
 // Challenge-specific settings
 export const getGlobalDefault = challengeOverrides.getGlobalDefault;
+export const getGlobalDefaults = challengeOverrides.getGlobalDefaults;
 export const setGlobalDefault = challengeOverrides.setGlobalDefault;
 export const getChallengeOverride = challengeOverrides.getChallengeOverride;
 export const setChallengeOverride = challengeOverrides.setChallengeOverride;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useTranslation } from '@/contexts/TranslationContext';
 import { SETTINGS_SECTION_TITLES } from '@/contexts/SettingsNavContext';
 import { useSettings } from '@/api/useSettings';
-import { useSettingsSchema } from '@/api/useSettingsSchema';
+import type { useSettingsSchema } from '@/api/useSettingsSchema';
 import { useProfileEditor } from '@/hooks/useProfileEditor';
 import { tierSchemaEntries } from '@/utils/groupSettings';
 import { CONFIRM_TIMEOUT_MS, checkProfileName, profileNameCheckMessage } from '@/utils/profileName';
@@ -30,12 +30,14 @@ import type { SettingsBand } from '@/utils/groupSettings';
 export function ProfilesSection({
     isOpen,
     onDirtyChange,
+    schemaState,
 }: {
     isOpen: boolean;
     onDirtyChange: (dirty: boolean) => void;
+    schemaState: ReturnType<typeof useSettingsSchema>;
 }) {
     const { t } = useTranslation();
-    const { schema, defaults, groups, tiers, profileLimits } = useSettingsSchema();
+    const { schema, defaults, groups, tiers, profileLimits } = schemaState;
     const { settings } = useSettings();
     const editor = useProfileEditor({ isOpen, schema, defaults });
 

@@ -17,7 +17,6 @@ const props = () => ({
     challengeTitle: 'Challenge 1',
     schema: invalid<RendererSchema>({ exposure: { type: 'number', default: 100, perChallenge: true } }),
     defaults: { exposure: 70 },
-    refetchSchema: jest.fn(),
     rearmSchedule: jest.fn().mockResolvedValue(undefined),
     onClose: jest.fn(),
 });

@@ -145,6 +145,49 @@ describe('useEnvironmentInfo', () => {
 });
 
 describe('useSettingsSchema', () => {
+    test('loads once per opening and drops an older response after reopening', async () => {
+        let resolveOld: (value: Awaited<ReturnType<typeof window.api.getSettingsSchema>>) => void = () => {};
+        const old = new Promise<Awaited<ReturnType<typeof window.api.getSettingsSchema>>>((resolve) => {
+            resolveOld = resolve;
+        });
+        const api = jest.mocked(window.api.getSettingsSchema);
+        api.mockReset()
+            .mockReturnValueOnce(old)
+            .mockResolvedValueOnce(invalid({ schema: {}, defaults: { exposure: 42 } }));
+        const { result, rerender } = renderHook(({ open }) => useSettingsSchema(open), {
+            initialProps: { open: false },
+        });
+        expect(api).not.toHaveBeenCalled();
+        rerender({ open: true });
+        expect(api).toHaveBeenCalledTimes(1);
+        rerender({ open: false });
+        rerender({ open: true });
+        await waitFor(() => expect(result.current.defaults).toEqual({ exposure: 42 }));
+        expect(api).toHaveBeenCalledTimes(2);
+        await act(async () => resolveOld(invalid({ schema: {}, defaults: { exposure: 5 } })));
+        expect(result.current.defaults).toEqual({ exposure: 42 });
+    });
+
+    test('reopening waits for the new response after an external save', async () => {
+        const api = jest.mocked(window.api.getSettingsSchema);
+        api.mockReset().mockResolvedValueOnce(invalid({ schema: {}, defaults: { exposure: 5 } }));
+        let resolveNew: (value: Awaited<ReturnType<typeof window.api.getSettingsSchema>>) => void = () => {};
+        const next = new Promise<Awaited<ReturnType<typeof window.api.getSettingsSchema>>>((resolve) => {
+            resolveNew = resolve;
+        });
+        api.mockReturnValueOnce(next);
+        const { result, rerender } = renderHook(({ open }) => useSettingsSchema(open), {
+            initialProps: { open: true },
+        });
+        await waitFor(() => expect(result.current.defaults).toEqual({ exposure: 5 }));
+        rerender({ open: false });
+        rerender({ open: true });
+        expect(result.current.defaults).toBeNull();
+        await act(async () => resolveNew(invalid({ schema: {}, defaults: { exposure: 42 } })));
+        expect(result.current.defaults).toEqual({ exposure: 42 });
+        expect(api).toHaveBeenCalledTimes(2);
+    });
+
     test('projects every field of the schema payload', async () => {
         const payload = {
             schema: { exposure: { type: 'number' } },

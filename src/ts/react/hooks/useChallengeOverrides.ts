@@ -364,7 +364,6 @@ export function useChallengeOverrides({
     challengeTitle,
     schema,
     defaults,
-    refetchSchema,
     rearmSchedule,
     onClose,
 }: {
@@ -373,18 +372,10 @@ export function useChallengeOverrides({
     challengeTitle: string;
     schema: RendererSchema | null | undefined;
     defaults: Record<string, unknown> | null | undefined;
-    refetchSchema: () => Promise<void>;
     rearmSchedule: () => Promise<unknown>;
     onClose: () => void;
 }) {
     const { overrides, setOverrides, changeOverride, clearOverride } = useOverrideEdits();
-
-    // Refresh global defaults each time the modal opens so the
-    // "Global default: …" hint reflects current persisted state.
-    useEffect(() => {
-        // The refetch settles its own failure into the schema query's error state.
-        if (isOpen) void refetchSchema();
-    }, [isOpen, refetchSchema]);
 
     const { setTitleRules, editExposure, valuesForSave, commitForSave, ...profile } = useTitleRules({
         isOpen,

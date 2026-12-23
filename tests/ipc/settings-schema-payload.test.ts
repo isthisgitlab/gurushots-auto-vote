@@ -56,7 +56,7 @@ describe('get-settings-schema payload', () => {
         });
         settings.SETTINGS_GROUPS = GROUPS;
         settings.SETTINGS_TIERS = TIERS;
-        settings.getGlobalDefault = jest.fn().mockReturnValue(100);
+        settings.getGlobalDefaults = jest.fn().mockReturnValue({ exposure: 100 });
     });
 
     test('forwards groups and tiers to the renderer', async () => {
@@ -97,7 +97,7 @@ describe('get-settings-schema payload', () => {
     // The renderer never gets an exception — it gets an empty schema and
     // renders no sections. Guard that contract alongside the happy path.
     test('returns an empty schema instead of throwing when the facade fails', async () => {
-        settings.getGlobalDefault = invalid(
+        settings.getGlobalDefaults = invalid(
             jest.fn(() => {
                 throw new Error('boom');
             }),

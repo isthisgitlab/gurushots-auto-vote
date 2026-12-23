@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { getRendererApi } from './ipc';
 import { useIpcQuery } from './useIpcQuery';
 
@@ -12,7 +13,7 @@ const fetchSettingsSchema = () => getRendererApi().getSettingsSchema();
 /**
  * Hook for fetching settings schema and defaults via IPC
  */
-export function useSettingsSchema(): {
+export function useSettingsSchema(enabled = true): {
     schema: RendererSchema | null;
     defaults: Record<string, unknown> | null;
     groups: FullSettingsSchema['groups'] | null;
@@ -22,7 +23,14 @@ export function useSettingsSchema(): {
     error: Error | null;
     refetch: () => Promise<void>;
 } {
-    const { data, loading, error, refetch } = useIpcQuery(fetchSettingsSchema, { subscribe: true });
+    const { data, setData, loading, error, refetch } = useIpcQuery(fetchSettingsSchema, {
+        enabled,
+        latestOnly: true,
+        subscribe: true,
+    });
+    useLayoutEffect(() => {
+        if (!enabled) setData(null);
+    }, [enabled, setData]);
 
     return {
         schema: data?.schema || null,

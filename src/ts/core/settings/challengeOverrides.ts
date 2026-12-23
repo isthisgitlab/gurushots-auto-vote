@@ -138,6 +138,16 @@ const getGlobalDefault = <K extends string>(settingKey: K): SettingValueOf<K> =>
     return schemaDefault(settingKey);
 };
 
+const getGlobalDefaults = (): Record<string, unknown> => {
+    const { defaults } = loadSettings();
+    return Object.fromEntries(
+        Object.entries<SettingsSchemaEntry>(SETTINGS_SCHEMA).map(([key, entry]) => [
+            key,
+            !entry.challengeOnly && Object.hasOwn(defaults, key) ? defaults[key] : entry.default,
+        ]),
+    );
+};
+
 /**
  * Set global default value for a setting
  */
@@ -1132,6 +1142,7 @@ export { ScenarioSettingUnavailableError };
 
 export {
     getGlobalDefault,
+    getGlobalDefaults,
     setGlobalDefault,
     getChallengeOverride,
     setChallengeOverride,

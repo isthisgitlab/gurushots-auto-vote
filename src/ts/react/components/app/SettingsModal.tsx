@@ -310,8 +310,10 @@ export function SettingsModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
     const { t, language, setLanguage } = useTranslation();
     const { rearmSchedule } = useAutovote();
     const { showsRemoteAccessSection } = usePlatformCapabilities();
-    const { settings, updateSetting, refetch: refetchSettings } = useSettings();
-    const { schema, defaults, groups, tiers, refetch: refetchSchema, loading: schemaLoading } = useSettingsSchema();
+    const { settings, updateSetting, loading: settingsLoading } = useSettings({ enabled: isOpen, latestOnly: true });
+    const schemaState = useSettingsSchema(isOpen);
+    const { schema, defaults, groups, tiers, loading: schemaLoading } = schemaState;
+    const loading = (schemaLoading && !schema) || (settingsLoading && !settings);
 
     const {
         formValues,
@@ -331,8 +333,6 @@ export function SettingsModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
         schema,
         defaults,
         settings,
-        refetchSettings,
-        refetchSchema,
         updateSetting,
     });
 
@@ -410,12 +410,12 @@ export function SettingsModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
                 onClose={save.dismiss}
                 title={t('app.globalSettings')}
                 size="2xl"
-                className={schemaLoading && !schema ? SETTINGS_MODAL_BOX_CLASS : SETTINGS_MODAL_FORM_BOX_CLASS}
+                className={loading ? SETTINGS_MODAL_BOX_CLASS : SETTINGS_MODAL_FORM_BOX_CLASS}
             >
                 {/* Spinner only for the first load: every settings write broadcasts a
                 change that refetches the schema, and swapping the form out for the
                 spinner on each of those background refreshes made Save flicker. */}
-                {schemaLoading && !schema ? (
+                {loading ? (
                     <InlineLoader text={t('common.loading')} />
                 ) : (
                     <SettingsNavProvider value={filter.nav}>
@@ -460,7 +460,11 @@ export function SettingsModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
                             );
                         })}
                         <TitleRulesSection titleRules={titleRules} />
-                        <ProfilesSection isOpen={isOpen} onDirtyChange={save.setProfileDirty} />
+                        <ProfilesSection
+                            isOpen={isOpen}
+                            onDirtyChange={save.setProfileDirty}
+                            schemaState={schemaState}
+                        />
                         <ScenariosSection
                             isOpen={isOpen}
                             onDirtyChange={save.setScenarioDirty}

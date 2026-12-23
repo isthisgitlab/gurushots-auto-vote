@@ -57,16 +57,12 @@ export function useSettingsForm({
     schema,
     defaults,
     settings,
-    refetchSettings,
-    refetchSchema,
     updateSetting,
 }: {
     isOpen: boolean;
     schema: RendererSchema | null | undefined;
     defaults: Record<string, unknown> | null | undefined;
     settings: RendererSettings | null | undefined;
-    refetchSettings: () => Promise<void>;
-    refetchSchema: () => Promise<void>;
     updateSetting: (key: string, value: unknown) => Promise<boolean>;
 }) {
     const [formValues, setFormValues] = useState<Record<string, unknown>>({});
@@ -74,16 +70,6 @@ export function useSettingsForm({
     const [originalUiValues, setOriginalUiValues] = useState<UiValues | null>(null);
     const [originalFormValues, setOriginalFormValues] = useState<Record<string, unknown> | null>(null);
     const [saving, setSaving] = useState(false);
-
-    // Refetch from disk every time the modal opens so we never display
-    // a value that another writer (CLI, another window) has since changed.
-    useEffect(() => {
-        if (isOpen) {
-            // Both refetches settle their own failures into the query's error state.
-            void refetchSettings();
-            void refetchSchema();
-        }
-    }, [isOpen, refetchSettings, refetchSchema]);
 
     // Init form values exactly once per open session. Without the guard,
     // each refetch produces a new defaults reference and re-runs this

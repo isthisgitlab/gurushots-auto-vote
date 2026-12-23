@@ -331,7 +331,7 @@ const buildLocalDataHandlers = ({ afterWipe, broadcastSettingsChange }: WindowAc
 const serializeSchemaEntries = () => {
     const schema: Record<string, SettingsSchemaEntry> = settings.SETTINGS_SCHEMA;
     const serializableSchema: Record<string, SerializableSchemaEntry> = {};
-    const defaults: Record<string, unknown> = {};
+    const defaults = settings.getGlobalDefaults();
     Object.keys(schema).forEach((key) => {
         serializableSchema[key] = {
             type: schema[key].type,
@@ -347,7 +347,6 @@ const serializeSchemaEntries = () => {
             unit: schema[key].unit,
             minutes: schema[key].minutes,
         };
-        defaults[key] = settings.getGlobalDefault(key);
     });
     return { schema: serializableSchema, defaults };
 };

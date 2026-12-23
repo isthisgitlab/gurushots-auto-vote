@@ -8,6 +8,9 @@
 
 import { renderHook, act, waitFor } from '@testing-library/preact';
 import { useSettingsForm, DEFAULT_UI_VALUES } from '@/hooks/useSettingsForm';
+import { useSettingsSchema } from '@/api/useSettingsSchema';
+import { useSettings } from '@/api/useSettings';
+import { fireSettingsChanged } from './helpers/setup';
 import { invalid } from '../helpers/invalid';
 import { TransportStub } from '../helpers/remoteTransport';
 import { installStandalonePeerBridge } from '../../src/ts/shells/remote/bridge/peer';
@@ -27,8 +30,6 @@ const baseProps = (over: Partial<Record<keyof FormProps, unknown>> = {}) =>
         schema,
         defaults: { exposure: 70, autoBoost: true },
         settings: { app: { ...DEFAULT_UI_VALUES, theme: 'dark', language: 'lv' } },
-        refetchSettings: jest.fn(),
-        refetchSchema: jest.fn(),
         updateSetting: jest.fn().mockResolvedValue(undefined),
         ...over,
     });
@@ -71,22 +72,19 @@ test('cancelling a standalone remote settings write leaves the form dirty and se
 });
 
 describe('useSettingsForm — open lifecycle', () => {
-    test('refetches settings and schema on open and hydrates both halves', () => {
+    test('hydrates both halves on open', () => {
         const props = baseProps();
         const { result } = renderForm(props);
 
-        expect(props.refetchSettings).toHaveBeenCalledTimes(1);
-        expect(props.refetchSchema).toHaveBeenCalledTimes(1);
         expect(result.current.formValues).toEqual({ exposure: 70, autoBoost: true });
         expect(result.current.uiValues.theme).toBe('dark');
         expect(result.current.uiValues.language).toBe('lv');
     });
 
-    test('a closed form neither refetches nor hydrates', () => {
+    test('a closed form does not hydrate', () => {
         const props = baseProps({ isOpen: false });
         const { result } = renderForm(props);
 
-        expect(props.refetchSettings).not.toHaveBeenCalled();
         expect(result.current.formValues).toEqual({});
         expect(result.current.uiValues).toEqual(DEFAULT_UI_VALUES);
     });
@@ -127,6 +125,47 @@ describe('useSettingsForm — open lifecycle', () => {
 
         expect(result.current.formValues).toEqual({ exposure: 9 });
     });
+});
+
+test('hydrates a reopened form from fresh schema and app settings', async () => {
+    const schemaApi = jest.mocked(window.api.getSettingsSchema);
+    const settingsApi = jest.mocked(window.api.getSettings);
+    schemaApi.mockResolvedValueOnce(invalid({ schema, defaults: { exposure: 5 } }));
+    settingsApi.mockResolvedValueOnce(invalid({ app: { theme: 'dark' } }));
+    let resolveSchema: (value: Awaited<ReturnType<typeof window.api.getSettingsSchema>>) => void = () => {};
+    let resolveSettings: (value: Awaited<ReturnType<typeof window.api.getSettings>>) => void = () => {};
+    schemaApi.mockReturnValueOnce(
+        new Promise((resolve) => {
+            resolveSchema = resolve;
+        }),
+    );
+    settingsApi.mockReturnValueOnce(
+        new Promise((resolve) => {
+            resolveSettings = resolve;
+        }),
+    );
+    const props = baseProps();
+    const { result, rerender } = renderHook(
+        ({ isOpen }) => {
+            const current = useSettingsSchema(isOpen);
+            const { settings } = useSettings({ enabled: isOpen, latestOnly: true });
+            return useSettingsForm({ ...props, isOpen, schema: current.schema, defaults: current.defaults, settings });
+        },
+        { initialProps: { isOpen: true } },
+    );
+    await waitFor(() => expect(result.current.formValues.exposure).toBe(5));
+    expect(result.current.uiValues.theme).toBe('dark');
+    rerender({ isOpen: false });
+    act(() => fireSettingsChanged());
+    expect(schemaApi).toHaveBeenCalledTimes(1);
+    expect(settingsApi).toHaveBeenCalledTimes(1);
+    rerender({ isOpen: true });
+    await act(async () => resolveSchema(invalid({ schema, defaults: { exposure: 42 } })));
+    await waitFor(() => expect(result.current.formValues.exposure).toBe(42));
+    await act(async () => resolveSettings(invalid({ app: { theme: 'light' } })));
+    await waitFor(() => expect(result.current.uiValues.theme).toBe('light'));
+    expect(schemaApi).toHaveBeenCalledTimes(2);
+    expect(settingsApi).toHaveBeenCalledTimes(2);
 });
 
 describe('useSettingsForm — per-key fallback on hydrate', () => {

@@ -1,5 +1,5 @@
 import { getRendererApi } from './ipc';
-import { useCallback } from 'react';
+import { useCallback, useLayoutEffect } from 'react';
 import { useIpcQuery } from './useIpcQuery';
 
 import type { WindowApi } from '../../core/types/ipc';
@@ -16,7 +16,7 @@ const fetchEnvironmentInfo = () => getRendererApi().getEnvironmentInfo();
  * resolves `false` when the handler refused the write (it answers `false` rather
  * than throwing), `true` once it landed; a throw is still a throw.
  */
-export function useSettings(): {
+export function useSettings({ enabled, latestOnly }: { enabled?: boolean; latestOnly?: boolean } = {}): {
     settings: RendererSettings | null;
     loading: boolean;
     error: Error | null;
@@ -31,7 +31,10 @@ export function useSettings(): {
         error,
         setError,
         refetch,
-    } = useIpcQuery(fetchSettings, { subscribe: true });
+    } = useIpcQuery(fetchSettings, { enabled, latestOnly, subscribe: true });
+    useLayoutEffect(() => {
+        if (enabled === false) setSettings(null);
+    }, [enabled, setSettings]);
 
     const updateSetting = useCallback(
         async <K extends string>(key: K, value: SettingValueOf<K>) => {

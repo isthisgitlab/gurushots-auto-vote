@@ -29,6 +29,24 @@ describe('challengeOnly settings', () => {
         removeHeadlessStore();
     });
 
+    test('the schema defaults load configuration once and preserve stored falsy and challenge-only values', () => {
+        expect(settings.setGlobalDefault('autoBoost', false)).toBe(true);
+        expect(settings.setGlobalDefault('exposureTarget', 0)).toBe(true);
+        const raw = parseJsonAs(store.value!, isConfig);
+        raw.defaults.autoSwap = true;
+        delete raw.defaults.exposure;
+        store.value = JSON.stringify(raw);
+        store.read.mockClear();
+
+        const defaults = settings.getGlobalDefaults();
+
+        expect(store.read).toHaveBeenCalledTimes(1);
+        expect(defaults.autoBoost).toBe(false);
+        expect(defaults.exposureTarget).toBe(0);
+        expect(defaults.exposure).toBe(SETTINGS_SCHEMA.exposure.default);
+        expect(defaults.autoSwap).toBe(SETTINGS_SCHEMA.autoSwap.default);
+    });
+
     test('setGlobalDefault refuses a challengeOnly key', () => {
         expect(settings.setGlobalDefault('autoSwap', true)).toBe(false);
         expect(settings.getGlobalDefault('autoSwap')).toBe(false);
