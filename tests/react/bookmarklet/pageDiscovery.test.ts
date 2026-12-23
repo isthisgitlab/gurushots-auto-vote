@@ -97,8 +97,14 @@ test.each([
     await expect(readPageDiscovery(document, f.angular, 'account', 'open')).resolves.toBeNull();
 });
 
-test('rejects duplicate ids and unsuccessful responses', async () => {
-    const duplicates = fixture({ success: true, items: [item, item] });
+test('rejects duplicate ids across numeric and string forms and unsuccessful responses', async () => {
+    const duplicates = fixture({
+        success: true,
+        items: [
+            { ...item, id: 2 },
+            { ...item, id: '2' },
+        ],
+    });
     await expect(readPageDiscovery(document, duplicates.angular, 'account', 'open')).resolves.toBeNull();
     const failed = fixture({ success: false, items: [] });
     await expect(readPageDiscovery(document, failed.angular, 'account', 'open')).resolves.toBeNull();

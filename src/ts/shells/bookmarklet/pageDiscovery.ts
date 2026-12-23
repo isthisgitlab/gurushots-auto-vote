@@ -82,9 +82,13 @@ async function requestPageChallengeList(
 function projectList(values: unknown, project: (value: unknown) => Challenge | null): Challenge[] | null {
     if (!Array.isArray(values)) return null;
     const items: Challenge[] = [];
+    const seenIds = new Set<string>();
     for (const raw of values) {
         const item = project(raw);
-        if (!item || items.some((other) => String(other.id) === String(item.id))) return null;
+        if (!item) return null;
+        const id = String(item.id);
+        if (seenIds.has(id)) return null;
+        seenIds.add(id);
         items.push(item);
     }
     return items;

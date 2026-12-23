@@ -658,13 +658,15 @@ export function listPageChallenges(doc: Document, angular: SiteAngular, runAccou
     if (pages.length !== 1 || account(angular, pages[0]) !== runAccountId) return null;
     const rows = [...pages[0].querySelectorAll('challenges-item, challenges-item-mobile')];
     const challenges: PageChallenge[] = [];
+    const seenIds = new Set<string>();
     for (const row of rows) {
         const name = row.tagName.toLowerCase() === 'challenges-item' ? 'challengesItem' : 'challengesItemMobile';
         const controller = angular.element(row).controller(name);
         if (!record(controller) || !record(controller.challenge) || account(angular, row) !== runAccountId) return null;
         const { challenge: raw } = controller;
         const challenge = projectChallenge(raw, pageTime(raw.start_time), pageTime(raw.close_time));
-        if (!challenge || challenges.some((item) => item.id === challenge.id)) return null;
+        if (!challenge || seenIds.has(challenge.id)) return null;
+        seenIds.add(challenge.id);
         challenges.push({ ...challenge, row, controller });
     }
     return challenges;
