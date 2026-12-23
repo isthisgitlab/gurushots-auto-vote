@@ -44,7 +44,11 @@ const getRandomCheckFrequencyMs = (
     const min = coerceMinutes(settings?.checkFrequencyMin, DEFAULT_MINUTES);
     const maxRaw = coerceMinutes(settings?.checkFrequencyMax, min);
     const max = Math.max(min, maxRaw);
-    const minutes = min + Math.random() * (max - min);
+    const [upper, lower] = globalThis.crypto.getRandomValues(new Uint32Array(2));
+    // Use 53 random bits for the unit fraction before rounding the timer delay.
+    const sample = (upper >>> 11) * 0x1_0000_0000 + lower;
+    const fraction = sample * 2 ** -53;
+    const minutes = min + fraction * (max - min);
     return Math.round(minutes * MS_PER_MINUTE);
 };
 

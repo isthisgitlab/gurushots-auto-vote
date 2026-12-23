@@ -10,6 +10,22 @@ describe('getRandomCheckFrequencyMs', () => {
         }
     });
 
+    test.each([
+        [0, 0, 60_000],
+        [0x8000_0000, 0, 60_002],
+        [0xffff_ffff, 0xffff_ffff, 60_003],
+    ])('rounds delay for Web Crypto sample %s and %s', (upper, lower, expected) => {
+        const random = jest.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation((array) => {
+            if (array instanceof Uint32Array) array.set([upper, lower]);
+            return array;
+        });
+        try {
+            expect(getRandomCheckFrequencyMs({ checkFrequencyMin: 1, checkFrequencyMax: 1.00005 })).toBe(expected);
+        } finally {
+            random.mockRestore();
+        }
+    });
+
     test('produces delays inside [min, max] over many samples', () => {
         const settings = { checkFrequencyMin: 2, checkFrequencyMax: 8 };
         const minMs = 2 * MS_PER_MINUTE;
