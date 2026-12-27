@@ -162,7 +162,7 @@
     "engines": {
         "node": ">=26.12.1"
     },
-    "packageManager": "pnpm@12.30.1",
+    "packageManager": "pnpm@12.31.0",
     "dependencies": {
         "@capacitor/android": "^9.2.1",
         "@capacitor/core": "^9.2.1",
@@ -202,7 +202,7 @@
         "esbuild": "^0.28.2",
         "jest": "^30.5.2",
         "jest-environment-node": "^30.5.2",
-        "knip": "^6.57.0",
+        "knip": "^6.59.0",
         "lefthook": "^2.3.3",
         "marked": "^18.4.4",
         "marked-gfm-heading-id": "^4.1.5",
