@@ -46,7 +46,7 @@ minimumReleaseAge: 360
 # Every version pinned here or under `overrides` lives in this list; `catalog:` in
 # `overrides` or package.json reads it. `pnpm bump` moves them (scripts/bump-overrides.ts).
 catalog:
-    tar: 8.1.12
+    tar: 8.2.0
     uuid: 14.0.3
     postcss-selector-parser: 7.2.1
     argparse: 3.0.5
