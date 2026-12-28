@@ -679,9 +679,9 @@ describe('installPeerBridge (the phone bridge)', () => {
             expect(remoteConnectionState()).toBe('update');
         });
 
-        test('a desktop that speaks link version 3 gets the computer-update notice from this page', async () => {
+        test('a desktop that speaks link version 2 gets the computer-update notice from this page', async () => {
             phone.emitJoin('host');
-            phone.receiveFromPeer({ ...hostHello, linkVersion: 3 }, 'host');
+            phone.receiveFromPeer({ ...hostHello, linkVersion: 2 }, 'host');
             await flushAsync();
             expect(phone.left).toBe(true);
             expect(remoteConnectionState()).toBe('update');

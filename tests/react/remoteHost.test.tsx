@@ -373,8 +373,8 @@ describe('createRemoteHost', () => {
         expect(host.connectedCount()).toBe(1);
     });
 
-    // A version 3 page reads the higher number in our hello as "update this page".
-    test.each([3, LINK_VERSION + 1])(
+    // A version 2 page reads the higher number in our hello as "update this page".
+    test.each([2, LINK_VERSION + 1])(
         'a phone with link version %i is told our hello and no snapshot is served',
         async (linkVersion) => {
             const { host, deps } = makeHarness();
@@ -747,6 +747,39 @@ describe('createRemoteHost (refusals, bye, events, unload)', () => {
         const reply = answer?.message as { ok: boolean; error: string } | undefined;
         expect(reply?.ok).toBe(false);
         expect(reply?.error).toContain('Refused remotely');
+    });
+
+    // Released 1.17.3 pages and Android apps ask for the import report, which this desktop does not serve.
+    test('a 1.17.3 phone asking for the import report is refused, stays connected and is served', async () => {
+        const { host, deps } = makeHarness();
+        await host.start('k');
+        const transport = deps.transports[0];
+        transport.emitJoin('p1');
+        transport.receiveFromPeer(
+            { t: 'hello', version: '1.17.3', protocolVersion: PROTOCOL_VERSION, linkVersion: 3, host: false },
+            'p1',
+        );
+        await flush();
+        transport.sent.length = 0;
+        deps.invokeLog.length = 0;
+
+        transport.receiveFromPeer({ t: 'invoke', id: 1, channel: 'get-import-report', args: [] }, 'p1');
+        transport.receiveFromPeer({ t: 'invoke', id: 2, channel: 'acknowledge-import-report', args: [] }, 'p1');
+        await flush();
+        const error = 'Refused remotely: The channel is not part of the remote surface.';
+        expect(sentBy(transport).map(({ message }) => message)).toEqual([
+            { t: 'result', id: 1, ok: false, error },
+            { t: 'result', id: 2, ok: false, error },
+        ]);
+        expect(deps.invokeLog).toEqual([]);
+        expect(host.connectedCount()).toBe(1);
+        transport.sent.length = 0;
+
+        transport.receiveFromPeer({ t: 'invoke', id: 3, channel: 'get-settings', args: [] }, 'p1');
+        await flush();
+        expect(sentBy(transport).map(({ message }) => message)).toEqual([
+            { t: 'result', id: 3, ok: true, result: { mock: true, language: 'en' } },
+        ]);
     });
 
     test('a bye drops the peer and its log want', async () => {

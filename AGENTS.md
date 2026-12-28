@@ -10,7 +10,7 @@
 - **Install before the logger**: each `shells/<shell>/platform.ts` is its entry's first import, and the logger reads `platform()` at load. Never add a static import of the logger, or of anything that reaches it, to that load chain. Use a call-time `require`.
 - `appPaths.ts` stays at the root of `src/ts/`: its `__dirname/../..` depth must match the bundled `out/main/app.js`. Get the app's own files through `appPath(...)`, never a module's own `__dirname`.
 - Real or mock is chosen in `src/ts/core/apiFactory.ts` by `settings.mock`. Business logic never imports `core/api/*`, `core/strategies/*` or `core/mock/*` directly.
-- **IPC** (§6): `src/ts/core/ipc/manifest.ts` is the single source of truth for `window.api`. Handler modules export only `buildHandlers(deps)`, and every shell reuses them. Handlers return `{success,error}` and never throw to the renderer. `invokeHandler` is the only place where renderer arguments reach a handler.
+- **IPC** (§6): `src/ts/core/ipc/manifest.ts` is the single source of truth for `window.api`. Handler modules export only `buildHandlers(deps)`, and every shell reuses them. Handlers return `{success,error}` and never throw to the renderer. `invokeHandler` is the only place where renderer arguments reach a handler. Do not release a new link version until the site serves its page, and keep on the site the page of every link version that a released build opens.
 - **Persistence** (§7): use `createJsonStore()`, not `fs`.
 
 ## Invariants

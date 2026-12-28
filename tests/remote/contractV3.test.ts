@@ -1,7 +1,7 @@
 /**
- * The link version 4 contract (src/ts/core/remote/contract/v4/): the living types and registries are held inside
- * what was frozen when link version 4 was cut, so an older page and a newer desktop (or the reverse) still
- * understand each other. Everything here applies only while LINK_VERSION is 4; a bump comes with a new
+ * The link version 3 contract (src/ts/core/remote/contract/v3/): the living types and registries are held inside
+ * what was frozen when link version 3 was cut, so an older page and a newer desktop (or the reverse) still
+ * understand each other. Everything here applies only while LINK_VERSION is 3; a bump comes with a new
  * `contract/v<N>/` and its own test.
  *
  * Compile-time checks run under `pnpm typecheck`:
@@ -45,21 +45,21 @@ import type {
     ResultMessage,
 } from '../../src/ts/core/remote/protocol';
 import type {
-    AutovoteCommandMessageV4,
-    AutovoteStateMessageV4,
-    CommandAckV4,
-    ControlReportV4,
-    AutovoteStateV4,
-    ByeMessageV4,
-    ChannelsV4,
-    EventMessageV4,
-    EventPayloadsV4,
-    HelloMessageV4,
-    InvokeMessageV4,
-    PeerMessageV4,
-    ResultMessageV4,
-    SettingValuesV4,
-} from '../../src/ts/core/remote/contract/v4';
+    AutovoteCommandMessageV3,
+    AutovoteStateMessageV3,
+    CommandAckV3,
+    ControlReportV3,
+    AutovoteStateV3,
+    ByeMessageV3,
+    ChannelsV3,
+    EventMessageV3,
+    EventPayloadsV3,
+    HelloMessageV3,
+    InvokeMessageV3,
+    PeerMessageV3,
+    ResultMessageV3,
+    SettingValuesV3,
+} from '../../src/ts/core/remote/contract/v3';
 import type { GuiLogEntry } from '../../src/ts/core/logger/types';
 import type { EffectivePresentation, EffectiveSettings } from '../../src/ts/core/services/effectiveEvents';
 import type { RemoteChannelClass } from '../../src/ts/core/remote/allowlist';
@@ -137,88 +137,88 @@ type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ?
 type IsAssignable<From, To> = [From] extends [To] ? true : false;
 /** Fails to compile unless `T` is `true`. */
 type Holds<T extends true> = T;
-/** The checks apply only while the link version is 4 (a bump brings its own contract and test). */
-type WhileV4<T> = typeof LINK_VERSION extends 4 ? T : true;
+/** The checks apply only while the link version is 3 (a bump brings its own contract and test). */
+type WhileV3<T> = typeof LINK_VERSION extends 3 ? T : true;
 
 type KebabToCamel<S extends string> = S extends `${infer Head}-${infer Tail}`
     ? `${Head}${Capitalize<KebabToCamel<Tail>>}`
     : S;
 /** The window.api method of a channel: `apply-turbo-to-entry` is alias-only. */
 type MethodOf<C extends string> = C extends 'apply-turbo-to-entry' ? 'applyTurbo' : KebabToCamel<C>;
-type CurrentMethod<C extends keyof ChannelsV4> = WindowApi[MethodOf<C> & keyof WindowApi];
-type CurrentArgs<C extends keyof ChannelsV4> = Parameters<CurrentMethod<C>>;
-type CurrentResult<C extends keyof ChannelsV4> = Awaited<ReturnType<CurrentMethod<C>>>;
+type CurrentMethod<C extends keyof ChannelsV3> = WindowApi[MethodOf<C> & keyof WindowApi];
+type CurrentArgs<C extends keyof ChannelsV3> = Parameters<CurrentMethod<C>>;
+type CurrentResult<C extends keyof ChannelsV3> = Awaited<ReturnType<CurrentMethod<C>>>;
 
 /** Every member of a map of checks is `true`. */
 type AllTrue<M> = Equal<M[keyof M], true>;
 
 // ---------------------------------------------------------------- the channels
 
-type ArgsKept = { [C in keyof ChannelsV4]: IsAssignable<ChannelsV4[C]['args'], CurrentArgs<C>> };
-type ResultsKept = { [C in keyof ChannelsV4]: IsAssignable<CurrentResult<C>, ChannelsV4[C]['result']> };
+type ArgsKept = { [C in keyof ChannelsV3]: IsAssignable<ChannelsV3[C]['args'], CurrentArgs<C>> };
+type ResultsKept = { [C in keyof ChannelsV3]: IsAssignable<CurrentResult<C>, ChannelsV3[C]['result']> };
 /** Each frozen channel is still a method of window.api (a removed or renamed one has no entry). */
-type MethodsKept = { [C in keyof ChannelsV4]: MethodOf<C> extends keyof WindowApi ? true : false };
+type MethodsKept = { [C in keyof ChannelsV3]: MethodOf<C> extends keyof WindowApi ? true : false };
 
 // ---------------------------------------------------------------- events, state, envelopes, settings
 
 /** The named live producer payloads must still fit each frozen event. */
 type EventsKept = {
-    settingsChanged: IsAssignable<ConfigV2, EventPayloadsV4['settings-changed']>;
-    updateAvailable: IsAssignable<UpdateSummary, EventPayloadsV4['update-available']>;
-    updateDownloaded: IsAssignable<UpdateSummary, EventPayloadsV4['update-downloaded']>;
-    downloadProgress: IsAssignable<DownloadProgress, EventPayloadsV4['update-download-progress']>;
-    logMessage: IsAssignable<GuiLogEntry, EventPayloadsV4['log-message']>;
-    effectiveSettings: IsAssignable<EffectiveSettings, EventPayloadsV4['effective-settings-changed']>;
-    effectivePresentation: IsAssignable<EffectivePresentation, EventPayloadsV4['effective-presentation-changed']>;
+    settingsChanged: IsAssignable<ConfigV2, EventPayloadsV3['settings-changed']>;
+    updateAvailable: IsAssignable<UpdateSummary, EventPayloadsV3['update-available']>;
+    updateDownloaded: IsAssignable<UpdateSummary, EventPayloadsV3['update-downloaded']>;
+    downloadProgress: IsAssignable<DownloadProgress, EventPayloadsV3['update-download-progress']>;
+    logMessage: IsAssignable<GuiLogEntry, EventPayloadsV3['log-message']>;
+    effectiveSettings: IsAssignable<EffectiveSettings, EventPayloadsV3['effective-settings-changed']>;
+    effectivePresentation: IsAssignable<EffectivePresentation, EventPayloadsV3['effective-presentation-changed']>;
 };
 
 type StateKept = {
-    state: IsAssignable<AutovoteState, AutovoteStateV4>;
-    status: Equal<AutovoteState['status'], AutovoteStateV4['status']>;
-    statusClass: Equal<AutovoteState['statusClass'], AutovoteStateV4['statusClass']>;
-    // The mode and the refusal are closed unions, the Stop result is the controller's own.
-    executionMode: Equal<AutovoteState['executionMode'], AutovoteStateV4['executionMode']>;
-    startRefusal: Equal<AutovoteState['startRefusal'], AutovoteStateV4['startRefusal']>;
-    lastStop: IsAssignable<AutovoteState['lastStop'], AutovoteStateV4['lastStop']>;
-    lastStopBack: IsAssignable<AutovoteStateV4['lastStop'], AutovoteState['lastStop']>;
-    stopEpoch: Equal<AutovoteState['stopEpoch'], AutovoteStateV4['stopEpoch']>;
-    message: IsAssignable<AutovoteStateMessage, AutovoteStateMessageV4>;
-    messageBack: IsAssignable<AutovoteStateMessageV4, AutovoteStateMessage>;
+    state: IsAssignable<AutovoteState, AutovoteStateV3>;
+    status: Equal<AutovoteState['status'], AutovoteStateV3['status']>;
+    statusClass: Equal<AutovoteState['statusClass'], AutovoteStateV3['statusClass']>;
+    // The fields version 3 added: the mode and the refusal are closed unions, the Stop result is the controller's own.
+    executionMode: Equal<AutovoteState['executionMode'], AutovoteStateV3['executionMode']>;
+    startRefusal: Equal<AutovoteState['startRefusal'], AutovoteStateV3['startRefusal']>;
+    lastStop: IsAssignable<AutovoteState['lastStop'], AutovoteStateV3['lastStop']>;
+    lastStopBack: IsAssignable<AutovoteStateV3['lastStop'], AutovoteState['lastStop']>;
+    stopEpoch: Equal<AutovoteState['stopEpoch'], AutovoteStateV3['stopEpoch']>;
+    message: IsAssignable<AutovoteStateMessage, AutovoteStateMessageV3>;
+    messageBack: IsAssignable<AutovoteStateMessageV3, AutovoteStateMessage>;
 };
 
 type FailedResult = Extract<ResultMessage, { ok: false }>;
-type FailedResultV4 = Extract<ResultMessageV4, { ok: false }>;
+type FailedResultV3 = Extract<ResultMessageV3, { ok: false }>;
 type EnvelopesKept = {
-    hello: IsAssignable<HelloMessage, HelloMessageV4>;
-    helloBack: IsAssignable<HelloMessageV4, HelloMessage>;
-    invoke: IsAssignable<InvokeMessage, InvokeMessageV4>;
-    invokeBack: IsAssignable<InvokeMessageV4, InvokeMessage>;
-    result: IsAssignable<ResultMessage, ResultMessageV4>;
-    resultBack: IsAssignable<ResultMessageV4, ResultMessage>;
-    event: IsAssignable<EventMessage, EventMessageV4>;
-    eventBack: IsAssignable<EventMessageV4, EventMessage>;
-    command: IsAssignable<AutovoteCommandMessage, AutovoteCommandMessageV4>;
-    commandBack: IsAssignable<AutovoteCommandMessageV4, AutovoteCommandMessage>;
-    bye: IsAssignable<ByeMessage, ByeMessageV4>;
-    byeBack: IsAssignable<ByeMessageV4, ByeMessage>;
-    peer: IsAssignable<PeerMessage, PeerMessageV4>;
-    peerBack: IsAssignable<PeerMessageV4, PeerMessage>;
+    hello: IsAssignable<HelloMessage, HelloMessageV3>;
+    helloBack: IsAssignable<HelloMessageV3, HelloMessage>;
+    invoke: IsAssignable<InvokeMessage, InvokeMessageV3>;
+    invokeBack: IsAssignable<InvokeMessageV3, InvokeMessage>;
+    result: IsAssignable<ResultMessage, ResultMessageV3>;
+    resultBack: IsAssignable<ResultMessageV3, ResultMessage>;
+    event: IsAssignable<EventMessage, EventMessageV3>;
+    eventBack: IsAssignable<EventMessageV3, EventMessage>;
+    command: IsAssignable<AutovoteCommandMessage, AutovoteCommandMessageV3>;
+    commandBack: IsAssignable<AutovoteCommandMessageV3, AutovoteCommandMessage>;
+    bye: IsAssignable<ByeMessage, ByeMessageV3>;
+    byeBack: IsAssignable<ByeMessageV3, ByeMessage>;
+    peer: IsAssignable<PeerMessage, PeerMessageV3>;
+    peerBack: IsAssignable<PeerMessageV3, PeerMessage>;
     // The closed unions: a new value would reach an older peer that does not know it.
-    resultReason: Equal<FailedResult['reason'], FailedResultV4['reason']>;
-    byeReason: Equal<ByeMessage['reason'], ByeMessageV4['reason']>;
-    commandName: Equal<AutovoteCommandMessage['command'], AutovoteCommandMessageV4['command']>;
-    commandNameType: Equal<AutovoteCommandName, AutovoteCommandMessageV4['command']>;
-    ack: IsAssignable<CommandAck, CommandAckV4>;
-    ackBack: IsAssignable<CommandAckV4, CommandAck>;
-    ackOutcome: Equal<CommandAck['outcome'], CommandAckV4['outcome']>;
-    control: IsAssignable<ControlReport, ControlReportV4>;
-    controlBack: IsAssignable<ControlReportV4, ControlReport>;
+    resultReason: Equal<FailedResult['reason'], FailedResultV3['reason']>;
+    byeReason: Equal<ByeMessage['reason'], ByeMessageV3['reason']>;
+    commandName: Equal<AutovoteCommandMessage['command'], AutovoteCommandMessageV3['command']>;
+    commandNameType: Equal<AutovoteCommandName, AutovoteCommandMessageV3['command']>;
+    ack: IsAssignable<CommandAck, CommandAckV3>;
+    ackBack: IsAssignable<CommandAckV3, CommandAck>;
+    ackOutcome: Equal<CommandAck['outcome'], CommandAckV3['outcome']>;
+    control: IsAssignable<ControlReport, ControlReportV3>;
+    controlBack: IsAssignable<ControlReportV3, ControlReport>;
 };
 
 type SettingsKept = {
-    [K in keyof SettingValuesV4]: K extends keyof SettingValues ? Equal<SettingValues[K], SettingValuesV4[K]> : false;
+    [K in keyof SettingValuesV3]: K extends keyof SettingValues ? Equal<SettingValues[K], SettingValuesV3[K]> : false;
 };
-type SettingRegistryIsComplete = Equal<keyof SettingValuesV4, keyof SettingValues>;
+type SettingRegistryIsComplete = Equal<keyof SettingValuesV3, keyof SettingValues>;
 
 // ---------------------------------------------------------------- the broken fixtures (each must read false)
 
@@ -229,48 +229,48 @@ type BrokenKinds = {
     tooFewArguments: IsAssignable<[], CurrentArgs<'vote-on-challenge'>>;
     // A result that lost a field the frozen one has, and a frozen result nothing can satisfy.
     resultMissingAField: IsAssignable<CurrentResult<'get-bankroll'>, Broken>;
-    frozenResultIsNotVacuous: IsAssignable<Broken, ChannelsV4['get-bankroll']['result']>;
-    frozenArgumentsAreNotVacuous: IsAssignable<[Broken], ChannelsV4['vote-on-challenge']['args']>;
+    frozenResultIsNotVacuous: IsAssignable<Broken, ChannelsV3['get-bankroll']['result']>;
+    frozenArgumentsAreNotVacuous: IsAssignable<[Broken], ChannelsV3['vote-on-challenge']['args']>;
     eventLostAField: IsAssignable<ConfigV2, Broken>;
-    frozenEventIsNotVacuous: IsAssignable<Broken, EventPayloadsV4['update-available']>;
+    frozenEventIsNotVacuous: IsAssignable<Broken, EventPayloadsV3['update-available']>;
     stateLostAField: IsAssignable<AutovoteState, Broken>;
-    frozenStateIsNotVacuous: IsAssignable<Broken, AutovoteStateV4>;
+    frozenStateIsNotVacuous: IsAssignable<Broken, AutovoteStateV3>;
     // A closed union that grew, and one that shrank.
-    unionGrew: Equal<'start' | 'stop' | 'rearm' | 'pause', AutovoteCommandMessageV4['command']>;
-    unionShrank: Equal<'start' | 'stop', AutovoteCommandMessageV4['command']>;
-    ackGrew: Equal<'ran' | 'failed' | 'duplicate' | 'stop-epoch-moved' | 'lost', CommandAckV4['outcome']>;
-    modeGrew: Equal<'stopped' | 'armed' | 'voting' | 'paused', AutovoteStateV4['executionMode']>;
-    lifecycleResultNotVacuous: IsAssignable<Broken, ChannelsV4['get-stop-status']['result']>;
-    lifecycleArgumentsNotVacuous: IsAssignable<[Broken], ChannelsV4['handoff-scenario']['args']>;
-    simulateArgumentsNotVacuous: IsAssignable<[Broken], ChannelsV4['simulate-scenario']['args']>;
-    effectiveEventNotVacuous: IsAssignable<Broken, EventPayloadsV4['effective-settings-changed']>;
+    unionGrew: Equal<'start' | 'stop' | 'rearm' | 'pause', AutovoteCommandMessageV3['command']>;
+    unionShrank: Equal<'start' | 'stop', AutovoteCommandMessageV3['command']>;
+    ackGrew: Equal<'ran' | 'failed' | 'duplicate' | 'stop-epoch-moved' | 'lost', CommandAckV3['outcome']>;
+    modeGrew: Equal<'stopped' | 'armed' | 'voting' | 'paused', AutovoteStateV3['executionMode']>;
+    lifecycleResultNotVacuous: IsAssignable<Broken, ChannelsV3['get-stop-status']['result']>;
+    lifecycleArgumentsNotVacuous: IsAssignable<[Broken], ChannelsV3['handoff-scenario']['args']>;
+    simulateArgumentsNotVacuous: IsAssignable<[Broken], ChannelsV3['simulate-scenario']['args']>;
+    effectiveEventNotVacuous: IsAssignable<Broken, EventPayloadsV3['effective-settings-changed']>;
     currentLifecycleNotVacuous: Equal<CurrentResult<'get-stop-status'>, unknown>;
     // A setting whose enum gained a member, and a vacuous one.
     settingGrew: Equal<'a' | 'b', 'a' | 'b' | 'c'>;
-    settingIsNotVacuous: Equal<unknown, SettingValuesV4['exposure']>;
+    settingIsNotVacuous: Equal<unknown, SettingValuesV3['exposure']>;
     // The living side gone vacuous would let anything through: fixtures read it back.
     currentArgsNotVacuous: Equal<CurrentArgs<'vote-on-challenge'>, unknown[]>;
     currentResultNotVacuous: Equal<CurrentResult<'get-bankroll'>, unknown>;
 };
 
 export type Checks = [
-    Holds<WhileV4<AllTrue<MethodsKept>>>,
-    Holds<WhileV4<AllTrue<ArgsKept>>>,
-    Holds<WhileV4<AllTrue<ResultsKept>>>,
-    Holds<WhileV4<AllTrue<EventsKept>>>,
-    Holds<WhileV4<AllTrue<StateKept>>>,
-    Holds<WhileV4<AllTrue<EnvelopesKept>>>,
-    Holds<WhileV4<AllTrue<SettingsKept>>>,
-    Holds<WhileV4<ChannelListIsComplete>>,
-    Holds<WhileV4<SettingListIsComplete>>,
-    Holds<WhileV4<SettingRegistryIsComplete>>,
+    Holds<WhileV3<AllTrue<MethodsKept>>>,
+    Holds<WhileV3<AllTrue<ArgsKept>>>,
+    Holds<WhileV3<AllTrue<ResultsKept>>>,
+    Holds<WhileV3<AllTrue<EventsKept>>>,
+    Holds<WhileV3<AllTrue<StateKept>>>,
+    Holds<WhileV3<AllTrue<EnvelopesKept>>>,
+    Holds<WhileV3<AllTrue<SettingsKept>>>,
+    Holds<WhileV3<ChannelListIsComplete>>,
+    Holds<WhileV3<SettingListIsComplete>>,
+    Holds<WhileV3<SettingRegistryIsComplete>>,
     // Every broken fixture reads false.
-    Holds<WhileV4<Equal<BrokenKinds[keyof BrokenKinds], false>>>,
+    Holds<WhileV3<Equal<BrokenKinds[keyof BrokenKinds], false>>>,
 ];
 
 // ---------------------------------------------------------------- the runtime registries
 
-/** Every channel the contract freezes (the keys of ChannelsV4). */
+/** Every channel the contract freezes (the keys of ChannelsV3). */
 const FROZEN_CHANNELS = [
     'apply-boost-to-entry',
     'apply-challenge-profile',
@@ -376,7 +376,7 @@ const FROZEN_CHANNELS = [
     'vote-on-challenge',
     'vote-on-challenge-manual',
 ] as const;
-type ChannelListIsComplete = Equal<(typeof FROZEN_CHANNELS)[number], keyof ChannelsV4>;
+type ChannelListIsComplete = Equal<(typeof FROZEN_CHANNELS)[number], keyof ChannelsV3>;
 
 /** The frozen channels that spend account currency (the postOnce rule: the phone answers "unclear" on a lost connection). */
 const FROZEN_SPEND_CHANNELS = [
@@ -389,16 +389,16 @@ const FROZEN_SPEND_CHANNELS = [
     'swap-back-entry-photo',
     'swap-entry-photo',
     'vote-all-challenges-manual',
-] as const satisfies readonly (keyof ChannelsV4)[];
+] as const satisfies readonly (keyof ChannelsV3)[];
 
 /** The frozen channels the host answers itself instead of forwarding to window.api. */
 const FROZEN_HOST_ANSWERED_CHANNELS = [
     'cleanup-stale-metadata',
     'start-log-stream',
     'stop-log-stream',
-] as const satisfies readonly (keyof ChannelsV4)[];
+] as const satisfies readonly (keyof ChannelsV3)[];
 
-/** Reads that must stay reads: they may wait for the host's hello and be asked again. */
+/** The channels version 3 added that only read: they may wait for the host's hello and be asked again. */
 const FROZEN_READ_CHANNELS = [
     'get-scenario-capabilities',
     'get-scenario-snapshot',
@@ -411,9 +411,9 @@ const FROZEN_READ_CHANNELS = [
     'get-photo-pools',
     'get-effective-entry-pins',
     'get-scenario-request-status',
-] as const satisfies readonly (keyof ChannelsV4)[];
+] as const satisfies readonly (keyof ChannelsV3)[];
 
-/** Effects that must stay effects: never queued before the host's hello, never sent again. */
+/** The channels version 3 served that are effects: never queued before the host's hello, never sent again. */
 const FROZEN_EFFECT_CHANNELS = [
     'set-installation-scenario',
     'pause-scenario',
@@ -424,9 +424,9 @@ const FROZEN_EFFECT_CHANNELS = [
     'create-photo-pool',
     'delete-photo-pool',
     'rename-photo-pool',
-] as const satisfies readonly (keyof ChannelsV4)[];
+] as const satisfies readonly (keyof ChannelsV3)[];
 
-/** The channels of the manifest a paired phone is refused, the controller and inbox routes among them. */
+/** The channels of the manifest a paired phone is refused, version 3's controller and inbox routes among them. */
 const FROZEN_LOCAL_ONLY_CHANNELS = [
     'transfer-installation-scenario-owner',
     'scenario-stop-fence',
@@ -441,7 +441,7 @@ const FROZEN_LOCAL_ONLY_CHANNELS = [
 ];
 
 /** The events a host sends; a peer sending one is refused. */
-const FROZEN_EVENT_PAYLOAD_CHANNELS: { [K in keyof EventPayloadsV4]: true } = {
+const FROZEN_EVENT_PAYLOAD_CHANNELS: { [K in keyof EventPayloadsV3]: true } = {
     'settings-changed': true,
     'update-checking': true,
     'update-available': true,
@@ -454,11 +454,11 @@ const FROZEN_EVENT_PAYLOAD_CHANNELS: { [K in keyof EventPayloadsV4]: true } = {
     'effective-presentation-changed': true,
 };
 
-/** The class a frozen channel had when version 4 was cut: a read, a spend, or an effect. */
+/** The class a frozen channel had when version 3 was cut: a read, a spend, or an effect. */
 const frozenClass = (channel: string): 'read' | 'spend' | 'effect' => {
     if ((FROZEN_SPEND_CHANNELS as readonly string[]).includes(channel)) return 'spend';
     if ((FROZEN_READ_CHANNELS as readonly string[]).includes(channel)) return 'read';
-    const readsByName = FROZEN_CHANNELS.filter(
+    const readsOfVersion2 = FROZEN_CHANNELS.filter(
         (name) =>
             name.startsWith('get-') ||
             [
@@ -481,10 +481,10 @@ const frozenClass = (channel: string): 'read' | 'spend' | 'effect' => {
                 'stop-log-stream',
             ].includes(name),
     );
-    return (readsByName as readonly string[]).includes(channel) ? 'read' : 'effect';
+    return (readsOfVersion2 as readonly string[]).includes(channel) ? 'read' : 'effect';
 };
 
-/** Every setting key the contract freezes (the keys of SettingValuesV4). */
+/** Every setting key the contract freezes (the keys of SettingValuesV3). */
 const FROZEN_SETTING_KEYS = [
     'autoTurbo',
     'exposure',
@@ -595,7 +595,7 @@ const FROZEN_SETTING_KEYS = [
     'autovoteStartedLaunch',
     'noticeAcknowledgedVersion',
 ] as const;
-type SettingListIsComplete = Equal<(typeof FROZEN_SETTING_KEYS)[number], keyof SettingValuesV4>;
+type SettingListIsComplete = Equal<(typeof FROZEN_SETTING_KEYS)[number], keyof SettingValuesV3>;
 
 /** The frozen channels the manifest no longer has (a renamed or removed one breaks every older page that calls it). */
 export const channelsMissingFromManifest = (channels: readonly string[], manifest: readonly string[]): string[] =>
@@ -625,10 +625,10 @@ export const settingKeysMissingFromSchema = (keys: readonly string[], schema: ob
     keys.filter((key) => !(key in schema));
 
 const linkVersion: number = LINK_VERSION;
-const whileLinkVersion4 = linkVersion === 4 ? describe : describe.skip;
+const whileLinkVersion3 = linkVersion === 3 ? describe : describe.skip;
 
-whileLinkVersion4('the link version 4 contract', () => {
-    test('Auto-Submit clock settings are part of the frozen V4 setting registry', () => {
+whileLinkVersion3('the link version 3 contract', () => {
+    test('Auto-Submit clock settings are part of the frozen V3 setting registry', () => {
         expect(SETTINGS_SCHEMA).toHaveProperty('autoSubmitTime');
         expect(SETTINGS_SCHEMA).toHaveProperty('autoSubmitWindowMinutes');
         expect(FROZEN_SETTING_KEYS).toContain('autoSubmitTime');
@@ -720,7 +720,7 @@ whileLinkVersion4('the link version 4 contract', () => {
         expect(onError).toHaveBeenLastCalledWith({ message: 'Digest mismatch', code: 'digest' });
     });
 
-    test('the channels version 4 serves are classified read, effect or spend, one class each, and nothing refused is among them', () => {
+    test('the channels version 3 serves are classified read, effect or spend, one class each, and nothing refused is among them', () => {
         const classes = FROZEN_CHANNELS.map((channel) => [channel, classifyRemoteOperation(channel)] as const);
         for (const [channel, kind] of classes) {
             expect(kind).toBe(frozenClass(channel));
@@ -730,7 +730,7 @@ whileLinkVersion4('the link version 4 contract', () => {
         expect(channelsNoLongerServed(FROZEN_CHANNELS)).toEqual([]);
     });
 
-    test('the channels version 4 refuses a paired phone stay refused, each with a reason', () => {
+    test('the channels version 3 refuses a paired phone stay refused, each with a reason', () => {
         for (const channel of FROZEN_LOCAL_ONLY_CHANNELS) {
             const classified = classifyRemoteChannel(channel);
             expect(classified.kind).toBe('refused');
@@ -751,7 +751,7 @@ whileLinkVersion4('the link version 4 contract', () => {
         expect(classifyRemoteCommand('rearm')).toBe('effect');
     });
 
-    test('the parser keeps the identities of version 4 and drops what is not one of its shapes', () => {
+    test('the parser keeps the identities of version 3 and drops what is not one of its shapes', () => {
         const invoke = { t: 'invoke', id: 1, channel: 'pause-scenario', args: ['7'] };
         expect(parsePeerMessage({ ...invoke, requestId: 'r1', expectedRevision: 2 })).toEqual({
             ...invoke,
@@ -775,7 +775,7 @@ whileLinkVersion4('the link version 4 contract', () => {
         ).toBeNull();
     });
 
-    test('the parser drops a state or an acknowledgment of a shape version 4 does not know', () => {
+    test('the parser drops a state or an acknowledgment of a shape version 3 does not know', () => {
         const state = {
             running: false,
             executionMode: 'stopped',

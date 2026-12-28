@@ -58,8 +58,8 @@ describe('parsePeerMessage', () => {
         expect(PROTOCOL_VERSION).toBe(1);
     });
 
-    test('the link version is 4, and the protocol version stays frozen at 1', () => {
-        expect(LINK_VERSION).toBe(4);
+    test('the link version is 3, and the protocol version stays frozen at 1', () => {
+        expect(LINK_VERSION).toBe(3);
         expect(PROTOCOL_VERSION).toBe(1);
     });
 

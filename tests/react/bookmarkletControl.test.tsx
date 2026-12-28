@@ -47,7 +47,7 @@ jest.mock('../../src/ts/shells/remote/bridge/peer', () => ({
 
 const create = jest.mocked(createTrysteroTransport);
 const install = jest.mocked(installStandalonePeerBridge);
-const link = `https://example.test/remote/v4/#k=${'a'.repeat(43)}`;
+const link = `https://example.test/remote/v3/#k=${'a'.repeat(43)}`;
 
 beforeEach(() => {
     create.mockReset();
