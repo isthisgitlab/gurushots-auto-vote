@@ -175,27 +175,26 @@ class AutoVotePluginTest {
     }
 
     @Test
-    fun compareAndWriteTakesTheConfigurationAndTheKeysOfTheImportButNotTheSetAsideCopies() {
+    fun compareAndWriteTakesTheConfigurationAndTheTitlePinsButNotTheOneXKeysOrTheSetAsideCopies() {
         fun write(key: String, value: String) = resolved {
             every { it.getString("key") } returns key
             every { it.getString("expected") } returns null
             every { it.getString("value") } returns value
             plugin.compareAndWrite(it)
         }
-        for (key in listOf("gurushots-config", "gurushots-settings", "gs_v2_import", "gs_title_pins")) {
+        for (key in listOf("gurushots-config", "gs_title_pins")) {
             assertTrue(key, write(key, """{"a":1}""").getBoolean("saved"))
         }
-        // The window sets a corrupt copy aside through Preferences itself; the plugin is not a way to write one.
-        val call = mockk<PluginCall>(relaxed = true)
-        every { call.getString("key") } returns "gurushots-config_corrupt-2026-10-16T08-00-00-000Z"
-        every { call.getString("expected") } returns null
-        every { call.getString("value") } returns """{"a":1}"""
-        plugin.compareAndWrite(call)
-        verify(exactly = 1) { call.reject("not a side store") }
-        assertNull(
-            app.getSharedPreferences(SideStores.PREFS_FILE, Context.MODE_PRIVATE)
-                .getString("gurushots-config_corrupt-2026-10-16T08-00-00-000Z", null)
-        )
+        // The window touches these through Preferences itself; the plugin is not a way to write one.
+        for (key in listOf("gurushots-settings", "gs_v2_import", "gurushots-config_corrupt-2026-10-16T08-00-00-000Z")) {
+            val call = mockk<PluginCall>(relaxed = true)
+            every { call.getString("key") } returns key
+            every { call.getString("expected") } returns null
+            every { call.getString("value") } returns """{"a":1}"""
+            plugin.compareAndWrite(call)
+            verify(exactly = 1) { call.reject("not a side store") }
+            assertNull(key, app.getSharedPreferences(SideStores.PREFS_FILE, Context.MODE_PRIVATE).getString(key, null))
+        }
     }
 
     @Test
