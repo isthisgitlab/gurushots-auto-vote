@@ -52,8 +52,8 @@ catalog:
     argparse: 3.0.5
     global-agent: 4.1.11
     '@parcel/watcher': 2.6.0
-    glob: 15.0.17
-    minimatch: 11.0.28
+    glob: 15.0.18
+    minimatch: 11.0.30
     qs: 6.17.2
 # CVE overrides, exact-pinned for reproducibility. Re-check with a full `pnpm audit`
 # after any lockfile change; drop an override once the upstream chain moves past

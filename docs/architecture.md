@@ -1223,14 +1223,16 @@ served while at least one phone wants it.
   it does not open a transport or select another version. The v3 page validates its own fragment before creating a
   transport. A desktop with another link version stops the attempted session and shows the update notice in place.
   `PROTOCOL_VERSION` is 1 on the wire. Release artifact packaging of the v3 page is separate from site publication.
-  The `/remote/` tree of the site contains only the locally built v3 page, the root launcher, styles, and notices;
-  it never selects or unpacks released archives or emits a page of another link version.
+  The site build (`scripts/build-site/remote.ts`) stages only the v3 page, the root launcher, styles, and notices.
+  The Pages workflow then adds the v2 page, which desktop versions 1.16.0 to 1.16.5 open: it unpacks
+  `remote-page-v2.zip` of release v1.16.5 after a check against a fixed checksum. That release must stay published.
 - **A link version only adds.** New channels, new optional fields and a channel moving from refused to allowed stay
   in the same number. The one exception: a channel, an optional field or an error code that only the host sends may be
   removed when every page released for that version reads its absence, or its refusal, as "nothing to show". A new
   link version must not be released until the site serves its page, and the
-  page of every link version that a released build opens must stay on the site. The site build stages only the
-  current page, so it must also keep the older pages before the number changes.
+  page of every link version that a released build opens must stay on the site. Before the number changes, add the
+  last page of the old version to the steps "Add the older phone pages" and "Require every phone page" in
+  `pages.yml`. The second step stops the publication when a page is missing or incomplete.
 - **The phone's view preferences are kept in the page origin's `localStorage`.** The `gs-remote-view-prefs` key holds
   only display values — theme, language, the compact flags and the challenge ids they name — on the device itself, as
   the one exception to `config.json` being the only stored settings file. Other pages on the site's origin can read and
