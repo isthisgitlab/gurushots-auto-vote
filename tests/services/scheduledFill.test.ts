@@ -220,7 +220,7 @@ describe('getScheduledFillState — corrupt persisted values fail soft', () => {
 
     test('a hand-edited numeric-string ENTRY coerces to its numeric meaning instead of failing', () => {
         // The write path rejects ['7200'] (zod wants numbers), but a hand-edited
-        // settings.json holding one degrades gracefully to the number it spells.
+        // config.json holding one degrades gracefully to the number it spells.
         mockSettings({ useScheduledFill: true, scheduledFillBeforeEnd: ['7200'] });
         expect(VotingLogic.getScheduledFillState(buildChallenge({ closeInSeconds: 7200 }), '777', NOW).inWindow).toBe(
             true,

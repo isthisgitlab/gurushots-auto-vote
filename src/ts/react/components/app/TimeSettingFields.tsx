@@ -169,11 +169,9 @@ const isDominated = (activeRows: { count: number; seconds: number }[], count: nu
  * remains"). 0h 0m = off: that image gets no scheduled trigger of its own,
  * though it may still be filled while catching up to a later step (the
  * trigger is max-based). Emits only rows with seconds > 0, ordered by count,
- * so "all off" emits [] — the runtime's 'no-schedule' state. Rebuilding from
- * the three fixed slots is lossy by design: any stored row not keyed by
- * counts 2/3/4 is dropped on the first edit (the load-time autoSubmitSchedule
- * migration removes such rows anyway, through sanitizeFillSchedule in
- * settings/schema/autoSubmit.ts).
+ * so "all off" emits [] — the runtime's 'no-schedule' state. The schema admits
+ * only counts 2, 3 and 4 (settings/schema/autoSubmit.ts), so the three slots
+ * cover every valid schedule.
  */
 export function ScheduleField({ settingKey, config, value, onChange, onReset, disabled, rejected }: SettingFieldProps) {
     const { t } = useTranslation();

@@ -94,7 +94,7 @@ const onlyChosenActive = (settings: FillSettings, challengeId: string | number):
  * and `scheduleCatchUp`, the figures the runner's success log names when the
  * schedule-aware path acted — so nothing downstream re-reads settings: every
  * `getEffectiveSetting` is an uncached `readFileSync` +
- * merge + migrate (settings/storage.ts readRaw), so re-reading them would add
+ * parse + merge (`loadSettings`, settings/persistence.ts), so re-reading them would add
  * real synchronous I/O to a path that runs seconds before a deadline. Nothing is
  * read until after the id and free-slot checks, keeping the stand-down paths
  * cheaper than a caller that resolved them up front. `settings` is a parameter

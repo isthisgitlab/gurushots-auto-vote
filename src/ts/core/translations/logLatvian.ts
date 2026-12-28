@@ -230,7 +230,6 @@ export const logMessages = {
     m54a0e8c17ebb: 'Kļūda',
     m54fe10f65d4a: 'Neizdevās izmantot Boost',
     m5560911b6807: '🔄 Balsošanas pieprasījums: ID={0}, nosaukums="{1}"',
-    m558e9823d7d7: 'Neizdevās importēt settings.json ({0}): {1}',
     m56207bf1d723:
         '{0}: izaicinājums {1} izlaists — neviens izvēlētais foto nav iesniedzams (nav piedāvāts, citur izmantots vai atfiltrēts), ir ieslēgts „Iesniegt tikai izvēlētos foto” (ārkārtas iesniegšana tomēr aizpilda vietu īsi pirms termiņa). Izvēlies citus vai izslēdz to',
     m5626f1349a7d:
@@ -471,7 +470,6 @@ export const logMessages = {
     ma65ff12b5dc3: '  Izaicinājums {0}:',
     ma66172fbf6a9: 'Ģenerēti vienas sesijas laikā nemainīgi balsošanas foto izaicinājumam {0}: {1}',
     ma74b7d44e5d6: 'Kļūda, apstrādājot get-member-challenges pieprasījumu:',
-    ma756637d0a9e: 'Neizdevās importēt settings.json: {0}',
     ma7843a2f8271: 'Atsakās saglabāt entryIds izaicinājumam {0}: {1}',
     ma9133ae7775d: 'Profils nav atrasts: "{0}"',
     maa2d3401e212:

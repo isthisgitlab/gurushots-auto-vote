@@ -223,7 +223,6 @@ export const logMessages = {
     m54a0e8c17ebb: 'Error',
     m54fe10f65d4a: 'Boost application failed',
     m5560911b6807: '🔄 Vote on challenge request: ID={0}, Title="{1}"',
-    m558e9823d7d7: 'settings.json could not be imported ({0}): {1}',
     m56207bf1d723:
         '{0}: skipped {1} — none of your chosen photos can be submitted there (not offered, used elsewhere, or filtered by your tags), and Submit Only Chosen Photos is on (Emergency Submit still fills a slot near the deadline). Choose other photos or turn it off',
     m5626f1349a7d:
@@ -461,7 +460,6 @@ export const logMessages = {
     ma65ff12b5dc3: '  Challenge {0}:',
     ma66172fbf6a9: 'Generated session-stable vote images for {0}: {1}',
     ma74b7d44e5d6: 'Error handling get-member-challenges request:',
-    ma756637d0a9e: 'settings.json could not be imported: {0}',
     ma7843a2f8271: 'Refusing to store entryIds for challenge {0}: {1}',
     ma9133ae7775d: 'Profile not found: "{0}"',
     maa2d3401e212: '{0} no entry can take the boost (every entry has Turbo or is pinned for Turbo) — boost skipped',

@@ -161,7 +161,7 @@ const _triggerWindowState = (
     // Both triggers are LISTS — every entry opens its own window, all OR'd.
     // Non-array corruption = form off; a corrupt ENTRY inside the array is
     // skipped (contributes nothing, not even `active`). The slice bounds
-    // per-cycle Intl work against a post-migration hand-edited oversized
+    // per-cycle Intl work against a hand-edited oversized
     // array (the write path and the load-time bounds pass both cap at
     // MAX_SCHEDULED_FILL_ENTRIES already).
     const rawTimes = settings.getEffectiveSetting(keys.timesKey, challengeId);

@@ -92,7 +92,7 @@ export type JsonStoreTransport = {
 export type SettingsFileTransport = {
     /** The stored text, or null when nothing is stored. */
     readRaw(): string | null;
-    /** Saves the whole text; `ok` false where the native store refused it, and `landed` where the save is queued. */
+    /** Saves the whole text; `ok` false where the native store refused it. */
     write(data: string): WriteResult;
     /** Where the file lives, for a message: the file, or the key where there is no file. */
     location(): string;

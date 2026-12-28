@@ -94,8 +94,7 @@ export const autoSubmitSettings = {
         description: 'app.autoSubmitScheduleDesc',
     },
     // Daily wall-clock windows complement the relative schedule. An empty list
-    // is the off sentinel, so existing schedules and remote-v1 values retain
-    // their exact shape.
+    // is the off sentinel.
     autoSubmitTime: {
         type: 'timeOfDayList',
         default: [],

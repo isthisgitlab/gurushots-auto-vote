@@ -1,9 +1,10 @@
 /**
  * Everything the app keeps on this device, and the wipe that deletes it ("Delete all local data").
  *
- * LOCAL_DATA_STORES lists every createJsonStore file and Preferences key, the configuration, and the old files that can
- * hold a sign-in in plain text: a store that is not listed would survive a wipe, so tests/settings/localData.test.ts fails for any createJsonStore call site that is
- * missing here. Directories and marker files live beside them.
+ * LOCAL_DATA_STORES lists every createJsonStore file and Preferences key, the configuration, and the old files existing
+ * installs still have (the settings ones can hold a sign-in in plain text). A store that is not listed would survive a
+ * wipe, so tests/settings/localData.test.ts fails for any createJsonStore call site that is missing here. Directories
+ * and marker files live beside them.
  */
 
 import * as fs from 'node:fs';

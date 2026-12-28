@@ -11,7 +11,7 @@
 
 import * as logger from '../logger';
 import { getSaveDroppedCause, getSaveDroppedSerial, isSaveDropped, onSaveDroppedChange, storage } from './storage';
-import type { QueuedWriteOutcome, SaveDroppedCause } from './storage';
+import type { SaveDroppedCause } from './storage';
 import { errorMessage } from '../errorMessage';
 import { simulationScope } from '../simulationScope';
 import { getDefaultSettings } from './defaults';
@@ -90,17 +90,14 @@ const getSettingsSaveDropped = (): SettingsSaveDropped | null =>
           }
         : null;
 
-/** What saving the configuration came to: whether it was written, and where the write is only queued (the Android app window) how it ends. */
-type Persisted = { ok: boolean; landed?: Promise<QueuedWriteOutcome> };
-
 /**
  * Write the whole configuration, unless the stored settings are not usable (writing then would erase them).
  */
-const _persist = (config: ConfigV2): Persisted => {
+const _persist = (config: ConfigV2): boolean => {
     if (!_storesLoaded()) {
         // What this was built on is the defaults a read answered before the stored settings were there: saving would replace them.
         logger.withCategory('settings').warning('Not saving settings: the stored settings have not been read yet');
-        return { ok: false };
+        return false;
     }
     if (state.blocked) {
         logger
@@ -108,9 +105,9 @@ const _persist = (config: ConfigV2): Persisted => {
             .error(
                 `Not saving settings: ${state.blocked.code}; the stored settings at ${state.blocked.path} are left as they are`,
             );
-        return { ok: false };
+        return false;
     }
-    return storage.write(JSON.stringify({ ...config, version: 2 }, null, 2));
+    return storage.write(JSON.stringify({ ...config, version: 2 }, null, 2)).ok;
 };
 
 /**
@@ -118,16 +115,16 @@ const _persist = (config: ConfigV2): Persisted => {
  * it, so what another writer saved between two reads is not written back over. A key that names an Object.prototype
  * member, or a value its schema entry or range rejects, refuses the whole save.
  */
-const _saveChangeDetailed = (change: (current: ConfigV2) => Partial<ConfigV2> | null): Persisted => {
+const _saveChange = (change: (current: ConfigV2) => Partial<ConfigV2> | null): boolean => {
     try {
         const current = loadSettings();
         const changed = change(current);
         // A change that finds nothing to write (it was refused on what is stored now) writes nothing.
-        if (changed === null) return { ok: true };
+        if (changed === null) return true;
         const refused = _refusedKey(changed);
         if (refused !== undefined) {
             logger.withCategory('settings').error(`Invalid setting not saved: ${oneLine(refused)}`, null);
-            return { ok: false };
+            return false;
         }
         const next = { ...current, ...changed };
         // The saved user name goes with the choice to stay logged in: turning that off forgets the name in the same
@@ -139,12 +136,9 @@ const _saveChangeDetailed = (change: (current: ConfigV2) => Partial<ConfigV2> | 
         return _persist(next);
     } catch (error) {
         logger.withCategory('settings').error('Error saving settings:', error);
-        return { ok: false };
+        return false;
     }
 };
-
-const _saveChange = (change: (current: ConfigV2) => Partial<ConfigV2> | null): boolean =>
-    _saveChangeDetailed(change).ok;
 
 /**
  * Save the configuration: the containers given replace the stored ones whole, the others stay. Callers load, change

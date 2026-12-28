@@ -313,8 +313,7 @@ const TITLE_MODE_SCORE: Record<string, number> = { exact: 3, starts: 2, contains
  *      condition, so sorting puts it below every title rule, every title-less
  *      rule with more conditions, and any one-condition rule with a photo
  *      count or a runtime.
- * For title rules 1–3 reproduce the most-specific-wins ranking, so the
- * ordering migration keeps every existing winner.
+ * For title rules, 1–3 put the most specific rule first.
  */
 const defaultOrderKey = (rule: RuleLike): number[] => {
     const conditions = ruleConditions(rule);

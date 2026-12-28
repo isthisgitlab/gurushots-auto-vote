@@ -189,10 +189,9 @@ describe('the priority Stop fence and the control inbox keys', () => {
 describe('the settingsFile transport', () => {
     test('write stages the cache and queues the save', async () => {
         const file = createWebviewStorage(null).settingsFile(ref('gurushots-config'), WIRING);
-        const write = file.write('{"a":1}');
-        expect(write.ok).toBe(true);
+        expect(file.write('{"a":1}')).toEqual({ ok: true });
         expect(file.readRaw()).toBe('{"a":1}');
-        await write.landed;
+        await file.flush();
         expect(mockPrefSet).toHaveBeenCalledWith({ key: 'gurushots-config', value: '{"a":1}' });
     });
 
@@ -201,8 +200,8 @@ describe('the settingsFile transport', () => {
             (_key, expected, data) => Promise.resolve({ saved: true, current: data }),
         );
         const file = createWebviewStorage(compareAndWrite).settingsFile(ref('gurushots-config'), WIRING);
-        const write = file.write('{"a":1}');
-        await write.landed;
+        file.write('{"a":1}');
+        await file.flush();
         expect(compareAndWrite).toHaveBeenCalledWith('gurushots-config', null, '{"a":1}');
         expect(mockPrefSet).not.toHaveBeenCalled();
         expect(file.readRaw()).toBe('{"a":1}');
@@ -214,8 +213,8 @@ describe('the settingsFile transport', () => {
             Promise.resolve({ saved: false, current: null }),
         );
         const file = createWebviewStorage(compareAndWrite).settingsFile(ref('gurushots-config'), WIRING);
-        const write = file.write('{"a":1}');
-        await expect(write.landed).resolves.toBe('failed');
+        file.write('{"a":1}');
+        await file.flush();
         expect(file.readRaw()).toBeNull();
         expect(file.isPersisted()).toBe(true);
         expect(error).toHaveBeenCalledWith('Capacitor preferences write failed:', expect.anything());

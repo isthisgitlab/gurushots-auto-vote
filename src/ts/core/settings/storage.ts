@@ -105,7 +105,7 @@ const createSettingsFile = (options: SettingsFileOptions) => {
             refuseInSimulation('a settings write');
             return areWritesRefused() ? { ok: false } : of().write(data);
         },
-        /** `write`, for the caller that has no use for `landed`. */
+        /** `write`, answering only whether it saved. */
         writeRaw: (data: string): boolean => {
             refuseInSimulation('a settings write');
             return areWritesRefused() ? false : of().write(data).ok;
@@ -171,7 +171,6 @@ const discardPendingWrites = async (): Promise<void> => {
     await settleStores();
 };
 
-export type { QueuedWriteOutcome } from './storageTypes';
 export type { SaveDroppedCause } from './saveDropped';
 // The one-step save of a generic JSON store and its conflict error, for the
 // platform families' transports — the settings-facade internals are private

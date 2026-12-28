@@ -213,14 +213,11 @@ Domain terms used throughout, in reader's terms:
   manual override; the join pass resolves un-joined candidates off their own payload
   (`resolveRuleSetting`).
 - **Default order: a title beats a class.** `sortRulesByDefaultOrder` ranks rules naming a title first
-  (exact 3 > starts 2 > contains 1, +1 per class condition, then the longer pattern — the specificity ranking title rules were written against), then title-less rules
+  (exact 3 > starts 2 > contains 1, +1 per class condition, then the longer pattern, so the most specific title comes first), then title-less rules
   by condition count, then photo count > runtime > close time > type > tag — so "4 photos + 7 days" > "4 photos" >
   "7 days". A close-time-only rule has no title and one condition, so sorting demotes it below every title rule,
   every title-less rule with more conditions, and any one-condition rule with a photo count or a runtime —
   where a rule with `autoJoin: true` wins over its skip; the editor warns next to the Sort button. The user can reorder freely in the editor or reset to this order; saving keeps the order given.
-  The one-time `_challengeRulesOrderedV1` migration applies this order to saved rules and appends the saved
-  `categoryRules` below them; because the cascade lets a lower rule fill keys a higher one leaves unset, it
-  logs a warning for every possibly-overlapping pair where that could newly switch `autoJoin`/`autoSubmit` on.
   Rules de-duplicate on the whole condition (last wins, at the first one's position), so `abc`/exact and
   `abc`/contains coexist.
 - **A title-less rule may switch joining or auto-submit ON** for everything it matches; the editor warns
@@ -808,8 +805,8 @@ repeated six times is one that gets forgotten at one of them.
   block. The delete modal words each code with its own next step (stop the CLI session in its terminal / quit the
   desktop app / stop the web server / stop auto-vote); any other failure reads as the generic "not everything was
   deleted". The wipe also deletes the old files existing installs still have (`settings.json`, `settings.json.original`,
-  `v2-import.json`, their Android keys and the set-aside copies of them), because they can hold a sign-in; a removal
-  that fails on a busy file is retried. On
+  `v2-import.json`, their Android keys and the set-aside copies of them); the settings ones can hold a sign-in. A
+  removal that fails on a busy file is retried. On
   Electron it clears the storage and cache of the app's windows and of Electron's default session (its files sit at
   the user-data root) through the port's `wipe.clearSession`, which the Electron platform module
   (`shells/electron/platform.ts`) supplies and `ElectronPlatform` requires; on Android the plugin-backed

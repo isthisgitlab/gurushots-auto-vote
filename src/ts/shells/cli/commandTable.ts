@@ -21,7 +21,7 @@ const MARKERLESS_COMMANDS = new Set(
 
 /**
  * Whether a command holds the CLI session marker while it runs: every command that loads the settings does, since a
- * load can write them back (a migration, a scrub) and a command can spend, so a wipe (or `reset-data` in another
+ * load can write (it sets a damaged file aside) and a command can spend, so a wipe (or `reset-data` in another
  * terminal) refuses while it runs.
  */
 const holdsSessionMarker = (name: string): boolean => !MARKERLESS_COMMANDS.has(name);

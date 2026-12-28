@@ -233,8 +233,7 @@ const buildEnvironmentHandlers = () => ({
 
 const buildLocalDataHandlers = ({ afterWipe }: WindowActions) => ({
     // Why the stored settings are not in use or what a start found worth telling (config.json set aside as damaged,
-    // config.json that cannot be read, a settings.json that could not be imported), or else that the window's last
-    // change was not saved; null when none.
+    // config.json that cannot be read), or else that the window's last change was not saved; null when none.
     'get-settings-recovery': async () => ({
         success: true as const,
         recovery: settings.getSettingsRecovery() ?? settings.getSettingsSaveDropped(),

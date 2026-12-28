@@ -10,15 +10,8 @@
  */
 export type QuarantineResult = { ok: true; path: string; moved?: Promise<boolean> } | { ok: false; error: string };
 
-/** How a queued Capacitor write ended: `written` (Preferences holds the text) or `failed` (nothing was written). */
-export type QueuedWriteOutcome = 'written' | 'failed';
-
-/**
- * What a `write` came to: `ok` (the text is saved, or shown by the cache and queued), and, where the save is only
- * queued (the Android app window), `landed`, which says how the queued write ended once it has: until then the text is
- * shown by the cache, and nothing that depends on it being stored may be done.
- */
-export type WriteResult = { ok: boolean; landed?: Promise<QueuedWriteOutcome> };
+/** What a `write` came to: `ok` where the text is saved or, in the Android app window, shown by the cache and queued. */
+export type WriteResult = { ok: boolean };
 
 export type SettingsFileOptions = {
     /** the file in the user-data directory */

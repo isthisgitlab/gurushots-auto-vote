@@ -32,7 +32,6 @@ import type {
     SettingsStoreRef,
 } from '../../core/platform/port';
 import type { DroppedSaveOps } from '../../core/settings/saveDropped';
-import type { QueuedWriteOutcome } from '../../core/settings/storageTypes';
 import type { SettingsFileState } from './settingsFileProtocol';
 
 type LoggerModule = typeof import('../../core/logger');
@@ -84,11 +83,10 @@ const runQueuedWrite = async (
     update: (stored: string | null) => string,
     issuedIn: number,
     serial: number,
-): Promise<QueuedWriteOutcome> => {
-    if (issuedIn !== state.writeGeneration) return 'failed';
+): Promise<void> => {
+    if (issuedIn !== state.writeGeneration) return;
     await saveThroughCasWith(state, prefKey, cas, update, serial);
     if (serial > dropped.getAfter()) dropped.setDropped(false);
-    return 'written';
 };
 
 /** A queued write that threw: what the cache shows must be what is stored (the change was not saved, and no later
@@ -99,13 +97,12 @@ const failQueuedWrite = (
     err: unknown,
     issuedIn: number,
     serial: number,
-): QueuedWriteOutcome => {
+): void => {
     logger().withCategory('settings').error('Capacitor preferences write failed:', err);
-    if (issuedIn !== state.writeGeneration) return 'failed';
+    if (issuedIn !== state.writeGeneration) return;
     restoreCacheToPersisted(state, serial);
     dropped.markAfter(state.writeSerial);
     dropped.setDropped(true, dropped.causeOf(err));
-    return 'failed';
 };
 
 // Async initialization of the app window's file: hydrate the cache from Preferences once, before the window mounts,
@@ -172,14 +169,12 @@ const settingsFileTransport = (
     const compareAndWrite: CasWrite | undefined = (expected, data) => cas?.(ref.prefKey, expected, data) ?? null;
     // Queues the write of a change of the cache: after the writes before it, as a compare-and-write. The bodies
     // that run on a queued write's turn are runQueuedWrite and failQueuedWrite.
-    const queueWrite = (update: (stored: string | null) => string): Promise<QueuedWriteOutcome> => {
+    const queueWrite = (update: (stored: string | null) => string): void => {
         const issuedIn = state.writeGeneration;
         const serial = issueQueuedWrite(state);
-        const ended = state.writeChain
+        state.writeChain = state.writeChain
             .then(() => runQueuedWrite(state, ref.prefKey, dropped, compareAndWrite, update, issuedIn, serial))
             .catch((err: unknown) => failQueuedWrite(state, dropped, err, issuedIn, serial));
-        state.writeChain = ended.then(() => undefined);
-        return ended;
     };
     return {
         readRaw: () => state.cachedJson,
@@ -190,7 +185,8 @@ const settingsFileTransport = (
             // previously-persisted settings would be lost on the next read of an unwritten key.
             const base = state.cachedJson;
             stageWrite(state, data);
-            return { ok: true, landed: queueWrite((stored) => rebase(base, data, stored)) };
+            queueWrite((stored) => rebase(base, data, stored));
+            return { ok: true };
         },
         location: () => ref.prefKey,
         isLoaded: () => state.capacitorInitialized,

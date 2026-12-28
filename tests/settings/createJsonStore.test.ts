@@ -295,7 +295,7 @@ describe('createJsonStore', () => {
             expect(warnings).toEqual([]);
         });
 
-        test('the file lives next to settings.json under the userData dir', () => {
+        test('the file lives next to config.json under the userData dir', () => {
             expect(store.getFilePath().endsWith('metadata.json')).toBe(true);
         });
     });

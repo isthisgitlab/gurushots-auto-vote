@@ -28,9 +28,8 @@ interface ChallengePinsV2 {
 }
 
 /**
- * Everything stored for one challenge id. A field is present only when `settings.json` held something for the id: `values` iff
- * it had a per-challenge entry (an empty `{}` included), `suppressRuleProfile` iff its rule profile was suppressed,
- * `pins` iff it had a pin record.
+ * Everything stored for one challenge id, each part optional: `values` (its per-challenge overrides),
+ * `suppressRuleProfile` (its rule profile is suppressed) and `pins` (its pinned photos).
  */
 interface ChallengeRecordV2 {
     values?: SettingValuesV2;

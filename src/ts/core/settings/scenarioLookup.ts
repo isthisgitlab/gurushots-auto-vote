@@ -1,6 +1,6 @@
 /**
  * Read-side lookup of a stored scenario in an already loaded configuration. A module of its own, with no dependency on
- * the stored configuration, so the import report can ask the same question the engine does.
+ * the stored configuration, shared by scenarios.ts and scenarioLifecycle.ts.
  */
 
 import { globalChallengeValues } from './defaults';
