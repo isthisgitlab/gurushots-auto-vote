@@ -87,6 +87,23 @@ export const stubCodec = (): StubCodec => {
     return codec;
 };
 
+/** The stub codec of a peer without the `batch` presence flag: it neither sends nor reads it, so single frames pass both ways. */
+export const flaglessCodec = (): StubCodec => {
+    const codec = stubCodec();
+    const { seal, open } = codec;
+    codec.seal = (header, part) => {
+        const flagless = { ...header };
+        delete flagless.batch;
+        return seal(flagless, part);
+    };
+    codec.open = async (content) => {
+        const opened = await open(content);
+        if (opened !== null && 'header' in opened) delete opened.header.batch;
+        return opened;
+    };
+    return codec;
+};
+
 /** A frame as the bus saw it published. */
 export type Published = {
     content: string;

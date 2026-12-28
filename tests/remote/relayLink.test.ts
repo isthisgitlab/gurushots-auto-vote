@@ -10,7 +10,7 @@ import { PEER_SILENCE_MS, PRESENCE_MS, createRelayLink, relayTopic } from '../..
 import { RELAY_MAX_PARTS, RELAY_PART_BYTES } from '../../src/ts/core/remote/relayWire';
 import { RESEND_MS } from '../../src/ts/core/remote/relayOutbox';
 import { TRYSTERO_APP_ID } from '../../src/ts/core/remote/relays';
-import { TOPIC, createBus, flush, publishedMessages, stubCodec } from '../helpers/relayBus';
+import { TOPIC, createBus, flaglessCodec, flush, publishedMessages, stubCodec } from '../helpers/relayBus';
 
 import type { Bus, Published } from '../helpers/relayBus';
 import type { LinkRole } from '../../src/ts/core/remote/relayLink';
@@ -29,7 +29,7 @@ type Side = {
 
 let endpointCount = 0;
 
-/** Whether the links under test batch; the shared-behaviour cases run in both modes. */
+/** Whether the links under test send the batch flag, so batch, or use single frames; the shared-behaviour cases run in both modes. */
 let batching = false;
 
 /** Every event published, frames and batches alike. */
@@ -37,8 +37,8 @@ const events = (bus: Bus): number => bus.published.length + bus.batches.length;
 
 const side = (bus: Bus, role: LinkRole, selfId: string): Side => {
     const io = bus.endpoint();
-    const codec = stubCodec();
-    const transport = createRelayLink({ io, codec, topic: TOPIC, selfId, role, batching });
+    const codec = batching ? stubCodec() : flaglessCodec();
+    const transport = createRelayLink({ io, codec, topic: TOPIC, selfId, role });
     const recorded: Side = {
         transport,
         codec,

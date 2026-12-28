@@ -1,8 +1,8 @@
 /**
- * The relay link's batch events (`v: 2`): two links that read them use them, a link that does not
- * (the first release of the link, here a link with batching switched off) is sent the frames it
- * knows, a peer is sent batches only while its latest presence advertised them, and a crafted
- * batch gets the same checks a frame gets, made once for the whole event.
+ * The relay link's batch events (`v: 2`): two links that read them use them, a peer without the
+ * batch flag is sent single frames, a peer is sent batches only while its latest presence
+ * advertised them, and a crafted batch gets the same checks a frame gets, made once for the whole
+ * event.
  */
 
 import { createRelayLink } from '../../src/ts/core/remote/relayLink';
@@ -19,7 +19,7 @@ import { RELAY_BATCH_MAX_FRAMES } from '../../src/ts/core/remote/relayBatchCodec
 import { RELAY_PART_BYTES } from '../../src/ts/core/remote/relayWire';
 import { MAX_CONCURRENT_INFLATES, MAX_QUEUED_INFLATES } from '../../src/ts/core/remote/relayInflate';
 import { ACK_LINGER_MS, MAX_OWED_ACKS, RESEND_MS } from '../../src/ts/core/remote/relayOutbox';
-import { TOPIC, createBus, flush, stubCodec } from '../helpers/relayBus';
+import { TOPIC, createBus, flaglessCodec, flush, stubCodec } from '../helpers/relayBus';
 
 import type { FrameHeader } from '../../src/ts/core/remote/relayCodec';
 import type { Batch, BatchFrame } from '../../src/ts/core/remote/relayBatchCodec';
@@ -59,15 +59,14 @@ describe('relay link batches', () => {
         }
     };
 
-    const side = (role: LinkRole, selfId: string, batching = true): Side => {
-        const codec = stubCodec();
+    const side = (role: LinkRole, selfId: string, flagged = true): Side => {
+        const codec = flagged ? stubCodec() : flaglessCodec();
         const transport = createRelayLink({
             io: bus.endpoint(),
             codec,
             topic: TOPIC,
             selfId,
             role,
-            batching,
         });
         const recorded: Side = { transport, codec, joins: [], leaves: [], messages: [], index: endpoints++ };
         transport.onPeerJoin((peerId) => recorded.joins.push(peerId));
@@ -76,9 +75,9 @@ describe('relay link batches', () => {
         return recorded;
     };
 
-    const pair = async (hostBatching = true, phoneBatching = true): Promise<{ host: Side; phone: Side }> => {
-        const host = side('host', 'host-id', hostBatching);
-        const phone = side('phone', 'phone-id', phoneBatching);
+    const pair = async (hostFlagged = true, phoneFlagged = true): Promise<{ host: Side; phone: Side }> => {
+        const host = side('host', 'host-id', hostFlagged);
+        const phone = side('phone', 'phone-id', phoneFlagged);
         await run(600);
         return { host, phone };
     };
@@ -165,8 +164,8 @@ describe('relay link batches', () => {
         });
     });
 
-    describe('a link that predates batches', () => {
-        test('a new host and an old phone join, say hello and run an invoke both ways with frames', async () => {
+    describe('a peer without the batch flag', () => {
+        test('a host and a phone without it join, say hello and run an invoke both ways with frames', async () => {
             const { host, phone } = await pair(true, false);
             expect(host.joins).toEqual(['phone-id']);
             expect(phone.joins).toEqual(['host-id']);
@@ -185,7 +184,7 @@ describe('relay link batches', () => {
             expect(phone.leaves).toEqual([]);
         });
 
-        test('an old host and a new phone do the same', async () => {
+        test('a host without it and a phone do the same', async () => {
             const { host, phone } = await pair(false, true);
             answerInvokes(host);
             await phone.transport.send({ t: 'invoke', id: 1 }, 'host-id');
@@ -199,35 +198,6 @@ describe('relay link batches', () => {
             expect(bus.batches).toEqual([]);
             expect(host.leaves).toEqual([]);
             expect(phone.leaves).toEqual([]);
-        });
-
-        test('presence of a link with batching off carries no flag', async () => {
-            await pair(false, false);
-            const presences = bus.published.filter((frame) => frame.header.kind === 'presence');
-            expect(presences.length).toBeGreaterThan(0);
-            expect(presences.some((frame) => 'batch' in frame.header)).toBe(false);
-        });
-
-        test('a link with batching off does not read a batch event: the sender is not joined', async () => {
-            const old = side('host', 'host-id', false);
-            const craftedCodec = stubCodec();
-            const batch: Batch = {
-                header: {
-                    v: 2,
-                    id: msgId(1),
-                    from: 'raw-id',
-                    to: 'host-id',
-                    toEpoch: EPOCH,
-                    epoch: NEW_EPOCH,
-                    ts: Date.now(),
-                },
-                acks: [msgId(1)],
-                frames: [],
-            };
-            bus.inject(await craftedCodec.sealBatch(batch));
-            await run(100);
-            expect(old.joins).toEqual([]);
-            expect(bus.published).toHaveLength(0);
         });
     });
 
