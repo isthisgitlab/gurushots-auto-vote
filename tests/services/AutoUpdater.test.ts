@@ -51,16 +51,13 @@ jest.mock('../../src/ts/core/logger', () => ({
 
 // Mock metadata
 const mockMetadata = {
-    getUpdateCheckData: jest.fn((): UpdateCheckData => ({ lastCheck: null, skipVersion: null })),
+    getUpdateCheckData: jest.fn((): UpdateCheckData => ({ lastCheck: null })),
     setLastUpdateCheck: jest.fn<boolean, [number]>(),
-    getLegacySkipVersion: jest.fn((): string | null => null),
-    clearLegacySkipVersion: jest.fn(() => true),
 };
 
 jest.mock('../../src/ts/core/metadata', () => mockMetadata);
 
-// Mock settings — the canonical skip-version store. A tiny in-memory map so
-// the write->verify->clear migration ordering is observable.
+// Mock settings — the skip-version store, a tiny in-memory map.
 const settingsState: Record<string, unknown> = { skipUpdateVersion: '' };
 const mockSettings = {
     getSetting: jest.fn((key: string) => settingsState[key]),
@@ -92,9 +89,7 @@ describe('AutoUpdater', () => {
         jest.resetModules();
 
         // Reset mock implementations
-        mockMetadata.getUpdateCheckData.mockReturnValue({ lastCheck: null, skipVersion: null });
-        mockMetadata.getLegacySkipVersion.mockReturnValue(null);
-        mockMetadata.clearLegacySkipVersion.mockReturnValue(true);
+        mockMetadata.getUpdateCheckData.mockReturnValue({ lastCheck: null });
         settingsState.skipUpdateVersion = '';
         mockSettings.getSetting.mockImplementation((key) => settingsState[key]);
         mockSettings.setSetting.mockImplementation((key, value) => {
@@ -224,7 +219,6 @@ describe('AutoUpdater', () => {
             const recentCheck = Date.now() - 12 * 60 * 60 * 1000; // 12 hours ago
             mockMetadata.getUpdateCheckData.mockReturnValue({
                 lastCheck: recentCheck,
-                skipVersion: null,
             });
 
             const result = await autoUpdater.checkForUpdates(false);
@@ -237,7 +231,6 @@ describe('AutoUpdater', () => {
             const recentCheck = Date.now() - 12 * 60 * 60 * 1000; // 12 hours ago
             mockMetadata.getUpdateCheckData.mockReturnValue({
                 lastCheck: recentCheck,
-                skipVersion: null,
             });
 
             const result = await autoUpdater.checkForUpdates(true);
@@ -355,53 +348,6 @@ describe('AutoUpdater', () => {
             autoUpdater.clearSkipVersion();
 
             expect(mockSettings.setSetting).toHaveBeenCalledWith('skipUpdateVersion', '');
-        });
-    });
-
-    describe('legacy skip-version migration (constructor one-shot)', () => {
-        // On Android the AutoUpdater is never constructed (the Capacitor
-        // bridge writes settings.skipUpdateVersion directly) and no
-        // metadata.json ever existed, so the migration is structurally a
-        // no-op there; these cases cover the Electron/CLI paths.
-
-        it('moves a metadata-resident value into settings and clears the legacy copy', () => {
-            mockMetadata.getLegacySkipVersion.mockReturnValue('1.2.3');
-
-            new AutoUpdater();
-
-            expect(settingsState.skipUpdateVersion).toBe('1.2.3');
-            expect(mockMetadata.clearLegacySkipVersion).toHaveBeenCalled();
-        });
-
-        it('settings wins on conflict: existing settings value is kept, legacy copy cleared', () => {
-            settingsState.skipUpdateVersion = '2.0.0';
-            mockMetadata.getLegacySkipVersion.mockReturnValue('1.2.3');
-
-            new AutoUpdater();
-
-            expect(settingsState.skipUpdateVersion).toBe('2.0.0');
-            expect(mockSettings.setSetting).not.toHaveBeenCalledWith('skipUpdateVersion', '1.2.3');
-            expect(mockMetadata.clearLegacySkipVersion).toHaveBeenCalled();
-        });
-
-        it('is idempotent: once the legacy field is null, nothing is touched', () => {
-            settingsState.skipUpdateVersion = '3.0.0'; // user set later
-            mockMetadata.getLegacySkipVersion.mockReturnValue(null);
-
-            new AutoUpdater();
-
-            expect(settingsState.skipUpdateVersion).toBe('3.0.0');
-            expect(mockSettings.setSetting).not.toHaveBeenCalled();
-            expect(mockMetadata.clearLegacySkipVersion).not.toHaveBeenCalled();
-        });
-
-        it('keeps the legacy copy when the settings write does not persist (write-new-verify-clear-old)', () => {
-            mockMetadata.getLegacySkipVersion.mockReturnValue('1.2.3');
-            mockSettings.setSetting.mockImplementation(() => false); // write rejected, state unchanged
-
-            new AutoUpdater();
-
-            expect(mockMetadata.clearLegacySkipVersion).not.toHaveBeenCalled();
         });
     });
 
@@ -662,19 +608,6 @@ describe('AutoUpdater', () => {
         it('parseReleaseNotes handles note objects without a note field and unknown shapes', () => {
             expect(autoUpdater.parseReleaseNotes(invalid([{ note: 'a' }, 'plain']))).toBe('a\nplain');
             expect(autoUpdater.parseReleaseNotes(invalid({ unexpected: true }))).toBe('');
-        });
-
-        it('a throwing legacy store never breaks construction', () => {
-            const error = jest.fn();
-            jest.mocked(
-                require('../../src/ts/core/logger') as typeof import('../../src/ts/core/logger'),
-            ).withCategory.mockReturnValueOnce(invalid({ error }));
-            mockMetadata.getLegacySkipVersion.mockImplementationOnce(() => {
-                throw new Error('metadata.json corrupt');
-            });
-
-            expect(() => new AutoUpdater()).not.toThrow();
-            expect(error).toHaveBeenCalledWith('skip-version migration failed:', expect.any(Error));
         });
     });
 });

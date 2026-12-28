@@ -54,8 +54,6 @@ export interface ChallengeMetadataEntry {
 export interface UpdateCheckData {
     /** Unix timestamp (ms) of the last update check. */
     lastCheck: number | null;
-    /** Legacy metadata-resident skipped version. */
-    skipVersion: string | null;
 }
 
 /**

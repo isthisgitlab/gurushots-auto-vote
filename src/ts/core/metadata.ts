@@ -28,7 +28,6 @@ const getDefaultMetadata = (): MetadataFile => {
     return {
         updateCheck: {
             lastCheck: null,
-            skipVersion: null,
         },
     };
 };
@@ -320,29 +319,6 @@ const setLastUpdateCheck = (timestamp: number): boolean => {
     return saveMetadata(metadata);
 };
 
-/**
- * Read the legacy metadata-resident skipVersion.
- * The canonical store is the settings blob (skipUpdateVersion);
- * AutoUpdater's one-shot migration reads this, persists it into settings,
- * verifies, and then calls clearLegacySkipVersion(). The field stays
- * accepted by validation so an old metadata.json round-trips untouched
- * until the migration has safely landed the value in settings.
- */
-const getLegacySkipVersion = (): string | null => {
-    const metadata = loadMetadata();
-    return metadata.updateCheck?.skipVersion || null;
-};
-
-/**
- * Clear the legacy metadata-resident skipVersion after migration.
- */
-const clearLegacySkipVersion = (): boolean => {
-    const metadata = loadMetadata();
-    if (!metadata.updateCheck?.skipVersion) return true;
-    metadata.updateCheck.skipVersion = null;
-    return saveMetadata(metadata);
-};
-
 export const initializeMetadataAsync = metadataStore.initializeAsync;
 export const flushMetadataWrites = metadataStore.flushPendingWrites;
 export {
@@ -358,6 +334,4 @@ export {
     MAX_ENTRY_ID_LENGTH,
     getUpdateCheckData,
     setLastUpdateCheck,
-    getLegacySkipVersion,
-    clearLegacySkipVersion,
 };

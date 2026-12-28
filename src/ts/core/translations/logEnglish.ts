@@ -307,7 +307,6 @@ export const logMessages = {
     m70ff387cddf7: 'Error handling fill-challenge-now request:',
     m71475ca4c675: 'Remote access host stopped',
     m71ebd39195b5: 'challenge data cannot be read',
-    m73e1cd41a435: 'Migrated skip-version preference to settings: {0}',
     m747d5419887f: '{0}: search "{1}" failed for {2}: {3}',
     m74c13aa1b923:
         '{0} Could not read the Manual Only setting — nothing runs automatically. Open the challenge settings, make sure Manual Only is set the way you want and save, then try again',
@@ -332,7 +331,6 @@ export const logMessages = {
     m7c1b039279a0: '⚠️ No vote images available for manual voting',
     m7c8a6b6fc65b: '{0} boost fill-new unavailable ({1}); no entry can take the boost — boost skipped',
     m7c925c2d5736: '  Check Frequency: {0}',
-    m7d0ae87bd933: 'skip-version migration failed:',
     m7d3e94594cb5: 'Failed to fetch challenges for manual voting',
     m7d5c8341f22f: 'Mode changed to: {0}',
     m7dca69aae98c: 'Image ID: {0}',
@@ -541,7 +539,6 @@ export const logMessages = {
     mbd07dee6dc9c: 'Remote auto-vote command failed: {0}',
     mbd5abf0c729c: 'No update available to download',
     mbdf55b6dc188: 'API request failed',
-    mbe2fb89a8aec: 'skip-version migration could not persist; keeping legacy value',
     mbe80c3dd925e: 'Setting info: {0} type, default: {1}',
     mbf2d6f9bc70b: '{0} emergencySubmit: entries submitted near deadline',
     mbookmarkblocked: 'Action blocked.',

@@ -314,7 +314,6 @@ export const logMessages = {
     m70ff387cddf7: 'Kļūda, apstrādājot fill-challenge-now pieprasījumu:',
     m71475ca4c675: 'Attālinātā piekļuve izslēgta',
     m71ebd39195b5: 'izaicinājuma datus nevar nolasīt',
-    m73e1cd41a435: 'Izlaižamās versijas izvēle pārcelta uz uzstādījumiem: {0}',
     m747d5419887f: '{0}: meklēšana "{1}" izaicinājumam {2} neizdevās: {3}',
     m74c13aa1b923:
         '{0} Neizdevās nolasīt uzstādījumu „Tikai manuāli” — nekas nenotiek automātiski. Atver izaicinājuma uzstādījumus, pārliecinies, ka „Tikai manuāli” ir uzstādīts tā, kā vēlies, saglabā un mēģini vēlreiz',
@@ -340,7 +339,6 @@ export const logMessages = {
     m7c8a6b6fc65b:
         '{0} Nevar iesniegt jaunu foto Boost izmantošanai ({1}); nevienam foto nevar izmantot Boost — Boost izlaists',
     m7c925c2d5736: '  Pārbaudes biežums: {0}',
-    m7d0ae87bd933: 'izlaižamās versijas migrācija neizdevās:',
     m7d3e94594cb5: 'Neizdevās ielādēt izaicinājumus manuālai balsošanai',
     m7d5c8341f22f: 'Režīms mainīts uz: {0}',
     m7dca69aae98c: 'Foto ID: {0}',
@@ -557,7 +555,6 @@ export const logMessages = {
     mbd07dee6dc9c: 'Attālinātā automātiskās balsošanas komanda neizdevās: {0}',
     mbd5abf0c729c: 'Lejupielādēšanai nav pieejams atjauninājums',
     mbdf55b6dc188: 'API pieprasījums neizdevās',
-    mbe2fb89a8aec: 'Neizdevās saglabāt izlaižamās versijas migrāciju; patur iepriekšējo vērtību',
     mbe80c3dd925e: 'Informācija par uzstādījumu: tips {0}, noklusējums {1}',
     mbf2d6f9bc70b: '{0} Ārkārtas iesniegšana: foto iesniegti īsi pirms termiņa',
     mbookmarkblocked: 'Darbība bloķēta.',

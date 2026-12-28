@@ -90,10 +90,8 @@ const mockLogger = {
     writeDebug: jest.fn(),
 };
 const mockMetadata = {
-    getUpdateCheckData: jest.fn(() => ({ lastCheck: null, skipVersion: null })),
+    getUpdateCheckData: jest.fn(() => ({ lastCheck: null })),
     setLastUpdateCheck: jest.fn(),
-    getLegacySkipVersion: jest.fn(() => null),
-    clearLegacySkipVersion: jest.fn(() => true),
 };
 const mockSettings = {
     getSetting: jest.fn(),

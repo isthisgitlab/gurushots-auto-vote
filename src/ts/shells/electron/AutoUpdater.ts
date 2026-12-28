@@ -42,38 +42,6 @@ type FormattedUpdateInfo = {
 type DownloadProgress = { percent: number; bytesPerSecond: number; transferred: number; total: number };
 
 /**
- * One-shot skip-version migration: the canonical store is the settings blob
- * (skipUpdateVersion — schema-validated, platform-aware, already what the
- * Capacitor bridge uses); older Electron/CLI builds wrote it into
- * metadata.json. Ordering is write-new -> verify-persisted -> clear-old so a
- * crash mid-migration can never lose the user's "skip this version" choice.
- * Settings wins on conflict (a value already in settings is kept and the
- * stale metadata copy just cleared). Idempotent: once the legacy field is
- * null this is a no-op.
- */
-const migrateLegacySkipVersion = () => {
-    try {
-        const legacy = metadata.getLegacySkipVersion();
-        if (!legacy) return;
-        if (!settings.getSetting('skipUpdateVersion')) {
-            settings.setSetting('skipUpdateVersion', legacy);
-            if (settings.getSetting('skipUpdateVersion') !== legacy) {
-                // Write did not stick (validation/persistence failure) —
-                // keep the legacy copy so the preference is not lost.
-                logger
-                    .withCategory('update')
-                    .warning('skip-version migration could not persist; keeping legacy value', null);
-                return;
-            }
-        }
-        metadata.clearLegacySkipVersion();
-        logger.withCategory('update').info(`Migrated skip-version preference to settings: ${legacy}`, null);
-    } catch (error) {
-        logger.withCategory('update').error('skip-version migration failed:', error);
-    }
-};
-
-/**
  * AutoUpdater service wrapping electron-updater with platform detection,
  * skip-version integration, and rate limiting
  */
@@ -91,11 +59,6 @@ class AutoUpdater {
         this.downloadProgress = null;
         this.isDownloading = false;
         this.isUpdateDownloaded = false;
-
-        // Land any metadata-resident skip preference in settings before the
-        // first update-available event can read either store (no dialog
-        // flash for an already-skipped version).
-        migrateLegacySkipVersion();
 
         // Configure autoUpdater
         autoUpdater.autoDownload = false; // We control download manually
