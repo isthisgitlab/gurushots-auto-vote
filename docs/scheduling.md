@@ -149,7 +149,7 @@ Deliberate semantics and caveats:
   `scheduledFillTime` edit. An empty or unknown `timezone` means UTC everywhere —
   scheduling, close-time rules and end-time display (a missing one,
   Europe/Riga).
-- **Fail-soft**: corrupt persisted values (hand-edited settings.json)
+- **Fail-soft**: corrupt persisted values (hand-edited config.json)
   degrade that one challenge's scheduled fill to "off" — the string key is
   type-guarded, numeric corruption coerces to `NaN`-false, an unknown
   timezone reads as UTC (`effectiveTimezone`, with a guard inside `wallClock.ts`), and

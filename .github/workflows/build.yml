@@ -1176,6 +1176,9 @@ jobs:
                       ${{ env.MAC_PENDING == 'true' && '> macOS downloads are pending. <!-- macos-pending -->' || '' }}
                       ${{ env.ATTEST_PENDING == 'true' && '> Build attestations are pending. <!-- attestation-pending -->' || '' }}
 
+                      ### ⬆️ Updating from version 1.12 or older
+                      This version does not read the settings of version 1.12 or older. To keep them, first install [version 1.17.3](https://github.com/isthisgitlab/gurushots-auto-vote/releases/tag/v1.17.3) and start it once, then update. If you update straight away, the app starts with default settings, asks you to log in again, and auto-vote stays off until you start it. Scenario files exported by those versions may be refused; import them in version 1.17.3 and export them again.
+
                       ### 🖥️ GUI Applications
                       - **Windows**: Portable executable (x64)
                       - **macOS**: DMG installer + App bundle (ARM64)
