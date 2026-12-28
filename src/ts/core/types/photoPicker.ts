@@ -75,9 +75,9 @@ export interface PickerPhoto extends LibraryPhoto {
     achievementCount?: number;
     /** A raw achievements array (mocks, tests, a payload that inlines it). */
     achievements?: unknown[];
-    /** The like count photoStats.ts carries for display; absent until a display read lands it. */
+    /** The like count photoStats.ts carries for display; absent until the photo is measured. */
     likes?: number;
-    /** The Guru-picks count photoStats.ts carries for display; absent until a display read lands it. */
+    /** The Guru-picks count photoStats.ts carries for display; absent until the photo is measured. */
     guruPicks?: number;
 }
 
