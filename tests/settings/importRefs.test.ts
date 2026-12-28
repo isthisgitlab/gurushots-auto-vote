@@ -1,12 +1,9 @@
 /**
- * The wording of the references an import left unresolved: every shape of reference, the old text shown as it is, the
- * user's own names passed through the caller's cleaner, and the window's English and Latvian templates in step with the
- * English the CLI prints.
+ * The wording of the references an import left unresolved: every shape of reference, the old text shown as it is, and
+ * the user's own names passed through the caller's cleaner.
  */
 
 import { describeImportRef, IMPORT_REF_ENGLISH } from '../../src/ts/core/settings/importRefs';
-import { notice as englishNotice } from '../../src/ts/core/translations/english';
-import { notice as latvianNotice } from '../../src/ts/core/translations/latvian';
 
 import type { ImportRef } from '../../src/ts/core/types/config';
 
@@ -62,18 +59,5 @@ describe('describeImportRef', () => {
             'Profile "p": the scenario "s" doesn\'t exist',
         );
         expect(describe_('old!', clean)).toBe('old');
-    });
-});
-
-describe('the templates of the window', () => {
-    const keys = Object.keys(IMPORT_REF_ENGLISH) as Array<keyof typeof IMPORT_REF_ENGLISH>;
-    const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
-
-    test.each(keys)("%s: the window's English is what the CLI prints", (key) => {
-        expect(englishNotice[key]).toBe(IMPORT_REF_ENGLISH[key]);
-    });
-
-    test.each(keys)('%s: the Latvian fills the same placeholders as the English', (key) => {
-        expect(placeholders(latvianNotice[key])).toEqual(placeholders(englishNotice[key]));
     });
 });

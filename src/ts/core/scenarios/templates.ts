@@ -6,7 +6,7 @@
  *
  * Dependency-free so the renderer can list them. Every template must pass
  * validateScenario (tests/scenarios/templates.test.ts). The remote link's frozen contract
- * (remote/contract/v3/channelsScenarioLibrary.ts) embeds the shape of this list: a template
+ * (remote/contract/v4/channelsScenarioLibrary.ts) embeds the shape of this list: a template
  * added or changed here is added there in the same change.
  */
 

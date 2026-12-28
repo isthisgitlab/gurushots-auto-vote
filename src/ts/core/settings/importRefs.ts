@@ -76,5 +76,4 @@ const describeImportRef = (
     return fill(text.importRefLine, { where, problem });
 };
 
-export type { ImportRefText };
 export { describeImportRef, IMPORT_REF_ENGLISH };

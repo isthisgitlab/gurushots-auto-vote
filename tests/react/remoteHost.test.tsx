@@ -373,33 +373,37 @@ describe('createRemoteHost', () => {
         expect(host.connectedCount()).toBe(1);
     });
 
-    test('a phone with another link version is told our hello and no snapshot is served', async () => {
-        const { host, deps } = makeHarness();
-        await host.start('k');
-        const transport = deps.transports[0];
-        transport.emitJoin('p1');
-        transport.receiveFromPeer(
-            {
+    // A version 3 page reads the higher number in our hello as "update this page".
+    test.each([3, LINK_VERSION + 1])(
+        'a phone with link version %i is told our hello and no snapshot is served',
+        async (linkVersion) => {
+            const { host, deps } = makeHarness();
+            await host.start('k');
+            const transport = deps.transports[0];
+            transport.emitJoin('p1');
+            transport.receiveFromPeer(
+                {
+                    t: 'hello',
+                    version: HOST_VERSION,
+                    protocolVersion: PROTOCOL_VERSION,
+                    linkVersion,
+                    host: false,
+                },
+                'p1',
+            );
+
+            expect(sentBy(transport)).toHaveLength(1);
+            expect(sentBy(transport)[0].message).toEqual({
                 t: 'hello',
                 version: HOST_VERSION,
                 protocolVersion: PROTOCOL_VERSION,
-                linkVersion: LINK_VERSION + 1,
-                host: false,
-            },
-            'p1',
-        );
-
-        expect(sentBy(transport)).toHaveLength(1);
-        expect(sentBy(transport)[0].message).toEqual({
-            t: 'hello',
-            version: HOST_VERSION,
-            protocolVersion: PROTOCOL_VERSION,
-            linkVersion: LINK_VERSION,
-            host: true,
-        });
-        expect(host.connectedCount()).toBe(0);
-        expect(deps.notifications).toBe(0);
-    });
+                linkVersion: LINK_VERSION,
+                host: true,
+            });
+            expect(host.connectedCount()).toBe(0);
+            expect(deps.notifications).toBe(0);
+        },
+    );
 
     test('a phone hello without a link version is dropped: no answer, no slot, no notice', async () => {
         const { host, deps } = makeHarness();

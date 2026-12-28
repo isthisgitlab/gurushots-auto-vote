@@ -204,8 +204,8 @@ describe('release asset publication and recovery', () => {
             'lite-linux.yml',
             'latest-linux-arm64.yml',
             'lite-linux-arm64.yml',
-            'remote-page-v3.zip',
-            'remote-page-v3.zip.sha256',
+            'remote-page-v4.zip',
+            'remote-page-v4.zip.sha256',
             'THIRD_PARTY_NOTICES.txt',
         ]) {
             fs.writeFileSync(path.join(selected, name), name);

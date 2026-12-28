@@ -30,7 +30,6 @@ import { UpdateDialog } from '@/components/app/UpdateDialog';
 import { WelcomeModal } from '@/components/app/WelcomeModal';
 import { UnofficialNoticeModal } from '@/components/app/UnofficialNoticeModal';
 import { SettingsRecoveryNotice } from '@/components/app/SettingsRecoveryNotice';
-import { ImportReportModal } from '@/components/app/ImportReportModal';
 import { PageLoader } from '@/components/ui/LoadingSpinner';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { ScrollToTopButton } from '@/components/ui/ScrollToTopButton';
@@ -175,11 +174,6 @@ function AppModals({
                 <UnofficialNoticeModal isOpen={noticeOpen} onAcknowledge={() => void onNoticeAcknowledge()} />
             </ErrorBoundary>
 
-            {/* What the import of settings.json left unresolved, once */}
-            <ErrorBoundary>
-                <ImportReportModal hold={noticeOpen || welcomeOpen} />
-            </ErrorBoundary>
-
             {/* First-run onboarding — after the notice, never on top of it */}
             <ErrorBoundary>
                 <WelcomeModal isOpen={welcomeOpen && !noticeOpen} onClose={onWelcomeClose} />
@@ -225,8 +219,6 @@ const challengeSummary = ({ challenges, loading, error }: ChallengesContextValue
 /** Main app content (inside all providers). */
 function AppContent() {
     const environment = useRendererEnvironment();
-    // Where focus goes when the settings notice has nothing of its own left to return it to.
-    const mainRef = useRef<HTMLElement>(null);
     // A logout that did not end (the sign-in is still stored): the screen stays, and says why. `refused`: the settings did
     // not take the sign-out; otherwise something else failed. `stopped`: auto-vote was stopped on the way.
     const [logoutProblem, setLogoutProblem] = useState<{ refused: boolean; stopped: boolean } | null>(null);
@@ -332,7 +324,7 @@ function AppContent() {
             {/* The banner: the notices and the navbar. The main landmark below holds the page's content. */}
             <header className="container mx-auto px-4 pt-4 max-w-4xl">
                 <ErrorBoundary>
-                    <SettingsRecoveryNotice returnFocusTo={mainRef} />
+                    <SettingsRecoveryNotice />
                     {logoutProblem && (
                         <LogoutProblemAlert problem={logoutProblem} onDismiss={() => setLogoutProblem(null)} />
                     )}
@@ -346,12 +338,7 @@ function AppContent() {
                     />
                 </ErrorBoundary>
             </header>
-            <main
-                ref={mainRef}
-                aria-label={t('app.mainContent')}
-                tabIndex={-1}
-                className="container mx-auto px-4 pb-4 max-w-4xl focus-visible:ring-base-content focus-visible:ring-2 focus-visible:outline-none"
-            >
+            <main aria-label={t('app.mainContent')} className="container mx-auto px-4 pb-4 max-w-4xl">
                 <ErrorBoundary>
                     {/* Autovote Controls */}
                     <AutoVoteControls

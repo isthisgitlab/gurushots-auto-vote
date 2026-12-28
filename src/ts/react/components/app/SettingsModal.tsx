@@ -1,7 +1,6 @@
 import { useTranslation } from '@/contexts/TranslationContext';
 import { useEnvironmentInfo, useSettings } from '@/api/useSettings';
 import { useSettingsSchema } from '@/api/useSettingsSchema';
-import { useImportReport } from '@/api/useImportReport';
 import { useSettingsForm } from '@/hooks/useSettingsForm';
 import { useSettingsSave } from '@/hooks/useSettingsSave';
 import { useTitleRules } from '@/hooks/useTitleRules';
@@ -48,7 +47,6 @@ import { RemoteControlEntry, remoteControlTexts } from './RemoteControlEntry';
 import { usePlatformCapabilities } from '@/api/usePlatformCapabilities';
 import { phoneRemoteMode } from '../../../core/remote/phoneMode';
 
-import type { ImportReport } from '@/api/useImportReport';
 import type { SettingsBand, SettingsSection, SettingsTab, SettingsTabId } from '@/utils/groupSettings';
 import type { SettingFilterTexts } from '@/utils/matchesSettingFilter';
 import type { TabDescriptor } from '@/components/ui/Tabs';
@@ -248,7 +246,6 @@ function useSettingsModalFilter({
     appGroups,
     defaultsBands,
     defaultsTabs,
-    importReport,
     showsRemoteAccess,
     visionThreadLimit,
 }: {
@@ -257,7 +254,6 @@ function useSettingsModalFilter({
     appGroups: readonly SettingsSection[];
     defaultsBands: readonly SettingsBand[];
     defaultsTabs: readonly SettingsTab[];
-    importReport: ImportReport | null;
     showsRemoteAccess: boolean;
     visionThreadLimit: number | null;
 }) {
@@ -269,7 +265,7 @@ function useSettingsModalFilter({
                 { names: [t(SETTINGS_SECTION_TITLES.application)], descriptions: [] },
                 ...applicationCellTexts(t, visionThreadLimit),
                 ...appGroups.flatMap((group) => groupFilterTexts(t, group)),
-                aboutDataTexts(t, importReport !== null),
+                aboutDataTexts(t),
                 ...(showsRemoteAccess ? [remoteAccessTexts(t)] : []),
                 // The Android app's "Control my computer" entry, found like a section when installed.
                 ...(phoneRemoteMode()?.enter !== undefined ? [remoteControlTexts(t)] : []),
@@ -342,10 +338,6 @@ export function SettingsModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
     const defaultsTabs = bandTabs(defaultsBands);
     const sections = settingsSections(defaultsBands);
 
-    // The About block's import heading counts as a name only while a report is shown. The modal is
-    // always mounted, so the read and its settings-changed subscription run only while it is open;
-    // reopening fetches fresh data.
-    const { data: importReport } = useImportReport({ enabled: isOpen });
     const { envInfo, loading: envLoading } = useEnvironmentInfo({ enabled: isOpen });
     const visionThreadLimit =
         !envLoading && envInfo && 'visionThreadLimit' in envInfo ? envInfo.visionThreadLimit : null;
@@ -356,7 +348,6 @@ export function SettingsModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
         appGroups,
         defaultsBands,
         defaultsTabs,
-        importReport,
         showsRemoteAccess: showsRemoteAccessSection,
         visionThreadLimit,
     });
@@ -438,7 +429,7 @@ export function SettingsModal({ isOpen, onClose }: { isOpen: boolean; onClose: (
                                     {...schemaForm}
                                 />
                             ))}
-                            <AboutDataSection report={importReport} showAll={filter.appShowAll} />
+                            <AboutDataSection showAll={filter.appShowAll} />
                             {showsRemoteAccessSection && <RemoteAccessSection showAll={filter.appShowAll} />}
                             {/* The Android app's paste entry; it renders nothing where its shell did not install it */}
                             <RemoteControlEntry showAll={filter.appShowAll} />

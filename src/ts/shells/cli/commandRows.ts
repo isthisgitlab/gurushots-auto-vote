@@ -9,7 +9,6 @@ import { showDiscover } from './commands/join';
 import { checkUpdates } from './commands/update';
 import { helpSettings, resetWindows } from './commands/settings';
 import { resetDataCmd, licensesCmd } from './commands/localData';
-import { settingsRecoveryCmd } from './commands/settingsRecovery';
 import { showHelp } from './help';
 import { challengeCommand, exitsZero, exitCodeOf, flagAction, row } from './commandKit';
 import { settingsRows } from './settingsRows';
@@ -310,12 +309,6 @@ const COMMAND_ROWS: readonly CommandRow[] = [
         { markerless: true },
     ),
     row('reset-windows', exitsZero(resetWindows), ['  reset-windows  - Reset window positions to default']),
-    row('settings-recovery', settingsRecoveryCmd, [
-        '  settings-recovery retry|start-fresh|report|acknowledge - When the saved settings are not in use: try importing',
-        '             settings.json again, begin with default settings (settings.json is left as it is; refused while the import',
-        '             may pass by itself, unless start-fresh --force), print what the import left unresolved (report), or mark',
-        '             that report as seen (acknowledge)',
-    ]),
     row('help', exitsZero(showHelp), ['  help     - Show this help message'], {
         aliases: ['--help', '-h'],
         markerless: true,

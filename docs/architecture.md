@@ -727,8 +727,8 @@ repeated six times is one that gets forgotten at one of them.
     4. Missing, the marker not done, and `settings.json` there: imported once. A failure that may pass by itself
        (the import lock held, a read that failed — the transient `EBUSY`, `EAGAIN`, `EINTR`, `EMFILE`, `ENFILE`,
        `ETIMEDOUT`, `EIO` or an error with no code, `inaccessible`: no permission and the like — or a write that
-       did not land) blocks saves (`settings-import-failed`, `blocking`) until the import is retried: on Retry, or
-       at the next start — never on each setting read (`importFailure`). A failure that cannot pass (`corrupt`,
+       did not land) blocks saves (`settings-import-failed`, `blocking`) until the import is retried at the next
+       start — never on each setting read (`importFailure`). A failure that cannot pass (`corrupt`,
        `migration-failed`) is settled: the defaults are written with the failure in their `imported` record
        (`failure: { reason, detail }`) — under the import lock, and only while nothing is stored, so a
        configuration another process saved meanwhile is loaded instead — the marker is written, the file is left as
@@ -747,18 +747,10 @@ repeated six times is one that gets forgotten at one of them.
        the failure stand until it is stored, and once a read finds it stored they are cleared — except a settled
        failure, whose notice stands for the rest of the process. The window is told (`onSettingsRecoveryChange`,
        broadcast by the handlers) when a block ends or the state changes, so an open notice refetches and shows what
-       stands now. The notice is a named region only while it has something in it; a dismissed outcome returns focus to
-       the button that ran the action, else the notice's heading, else the element the page gives it (`returnFocusTo`:
-       the Login heading, the App `main`, named by what it holds; the page makes it focusable), never an empty element.
+       stands now. The notice is a named region only while it has something in it; it offers no action but Dismiss.
        A session that is stored while the Login page shows, without a login made there, moves on to the app as a login
        does: the page asks the shell for it (`window.api.login()`, which Electron's main process answers by swapping the
        windows and the web shell and Capacitor by mounting the app) when the settings change and say a session is kept.
-       `retryImport` and `startFresh` are the explicit ways out (`settings-recovery` in the CLI). Retry imports
-       `settings.json` again as the explicit import it is; a configuration another process saved meanwhile is adopted,
-       not imported over (`retryImportDetailed`: `adopted`). Start fresh writes the defaults and the marker, and leaves
-       `settings.json` as it is — nothing imports it again unasked once the marker says the import ran. The CLI refuses
-       `start-fresh` while the import may pass by itself (the blocking `settings-import-failed`), unless `--force` is
-       added.
        A sign-out is the shared `logout` (services/auth.ts) over the durable-write core `clearAuthToken`:
        `setSetting('token', '')`, with `setSetting('mock', settings.getEnvironmentInfo().defaultMock)` queued in the
        same write (the token-only `clearAuthToken` — the stay-logged-in quit path and auth-failure cleanup — never
@@ -1265,13 +1257,13 @@ served while at least one phone wants it.
   That is within what the link's holder may see; the pairing key itself, the link and invoke arguments are never
   logged. The host writes its own activity at INFO (peer connect, leave and refusal, each invoke's channel name,
   each auto-vote command), so it shows in a packaged build's log files.
-- **The phone page is current link version 3, not an app-version archive.** `LINK_VERSION`
-  (`core/remote/protocol.ts`) is 3 and names the phone ⇄ desktop contract. Desktop links are
-  `/remote/v3/index.html#k=<key>`. The root `/remote/` page validates its fragment and launches that current page;
-  it does not open a transport or select another version. The v3 page validates its own fragment before creating a
+- **The phone page is current link version 4, not an app-version archive.** `LINK_VERSION`
+  (`core/remote/protocol.ts`) is 4 and names the phone ⇄ desktop contract. Desktop links are
+  `/remote/v4/index.html#k=<key>`. The root `/remote/` page validates its fragment and launches that current page;
+  it does not open a transport or select another version. The v4 page validates its own fragment before creating a
   transport. A desktop with another link version stops the attempted session and shows the update notice in place.
-  `PROTOCOL_VERSION` is 1 on the wire. Release artifact packaging of the v3 page is separate from site publication.
-  The `/remote/` tree of the site contains only the locally built v3 page, the root launcher, styles, and notices;
+  `PROTOCOL_VERSION` is 1 on the wire. Release artifact packaging of the v4 page is separate from site publication.
+  The `/remote/` tree of the site contains only the locally built v4 page, the root launcher, styles, and notices;
   it never selects or unpacks released archives or emits a page of another link version.
 - **The phone's view preferences are kept in the page origin's `localStorage`.** The `gs-remote-view-prefs` key holds
   only display values — theme, language, the compact flags and the challenge ids they name — on the device itself, as
@@ -1284,10 +1276,10 @@ served while at least one phone wants it.
   still draining on the relay cannot overwrite a newer one that went over WebRTC; a new `hostRun` (the desktop
   restarted or reloaded) is always applied and starts the comparison again. A state without the pair is dropped.
 - **The link contract is a type-level freeze.** The active current freeze is
-  `core/remote/contract/v3/` with `tests/remote/contractV3.test.ts`: concrete, type-only copies of every served
+  `core/remote/contract/v4/` with `tests/remote/contractV4.test.ts`: concrete, type-only copies of every served
   channel's arguments and results, event payload, auto-vote state, message envelope and closed union, and every
-  setting value at the v3 cut, including `autoSubmitTime` and `autoSubmitWindowMinutes`. Its compile-time tuple
-  proves that the channel and setting registries are complete and preserves the add-only rules within v3; its runtime
+  setting value at the v4 cut, including `autoSubmitTime` and `autoSubmitWindowMinutes`. Its compile-time tuple
+  proves that the channel and setting registries are complete and preserves the add-only rules within v4; its runtime
   suite verifies the manifest, the channel classes (served, refused, host-answered, read, effect and spend), the
   schema, the update event bodies, and what the message parser drops, such as an unknown result reason. Deliberately
   broken fixtures make a vacuous type check or registry check fail.
@@ -1300,10 +1292,10 @@ served while at least one phone wants it.
   reset that did not happen.
 - **The Android app's remote mode** (`shells/capacitor/remoteMode.ts`, `shells/remote/phoneMode.ts`): the login
   screen and Settings → Application Settings offer "Control my computer", with a paste field for the pairing link.
-  It accepts only canonical v3 links before stopping `AutoVoteService`, changing settings, writing
+  It accepts only canonical v4 links before stopping `AutoVoteService`, changing settings, writing
   Preferences, or navigating. A valid link stops the service, flushes `autovoteRunning=false`, stores the canonical
   `2:<key>` value in the existing `gs_remote_access` Preferences entry (which remains in `LOCAL_DATA_STORES`), then
-  opens the bundled `/remote/v3/index.html#k=<key>` page. Other stored values are invalid and leave the app in normal
+  opens the bundled `/remote/v4/index.html#k=<key>` page. Other stored values are invalid and leave the app in normal
   mode with the existing diagnostic. **Disconnect** clears the same Preferences entry and returns to normal mode with
   local voting off.
 - On a lost connection an in-flight invoke on a spend channel (`core/remote/allowlist.ts`, the `postOnce`

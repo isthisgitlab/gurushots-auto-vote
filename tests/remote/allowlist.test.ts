@@ -118,8 +118,6 @@ describe('the remote channel classification', () => {
         ['set-remote-access', 'pairing'],
         ['reset-remote-pairing', 'pairing'],
         ['reset-all-settings', 'destructive'],
-        ['start-fresh-settings', 'destructive'],
-        ['retry-settings-import', 'destructive'],
         ['reset-all-global-defaults', 'destructive'],
         ['reset-all-scenario-state', 'destructive'],
         ['import-scenario', 'destructive'],
@@ -353,13 +351,10 @@ describe('which calls change a scenario', () => {
         expect(scenarioControlTarget('save-settings', [deep])).toBe('assignments');
     });
 
-    test.each([
-        'get-settings',
-        'get-installation-scenario',
-        'join-challenge',
-        'acknowledge-import-report',
-        'a-channel-nobody-listed',
-    ])('%s is not a scenario change', (channel) => {
-        expect(scenarioControlTarget(channel, [])).toBeNull();
-    });
+    test.each(['get-settings', 'get-installation-scenario', 'join-challenge', 'a-channel-nobody-listed'])(
+        '%s is not a scenario change',
+        (channel) => {
+            expect(scenarioControlTarget(channel, [])).toBeNull();
+        },
+    );
 });

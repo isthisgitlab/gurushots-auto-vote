@@ -82,11 +82,9 @@ const CLI_PARITY: Record<InvokeChannel, ParityEntry> = {
     'get-environment-info': {
         reason: 'Renderer bootstrap: the renderer reads it to boot its UI; the CLI runs in the environment itself.',
     },
-    'get-settings-recovery': { commands: ['settings-recovery'], flag: 'start-fresh' }, // the start-fresh gate reads the recovery state; the notice before every CLI command prints it
-    'retry-settings-import': { commands: ['settings-recovery'], flag: 'retry' },
-    'start-fresh-settings': { commands: ['settings-recovery'], flag: 'start-fresh' },
-    'get-import-report': { commands: ['settings-recovery'], flag: 'report' },
-    'acknowledge-import-report': { commands: ['settings-recovery'], flag: 'acknowledge' },
+    'get-settings-recovery': {
+        reason: 'The notice before every CLI command prints the recovery state; it has no command of its own.',
+    },
     'get-third-party-notices': { commands: ['licenses'], flag: null },
     'wipe-local-data': { commands: ['reset-data'], flag: '--yes' },
 

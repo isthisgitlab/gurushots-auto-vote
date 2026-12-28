@@ -2290,10 +2290,10 @@ export const notice: typeof english.notice = {
     recoveryImportWhy:
         'Failu settings.json šeit: {path} pašlaik neizdevās nolasīt. Iespējams, to izmanto cita programma vai saglabāšana neizdevās.',
     recoveryImportNext:
-        'Nekas netika pārrakstīts; lietotne mēģina vēlreiz nākamajā palaišanā. Izvēlies „Mēģināt vēlreiz” (tagad) vai „Sākt no jauna” (noklusētie uzstādījumi); settings.json paliek kā ir.',
+        'Nekas netika pārrakstīts. Aizver citas programmas, kas izmanto šo failu, un pārbaudi, vai lietotne var to nolasīt un rakstīt tā mapē, tad restartē lietotni. Palaišanas laikā lietotne mēģinās importēt vēlreiz.',
     recoveryImportWhyAndroid: 'Saglabātos uzstādījumus šobrīd neizdevās nolasīt.',
     recoveryImportNextAndroid:
-        'Izvēlies „Mēģināt vēlreiz” vai „Sākt no jauna”, lai sāktu ar noklusētajiem uzstādījumiem. Nekas netika pārrakstīts, un uzstādījumu saglabāšana paliek izslēgta, kamēr nav izdarīta kāda no šīm darbībām.',
+        'Restartē lietotni, lai mēģinātu vēlreiz. Nekas netika pārrakstīts, un uzstādījumu saglabāšana paliek izslēgta, līdz importēšana izdodas. Ja tas atkārtojas, sadaļā „Lietotnes uzstādījumi” → „Par lietotni un datiem” izmanto „Dzēst visus vietējos datus”, lai sāktu ar noklusētajiem uzstādījumiem.',
     recoveryImportSettledWhat:
         'Tavus uzstādījumus no settings.json neizdevās importēt, tāpēc lietotne to vietā saglabāja noklusētos uzstādījumus.',
     recoveryImportSettledWhatAndroid:
@@ -2309,48 +2309,6 @@ export const notice: typeof english.notice = {
     recoverySignInKept:
         'Bojātajā kopijā joprojām var būt pieteikšanās dati, arī pēc izrakstīšanās. Izdzēs to, kad tā vairs nav vajadzīga.',
     recoverySignInKeptAndroid: 'Bojātajā kopijā joprojām var būt pieteikšanās dati, arī pēc izrakstīšanās.',
-    recoveryRetry: 'Mēģināt vēlreiz',
-    recoveryStartFresh: 'Sākt no jauna',
-    recoveryWorking: 'Notiek darbība…',
-    recoveryStartFreshTitle: 'Sākt ar noklusētajiem uzstādījumiem?',
-    recoveryStartFreshBody:
-        'Lietotne sāks darbu ar noklusētajiem uzstādījumiem. Fails settings.json netiek importēts un paliek, kāds ir, arī vēlāk netiek importēts bez aicinājuma.',
-    recoveryStartFreshBodyAndroid:
-        'Lietotne sāks darbu ar noklusētajiem uzstādījumiem. Saglabātie uzstādījumi netiek importēti un paliek, kādi ir, arī vēlāk netiek importēti bez aicinājuma.',
-    recoveryRetryDone: 'Tavi uzstādījumi no settings.json ir importēti. Uzstādījumu saglabāšana atkal darbojas.',
-    recoveryRetryDoneAndroid:
-        'Tavi uzstādījumi ir importēti no saglabātajiem uzstādījumiem. Uzstādījumu saglabāšana atkal darbojas.',
-    recoveryRetryDoneAdopted:
-        'Nekas netika importēts. Tavi uzstādījumi jau bija savā vietā (saglabāti, kamēr tu izvēlējies šo darbību), un lietotne tos izmanto. Uzstādījumu saglabāšana darbojas.',
-    recoveryStartFreshDoneAdopted:
-        'Nekas netika atiestatīts. Uzstādījumi tika saglabāti, kamēr tu izvēlējies šo darbību, un lietotne tos izmanto. Saglabāšana darbojas.',
-    recoveryRetryFailed:
-        'Importēšana neizdevās: settings.json neizdevās nolasīt vai pārveidot, vai uzstādījumus saglabāt. Nekas netika mainīts. Salabo failu un mēģini vēlreiz, vai izvēlies „Sākt no jauna”. Sīkāk žurnālā.',
-    recoveryRetryFailedAndroid:
-        'Importēšana neizdevās: saglabātos uzstādījumus neizdevās nolasīt vai pārveidot, vai saglabāt. Nekas netika mainīts. Izvēlies „Mēģināt vēlreiz” vai „Sākt no jauna”. Sīkāk žurnālā.',
-    recoveryStartFreshDone:
-        'Lietotne tagad izmanto noklusētos uzstādījumus, un saglabāšana darbojas. Fails settings.json ir paturēts, kāds ir.',
-    recoveryStartFreshDoneAndroid:
-        'Lietotne tagad izmanto noklusētos uzstādījumus, un saglabāšana darbojas. Saglabātie uzstādījumi ir paturēti, kādi ir.',
-    recoveryStartFreshFailed:
-        'Sākt ar noklusētajiem uzstādījumiem neizdevās: jaunos neizdevās saglabāt. Nekas netika mainīts. Mēģini vēlreiz; ja atkārtojas, pārbaudi, vai lietotne var rakstīt krātuvē. Sīkāk žurnālā.',
-    importReportTitle: 'Uzstādījumi importēti',
-    importReportIntro:
-        'Tavi uzstādījumi ir importēti no settings.json. Šīs atsauces uz profiliem un scenārijiem ir paturētas, bet joprojām nedarbojas, tāpat kā pirms importēšanas. Izveido vai salabo katrā atsaucē norādīto profilu vai scenāriju.',
-    importReportIntroAndroid:
-        'Tavi saglabātie uzstādījumi ir importēti. Šīs atsauces uz profiliem un scenārijiem ir paturētas, bet joprojām nedarbojas, tāpat kā pirms importēšanas. Izveido vai salabo katrā atsaucē norādīto profilu vai scenāriju.',
-    importReportFailed:
-        'Lietotne nevarēja saglabāt, ka šis paziņojums ir redzēts. Tas parādīsies vēlreiz nākamajā startā. Pārbaudi, vai lietotne var rakstīt savā krātuvē.',
-    importRefLine: '{where}: {problem}',
-    importRefRule: 'Noteikums {number}',
-    importRefRuleTitled: 'Noteikums {number} ({title})',
-    importRefProfile: 'Profils „{name}”',
-    importRefChallenge: 'Izaicinājums {id}',
-    importRefChallengeTitled: 'Izaicinājums „{title}” ({id})',
-    importRefProfileMissing: 'profils „{name}” nepastāv',
-    importRefProfileInvalid: 'profilu „{name}” nevar izmantot',
-    importRefScenarioMissing: 'scenārijs „{name}” nepastāv',
-    importRefScenarioInvalid: 'scenāriju „{name}” nevar izmantot',
     recoveryDroppedWhat: 'Vienu no tavām izmaiņām uzstādījumos neizdevās saglabāt.',
     recoveryDroppedWhyConflict: 'Fona pakalpojums tajā pašā laikā mainīja uzstādījumus.',
     recoveryDroppedWhyTooLarge: 'Uzstādījumi ir pārāk lieli, lai tos varētu saglabāt.',
@@ -2408,12 +2366,6 @@ export const about: typeof english.about = {
         'Visi vietējie dati ir dzēsti. Lietotne tūlīt tiks palaista no jauna. Ja tas nenotiek, aizver to un atver vēlreiz.',
     deleteDoneWeb:
         'Visi vietējie dati ir dzēsti. Tīmekļa serveris ir apstājies. Palaid pnpm web vēlreiz un atver adresi, ko tas izvada.',
-    importTitle: 'Uzstādījumu imports',
-    importAt: 'Tavi uzstādījumi no settings.json tika importēti {date}',
-    importAtAndroid: 'Tavi saglabātie uzstādījumi tika importēti {date}',
-    importNone: 'Nekas nebija jālabo.',
-    importSome:
-        'Šīs atsauces uz profiliem un scenārijiem ir paturētas, un tās joprojām netiek piemērotas, tāpat kā pirms importa. Izveido vai salabo profilu vai scenāriju, ko katra no tām nosauc:',
 };
 export const bookmarkletControl: typeof english.bookmarkletControl = {
     title: 'Attālinātā piekļuve',

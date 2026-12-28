@@ -31,10 +31,6 @@ const invokeChannels = [
     'save-settings',
     'get-environment-info',
     'get-settings-recovery',
-    'retry-settings-import',
-    'start-fresh-settings',
-    'get-import-report',
-    'acknowledge-import-report',
     'get-third-party-notices',
     'wipe-local-data',
     // Voting / strategy

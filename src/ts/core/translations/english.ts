@@ -2262,10 +2262,10 @@ export const notice = {
     recoveryImportWhy:
         'The file settings.json at {path} could not be read just now (another program may be using it, or a save did not go through).',
     recoveryImportNext:
-        'Nothing was overwritten. The app tries again the next time it starts. Choose Retry to try now, or Start fresh to begin with default settings; settings.json is then left as it is.',
+        'Nothing was overwritten. Close other programs that use the file and check that the app can read it and write to its folder, then restart the app. It tries the import again when it starts.',
     recoveryImportWhyAndroid: 'The stored settings could not be read just now.',
     recoveryImportNextAndroid:
-        'Choose Retry to try again, or Start fresh to begin with default settings. Nothing was overwritten, and saving settings stays off until one of them is done.',
+        'Restart the app to try again. Nothing was overwritten, and saving settings stays off until the import works. If it keeps happening, use "Delete all local data" under Application Settings → About and data to start with defaults.',
     recoveryImportSettledWhat:
         'Your settings in settings.json could not be imported, so the app saved default settings in their place.',
     recoveryImportSettledWhatAndroid:
@@ -2281,46 +2281,6 @@ export const notice = {
     recoverySignInKept:
         'The damaged copy may still hold the sign-in it had, even after you log out. Delete it once you no longer need it.',
     recoverySignInKeptAndroid: 'The damaged copy may still hold the sign-in it had, even after you log out.',
-    recoveryRetry: 'Retry',
-    recoveryStartFresh: 'Start fresh',
-    recoveryWorking: 'Working…',
-    recoveryStartFreshTitle: 'Start with default settings?',
-    recoveryStartFreshBody:
-        'The app begins with default settings. settings.json is not imported and is left as it is, and is not imported later unasked.',
-    recoveryStartFreshBodyAndroid:
-        'The app begins with default settings. The stored settings are not imported and are left as they are, and are not imported later unasked.',
-    recoveryRetryDone: 'Your settings were imported from settings.json. Saving settings works again.',
-    recoveryRetryDoneAndroid: 'Your settings were imported from the stored settings. Saving settings works again.',
-    recoveryRetryDoneAdopted:
-        'Nothing was imported. Your settings were already in place (saved while you chose this), and the app is using them. Saving settings works.',
-    recoveryStartFreshDoneAdopted:
-        'Nothing was reset. Settings were saved while you chose this, and the app is using them. Saving works.',
-    recoveryRetryFailed:
-        'The import did not work: settings.json could not be read or converted, or the settings could not be saved. Nothing was changed. Fix settings.json and Retry, or Start fresh. The log has details.',
-    recoveryRetryFailedAndroid:
-        'The import did not work: the stored settings could not be read or converted, or the settings could not be saved. Nothing was changed. Retry, or Start fresh. The log has details.',
-    recoveryStartFreshDone: 'The app now uses default settings and saving works. settings.json was left as it is.',
-    recoveryStartFreshDoneAndroid:
-        'The app now uses default settings and saving works. The stored settings were left as they are.',
-    recoveryStartFreshFailed:
-        'Starting with default settings did not work: the new settings could not be saved. Nothing was changed. Try again; if it keeps failing, check that the app can write its storage. The log has details.',
-    importReportTitle: 'Settings imported',
-    importReportIntro:
-        'Your settings were imported from settings.json. These references to profiles and scenarios were kept and still do not apply, as before; create or fix the profile or scenario each one names.',
-    importReportIntroAndroid:
-        'Your stored settings were imported. These references to profiles and scenarios were kept and still do not apply, as before; create or fix the profile or scenario each one names.',
-    importReportFailed:
-        'The app could not save that this was seen. It will show again at the next start. Check that the app can write to its storage.',
-    importRefLine: '{where}: {problem}',
-    importRefRule: 'Rule {number}',
-    importRefRuleTitled: 'Rule {number} ({title})',
-    importRefProfile: 'Profile "{name}"',
-    importRefChallenge: 'Challenge {id}',
-    importRefChallengeTitled: 'Challenge "{title}" ({id})',
-    importRefProfileMissing: 'the profile "{name}" doesn\'t exist',
-    importRefProfileInvalid: 'the profile "{name}" can\'t be used',
-    importRefScenarioMissing: 'the scenario "{name}" doesn\'t exist',
-    importRefScenarioInvalid: 'the scenario "{name}" can\'t be used',
     recoveryDroppedWhat: 'A change to your settings could not be saved.',
     recoveryDroppedWhyConflict: 'The background service changed the settings at the same time.',
     recoveryDroppedWhyTooLarge: 'The settings are too large to save.',
@@ -2375,12 +2335,6 @@ export const about = {
     deleteDone: 'All local data was deleted. The app restarts now; if it does not, close it and open it again.',
     deleteDoneWeb:
         'All local data was deleted. The web server has stopped. Start pnpm web again and open the URL it prints.',
-    importTitle: 'Settings import',
-    importAt: 'Your settings were imported from settings.json on {date}.',
-    importAtAndroid: 'Your stored settings were imported on {date}.',
-    importNone: 'Nothing needed attention.',
-    importSome:
-        'These references to profiles and scenarios were kept and still do not apply, as before the import. Create or fix the profile or scenario each one names:',
 };
 export const bookmarkletControl = {
     title: 'Remote access',

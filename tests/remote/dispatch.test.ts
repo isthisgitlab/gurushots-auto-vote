@@ -49,8 +49,6 @@ describe('dispatchRemoteInvoke', () => {
         'set-remote-access',
         'reset-remote-pairing',
         'reset-all-settings',
-        'start-fresh-settings',
-        'retry-settings-import',
         'reset-all-global-defaults',
         'reset-all-scenario-state',
         'import-scenario',

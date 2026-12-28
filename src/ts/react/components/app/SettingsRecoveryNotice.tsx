@@ -1,12 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import type { RefObject } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from '@/contexts/TranslationContext';
 import { usePlatformCapabilities } from '@/api/usePlatformCapabilities';
 import { useIpcQuery } from '@/api/useIpcQuery';
 import * as ipc from '@/api/ipc';
-import { errorMessage } from '../../../core/errorMessage';
-import { ConfirmModal } from '@/components/ui/ConfirmModal';
-import { BusyContent } from '@/components/ui/LoadingSpinner';
 
 import type { IpcQueryTools } from '@/api/useIpcQuery';
 
@@ -104,60 +100,6 @@ const keysFor = (recovery: Recovery, settingsFile: boolean) => {
     return keys;
 };
 
-type ActionId = 'retry' | 'start-fresh';
-
-// What each action does and says: `done` and `failed` are the outcome texts (what happened, why, what next).
-const ACTIONS: Record<
-    ActionId,
-    {
-        label: string;
-        run: () => Promise<{ success: boolean; error?: string; adopted?: boolean }>;
-        done: string;
-        failed: string;
-        primary?: true;
-    }
-> = {
-    retry: {
-        label: 'notice.recoveryRetry',
-        run: () => ipc.retrySettingsImport(),
-        done: 'notice.recoveryRetryDone',
-        failed: 'notice.recoveryRetryFailed',
-        primary: true,
-    },
-    'start-fresh': {
-        label: 'notice.recoveryStartFresh',
-        run: () => ipc.startFreshSettings(),
-        done: 'notice.recoveryStartFreshDone',
-        failed: 'notice.recoveryStartFreshFailed',
-    },
-};
-
-// Start fresh gives up the import, so it is asked for first — and offered only while the import is what is blocked.
-const CONFIRMS = {
-    'start-fresh': {
-        title: 'notice.recoveryStartFreshTitle',
-        body: 'notice.recoveryStartFreshBody',
-        button: 'notice.recoveryStartFresh',
-    },
-} as const;
-type ConfirmedAction = keyof typeof CONFIRMS;
-const needsConfirm = (action: ActionId): action is ConfirmedAction => Object.hasOwn(CONFIRMS, action);
-
-// What an action came to: `adopted` when the settings were already in place, so nothing was imported or reset.
-type Outcome = { action: ActionId; ok: boolean; adopted?: boolean };
-
-// The actions a notice offers, in order: Retry and Start fresh for an import that blocks saves, nothing for the rest
-// (a read that blocks saves tries again on its own, a settled import is told as it is).
-const actionsFor = (recovery: Recovery): ActionId[] =>
-    recovery.code === 'settings-import-failed' && recovery.blocking === true ? ['retry', 'start-fresh'] : [];
-
-// The outcome texts that name settings.json have a no-file wording where it is not one the user can open.
-const NO_FILE_TEXT = new Map([
-    ['notice.recoveryRetryDone', 'notice.recoveryRetryDoneAndroid'],
-    ['notice.recoveryRetryFailed', 'notice.recoveryRetryFailedAndroid'],
-    ['notice.recoveryStartFreshDone', 'notice.recoveryStartFreshDoneAndroid'],
-]);
-
 const fetchRecovery = () => ipc.getSettingsRecovery();
 
 // A read that fails, or answers something this build has no wording for, shows nothing: the notice is advice, and
@@ -174,171 +116,49 @@ const applyRecovery = (
  * Tells the user when their stored settings are not in use or were set aside: a damaged file moved aside (with where
  * the copy went) and the defaults in its place; a file that cannot be read; a settings.json that could not be imported
  * (saving is off until it can be, or the defaults were stored in its place); or a change the window could not save.
- * What happened, why, what next; dismissable until the notice goes away. The notices that have a way forward offer it:
- * Retry or Start fresh for an import that failed. `returnFocusTo` is the page's own element that takes focus when
- * a dismissed outcome has no button or heading of the notice left to return it to (the page makes it focusable). An action shows that it is working, then says inline what
- * came of it. It reads again on every settings
+ * What happened, why, what next; dismissable until the notice goes away. It reads again on every settings
  * change, which is how a save given up later (or one that lands after) reaches it.
  */
-export function SettingsRecoveryNotice({ returnFocusTo }: { returnFocusTo?: RefObject<HTMLElement | null> }) {
+export function SettingsRecoveryNotice() {
     const { t } = useTranslation();
     const { settingsFile } = usePlatformCapabilities();
-    const { data: recovery, refetch } = useIpcQuery(fetchRecovery, {
+    const { data: recovery } = useIpcQuery(fetchRecovery, {
         initialData: null as Recovery | null,
         apply: applyRecovery,
         subscribe: true,
     });
     const [dismissedKey, setDismissedKey] = useState<string | null>(null);
-    const [busy, setBusy] = useState<ActionId | null>(null);
-    const [confirming, setConfirming] = useState<ConfirmedAction | null>(null);
-    const [outcome, setOutcome] = useState<Outcome | null>(null);
-    // Where focus goes back to when an outcome is dismissed: the button that ran the action, else the notice's
-    // heading, else the page's own place (`returnFocusTo`: the notice is gone, a success took it away).
-    const actionButtons = useRef(new Map<ActionId, HTMLButtonElement>());
-    const heading = useRef<HTMLParagraphElement>(null);
     // A notice that went away and comes back is a new one.
     useEffect(() => {
         if (!recovery) setDismissedKey(null);
     }, [recovery]);
-    const dismissed = recovery !== null && dismissedKey === noticeKey(recovery);
 
-    const run = async (action: ActionId) => {
-        setBusy(action);
-        setOutcome(null);
-        let ok = false;
-        let adopted: boolean | undefined;
-        try {
-            const result = await ACTIONS[action].run();
-            ok = result?.success === true;
-            if (ok) adopted = result.adopted;
-            if (!ok)
-                void ipc.logRendererWarning(`Settings recovery "${action}" failed: ${result?.error ?? 'no answer'}`);
-        } catch (error) {
-            void ipc.logRendererError(`Settings recovery "${action}" threw: ${errorMessage(error) || error}`);
-        }
-        setOutcome({ action, ok, adopted });
-        setConfirming(null);
-        setBusy(null);
-        if (ok) await refetch();
-    };
-
-    const offered = recovery ? actionsFor(recovery) : [];
-    // The text of an outcome, in the wording of this platform.
-    const worded = (key: string) => t(settingsFile ? key : (NO_FILE_TEXT.get(key) ?? key));
-    // What an outcome says: either action found the settings already in place (saved by another writer meanwhile).
-    const outcomeText = ({ action, ok, adopted }: Outcome): string => {
-        if (!ok) return worded(ACTIONS[action].failed);
-        if (adopted) {
-            return t(
-                action === 'start-fresh' ? 'notice.recoveryStartFreshDoneAdopted' : 'notice.recoveryRetryDoneAdopted',
-            );
-        }
-        return worded(ACTIONS[action].done);
-    };
-    const dismissOutcome = () => {
-        const target =
-            (outcome && actionButtons.current.get(outcome.action)) ?? heading.current ?? returnFocusTo?.current;
-        setOutcome(null);
-        target?.focus();
-    };
-    const request = (action: ActionId) => {
-        if (needsConfirm(action)) setConfirming(action);
-        else void run(action);
-    };
-    const keys = recovery && !dismissed ? keysFor(recovery, settingsFile) : null;
-    // The damaged copy cannot be read as settings, so a logout cannot take the sign-in out of it: it may still hold it.
-    const keepsSignIn = recovery !== null && recovery.code === 'settings-corrupt';
     // A landmark only while there is something in it: an empty one is noise for a screen reader.
-    const hasContent = Boolean(recovery && keys) || Boolean(outcome) || Boolean(busy);
+    if (!recovery || dismissedKey === noticeKey(recovery)) return null;
+    const keys = keysFor(recovery, settingsFile);
+    // The damaged copy cannot be read as settings, so a logout cannot take the sign-in out of it: it may still hold it.
+    const keepsSignIn = recovery.code === 'settings-corrupt';
     return (
-        <div {...(hasContent ? { role: 'region', 'aria-label': t('notice.recoveryRegion') } : {})}>
-            {recovery && keys && (
-                <div role="alert" className="alert alert-warning mb-4 text-sm items-start">
-                    <div className="flex-1 space-y-2">
-                        <p ref={heading} tabIndex={-1} className="font-semibold">
-                            {t(keys.what)}
+        <div role="region" aria-label={t('notice.recoveryRegion')}>
+            <div role="alert" className="alert alert-warning mb-4 text-sm items-start">
+                <div className="flex-1 space-y-2">
+                    <p className="font-semibold">{t(keys.what)}</p>
+                    <p className="break-words">{t(keys.why, { path: recovery.path })}</p>
+                    {keepsSignIn && (
+                        <p className="break-words">
+                            {t(settingsFile ? 'notice.recoverySignInKept' : 'notice.recoverySignInKeptAndroid')}
                         </p>
-                        <p className="break-words">{t(keys.why, { path: recovery.path })}</p>
-                        {keepsSignIn && (
-                            <p className="break-words">
-                                {t(settingsFile ? 'notice.recoverySignInKept' : 'notice.recoverySignInKeptAndroid')}
-                            </p>
-                        )}
-                        <p className="break-words">{t(keys.next, { path: recovery.path })}</p>
-                        {offered.length > 0 && (
-                            <div className="flex flex-wrap gap-2 pt-1">
-                                {offered.map((action) => (
-                                    <button
-                                        key={action}
-                                        ref={(button) => {
-                                            if (button) actionButtons.current.set(action, button);
-                                            else actionButtons.current.delete(action);
-                                        }}
-                                        type="button"
-                                        className={`btn btn-sm max-sm:min-h-10 ${ACTIONS[action].primary ? 'btn-neutral' : 'btn-outline'}`}
-                                        onClick={() => request(action)}
-                                        disabled={busy !== null}
-                                        aria-busy={busy === action}
-                                    >
-                                        <BusyContent busy={busy === action} label={t(ACTIONS[action].label)} />
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                    <button
-                        type="button"
-                        className="btn btn-sm max-sm:min-h-10"
-                        onClick={() => setDismissedKey(noticeKey(recovery))}
-                    >
-                        {t('errors.dismiss')}
-                    </button>
+                    )}
+                    <p className="break-words">{t(keys.next, { path: recovery.path })}</p>
                 </div>
-            )}
-            {/* The outcome. Its live regions are mounted whether or not there is anything to say, so that what appears in
-                them is announced: progress and success politely, a failure assertively. The Dismiss button is not in
-                either, so that pressing it does not read the message out again. */}
-            <div
-                className={
-                    outcome
-                        ? `alert ${outcome.ok ? 'alert-success' : 'alert-error'} mb-4 text-sm items-start`
-                        : busy && !confirming
-                          ? 'text-xs mb-2'
-                          : undefined
-                }
-            >
-                {/* One element for the two regions: a DaisyUI alert is a grid, and an empty region of its own would take a cell of it. */}
-                <div className="flex-1">
-                    <div role="status" aria-live="polite" aria-atomic="true">
-                        {busy && !confirming && t('notice.recoveryWorking')}
-                        {outcome?.ok && outcomeText(outcome)}
-                    </div>
-                    <div aria-live="assertive" aria-atomic="true">
-                        {outcome && !outcome.ok && outcomeText(outcome)}
-                    </div>
-                </div>
-                {outcome && (
-                    <button type="button" className="btn btn-sm max-sm:min-h-10" onClick={dismissOutcome}>
-                        {t('errors.dismiss')}
-                    </button>
-                )}
-            </div>
-            {confirming && (
-                <ConfirmModal
-                    isOpen
-                    title={t(CONFIRMS[confirming].title)}
-                    working={busy !== null}
-                    problem={null}
-                    onClose={() => setConfirming(null)}
-                    onConfirm={() => void run(confirming)}
-                    confirmLabel={CONFIRMS[confirming].button}
-                    workingLabel="notice.recoveryWorking"
+                <button
+                    type="button"
+                    className="btn btn-sm max-sm:min-h-10"
+                    onClick={() => setDismissedKey(noticeKey(recovery))}
                 >
-                    <p className="break-words">
-                        {t(settingsFile ? CONFIRMS[confirming].body : 'notice.recoveryStartFreshBodyAndroid')}
-                    </p>
-                </ConfirmModal>
-            )}
+                    {t('errors.dismiss')}
+                </button>
+            </div>
         </div>
     );
 }

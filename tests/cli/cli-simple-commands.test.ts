@@ -250,6 +250,7 @@ describe('auth: logout', () => {
         await expect(handleLogout()).resolves.toBe(false);
 
         expect(msgs('error')).toEqual([expect.stringContaining('(the saved settings are not in use)')]);
+        expect(msgs('error')).toEqual([expect.stringContaining('Make config.json readable and writable')]);
     });
 
     test('a logout refused for a reason that carries no message is still told', async () => {

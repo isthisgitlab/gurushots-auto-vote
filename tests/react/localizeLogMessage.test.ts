@@ -6,7 +6,6 @@ import { formatOversleptMessage } from '../../src/ts/core/scheduling/cadenceChai
 import { formatChosenSkipMessage } from '../../src/ts/core/services/autoFill/chosenPhotos';
 import { formatTagSearchFallbackMessage } from '../../src/ts/core/services/autoFill/candidates';
 import { formatOffThemePickMessage } from '../../src/ts/core/services/autoFill/fillLogging';
-import { START_FRESH_BLOCKED } from '../../src/ts/shells/cli/commands/settingsRecovery';
 
 const slots = /\{(\d+)\}/g;
 const noAutomaticIcon = /^(?:$|\s|[=-]|\p{Extended_Pictographic})/u;
@@ -306,7 +305,6 @@ describe('Latvian log messages', () => {
                 formatTagSearchFallbackMessage('autoSubmit', tag, ['stair', 'step'], 'Review the selected photo.'),
                 'saglabājam meklēšanā atrastos foto',
             ] as const,
-            [START_FRESH_BLOCKED, '„sākt no jauna” netiek piedāvāts'] as const,
         ]) {
             // A catalog/emitter drift leaves the line untranslated.
             expect(localizeLogMessage(line)).toContain(fragment);

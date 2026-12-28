@@ -18,7 +18,6 @@ export const logMessages = {
     m048bece425dc: '  Statuss: noklusējums ✅',
     m04c18488457f: '  Katram izaicinājumam: {0}',
     m04fa27240c1c: '{0} Boost pirms miega nav apstiprināts — nākamais cikls pēc pamošanās parādīs, vai tas izdevās',
-    m065982e7178a: 'Uzstādījumi tika importēti no settings.json.',
     m07b32ec5648b: 'Ar --image=<id> norādi iesniegto foto, kuru aizstāt',
     m087bd9db0a73: 'Neizdevās izmantot Boost pirms miega: {0}',
     m090e7427c1fc: 'Balsošanas process',
@@ -123,8 +122,6 @@ export const logMessages = {
         '{0}: izaicinājums {1} izlaists — izvēlētie foto nav iesniedzami (nav piedāvāti, citur izmantoti vai atfiltrēti), ieslēgts „Iesniegt tikai izvēlētos foto” (ārkārtas iesniegšana tomēr aizpilda vietu īsi pirms termiņa). Daži vairs nav bibliotēkā — izņem no saraksta',
     m29a4a27aabbd:
         '⏰ Tuvojas redzamības uzpilde pirms beigu loga izaicinājumā "{0}" — nākamais cikls pēc {1} s (ne vēlāk kā {2} min pirms beigu loga)',
-    m29dd239731c5:
-        'settings.json neizdevās nolasīt, tāpēc „sākt no jauna” netiek piedāvāts. Palaid „settings-recovery retry” tagad vai „settings-recovery start-fresh --force” noklusējumam.',
     m29e6f639d64d: 'Kļūda, apstrādājot preview-swap-photo pieprasījumu:',
     m2a0067d71800: 'Lai iztērētu apmaiņu, palaid vēlreiz: swap-back --challenge={0} --image={1} --yes',
     m2a7d4f8c3e91:
@@ -196,7 +193,6 @@ export const logMessages = {
     m42f218b86441: 'Lietotne tūlīt aizvērsies. Piespiedu iziešana...',
     m43720acfbd52: '=== GuruShots Auto Voter — CLI manuālā balsošana (līdz 100 %) ===',
     m446023c05bef: 'Izlaista nodoma profila "{0}" sākotnējā izveide (šai instalācijai nederīgs)',
-    m448e6fe1f380: 'Uzstādījumi netika importēti no settings.json: nav, ko atzīmēt kā redzētu.',
     m455d2a0b5bb4: '{0}: izvēlētie foto iesniegti — no saraksta izņemti: {1}; uzstādījums tika noņemts',
     m45a520c33383: 'Pieejams atjauninājums:',
     m463ef69443aa: '📋 Atrasti apstrādājamie izaicinājumi: {0}',
@@ -358,7 +354,6 @@ export const logMessages = {
     m8439c6f65a76: 'Uzstādīta globālā noklusējuma vērtība {0} = {1}',
     m84415f2cbc69: '💡 Saglabā ar komandu: save-profile "<name>" --challenge=<id>',
     m844dabcb9866: 'Manuālā iesniegšana: izvēlēto foto ir {0}, bet izaicinājumā {2} brīvu vietu ir tikai {1}',
-    m857b188b49a2: 'Atkopšana neizdevās; iemeslu skaties žurnālā (logs --settings)',
     m85836b7eb267: 'Neizdevās atsvaidzināt Capacitor {0}:',
     m85cc53234d4e: 'Ierīce pāriet miega režīmā — mēģina izmantot Boost izaicinājumā {0} tūlīt (termiņš jau pienācis)',
     m86c75225f4ff: 'Norādīta nederīga redzamības vērtība',
@@ -478,7 +473,6 @@ export const logMessages = {
     ma74b7d44e5d6: 'Kļūda, apstrādājot get-member-challenges pieprasījumu:',
     ma756637d0a9e: 'Neizdevās importēt settings.json: {0}',
     ma7843a2f8271: 'Atsakās saglabāt entryIds izaicinājumam {0}: {1}',
-    ma87a6c919dfd: 'Uzstādījumi netika importēti no settings.json.',
     ma9133ae7775d: 'Profils nav atrasts: "{0}"',
     maa2d3401e212:
         '{0} Nevienam foto nevar izmantot Boost (katram foto ir Turbo vai tas ir piesprausts Turbo) — Boost izlaists',
@@ -664,7 +658,6 @@ export const logMessages = {
     me31ce9ce699f: '{0} „Tikai manuāli” ir izslēgts — automātiskie noteikumi atsākas',
     me438c2d3abfc:
         '{0} Jauna foto iesniegšana Turbo izmantošanai: katram foto ir Boost vai tas ir piesprausts Boost — Turbo izlaists',
-    me4955e638fd2: 'Importa pārskats ir atzīmēts kā redzēts.',
     me4e3ea625618:
         '⏰ Tuvojas redzamības uzpilde pirms Boost izaicinājumā "{0}" — nākamais cikls pēc {1} s (ne vēlāk kā {2} min pirms Boost)',
     me518785e7e2f: '❌ {0} Balsošanas kļūda:',
@@ -749,7 +742,6 @@ export const logMessages = {
     mfc0b414e188a: '✅ Manuālās balsis veiksmīgi iesniegtas',
     mfc49c99b5a5f: 'Atjauninājums lejupielādēts:',
     mfc891bf16e59: 'Neizdevās apmainīt foto: {0}',
-    mfdbe0d211902: 'Kļūda, apstrādājot {0} pieprasījumu:',
     mfdce420e559a: 'Manuālā iesniegšana: kāds no izvēlētajiem foto jau ir iesniegts izaicinājumā {0}',
     mfdf8dd6a7033:
         '{0} Jauna foto iesniegšana Turbo izmantošanai: nevar iesniegt jaunu foto, un citu foto nav — Turbo izlaists',

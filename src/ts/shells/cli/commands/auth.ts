@@ -96,7 +96,7 @@ const handleLogout = async (): Promise<boolean> => {
         logger
             .withCategory('authentication')
             .error(
-                `Logout was not saved (${errorMessage(error) === LOGOUT_NOT_SAVED ? 'the saved settings are not in use' : (errorMessage(error) ?? 'unknown error')}); you are still logged in. Fix the settings (see settings-recovery) and run logout again`,
+                `Logout was not saved (${errorMessage(error) === LOGOUT_NOT_SAVED ? 'the saved settings are not in use' : (errorMessage(error) ?? 'unknown error')}); you are still logged in. Make config.json readable and writable, then run logout again`,
             );
         return false;
     }

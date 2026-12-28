@@ -178,19 +178,6 @@ describe('a chip whose accessible name starts with the text it shows (WCAG 2.5.3
     });
 });
 
-describe('the import date sentence ends in one full stop', () => {
-    // lv-LV writes a date with its own trailing full stop ("16.10.2026."), so the Latvian sentence must not add another.
-    test.each([
-        ['en-GB', english.about.importAt],
-        ['lv-LV', latvian.about.importAt],
-    ])('%s: the sentence after the date ends in a single full stop', (locale, sentence) => {
-        const date = new Date('2026-10-16T03:18:00Z').toLocaleDateString(locale);
-        const text = sentence.replace('{date}', date);
-        expect(text.endsWith('.')).toBe(true);
-        expect(text.endsWith('..')).toBe(false);
-    });
-});
-
 describe('the simulation assumption wording reads as a sentence after the operation', () => {
     const fillVars = (template: string, vars: Record<string, string>) =>
         template.replace(/\{(\w+)\}/g, (_match, name: string) => vars[name] ?? '');

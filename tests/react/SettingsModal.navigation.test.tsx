@@ -160,7 +160,6 @@ beforeEach(() => {
     mockApi.getTitleProfile.mockReset().mockResolvedValue(null);
     mockApi.getChallengeOverrides.mockReset().mockResolvedValue({});
     mockApi.replaceChallengeOverrides.mockReset().mockResolvedValue(true);
-    mockApi.getImportReport.mockReset().mockResolvedValue(invalid(undefined));
     window.api.checkScenario = invalid(jest.fn(async () => ({ success: true })));
     window.api.saveScenario = invalid(jest.fn(async () => ({ success: true })));
 });
@@ -563,34 +562,6 @@ describe('SettingsModal — filter', () => {
         expect(isHidden(reliability)).toBe(false);
         const checkFrequency = screen.getByLabelText('app.checkFrequencyMin').closest('.rounded-box') as HTMLElement;
         expect(isHidden(checkFrequency)).toBe(true);
-    });
-
-    test('the import heading is a name only while a report is shown', async () => {
-        mockApi.getImportReport.mockResolvedValue(
-            invalid({
-                success: true,
-                report: { at: '2026-10-16T09:00:00.000Z', refsBlocked: [], acknowledged: true },
-            }),
-        );
-        await openSettings();
-        await screen.findByRole('heading', { name: 'about.importTitle' });
-
-        typeFilter('about.importTitle');
-        expect(tabNames()).toEqual(['app.applicationSettings']);
-        const aboutBlock = screen.getByText('about.title').parentElement as HTMLElement;
-        expect(isHidden(aboutBlock)).toBe(false);
-    });
-
-    test('without a report the import heading matches nothing', async () => {
-        await openSettings();
-        typeFilter('about.importTitle');
-        expect(tabNames()).toHaveLength(0);
-        expect(screen.getByText('app.settingsNoMatch')).toBeTruthy();
-    });
-
-    test('a closed modal does not read the import report', () => {
-        render(<SettingsModal isOpen={false} onClose={onClose} />);
-        expect(mockApi.getImportReport).not.toHaveBeenCalled();
     });
 
     test('a blank filter is no filter', async () => {
