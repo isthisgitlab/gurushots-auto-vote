@@ -1,8 +1,7 @@
 /**
  * Corrupt and unreadable configuration files, against a real temp directory: a file that does not parse is set aside
- * once and defaults apply (saves then work), and a settings.json beside it is not imported over that (the one-time
- * import is in config-import.test.ts); a file that cannot be read is never overwritten while that lasts. Saves replace
- * the file atomically.
+ * once and defaults apply (saves then work), and a settings.json beside it is left as it is; a file that cannot be read
+ * is never overwritten while that lasts. Saves replace the file atomically.
  */
 
 // A partial mock of the real fs (a builtin's exports are not spy-able as is), so
@@ -114,7 +113,7 @@ describe('settings recovery (real fs)', () => {
             expect(backups()).toHaveLength(1);
         });
 
-        test('a settings.json beside it is not imported over it, now or at the next start', () => {
+        test('a settings.json beside it is left as it is, now and at the next start', () => {
             const oneX = JSON.stringify({ theme: 'dark', timezone: 'UTC' });
             fs.writeFileSync(legacyFile, oneX);
             fs.writeFileSync(settingsFile, '{not json');
@@ -124,7 +123,7 @@ describe('settings recovery (real fs)', () => {
             expect(settings.getSettingsRecovery()?.code).toBe('settings-corrupt');
             expect(fs.existsSync(settingsFile)).toBe(false);
 
-            // A later start finds no configuration, only the set-aside copy: the glob keeps the import away.
+            // A later start finds no configuration: the defaults again.
             loadFresh();
             expect(settings.loadSettings()).toEqual(settings.getDefaultSettings());
             expect(fs.existsSync(settingsFile)).toBe(false);
@@ -295,7 +294,7 @@ describe('settings recovery (real fs)', () => {
             fs.linkSync(settingsFile, before);
             expect(settings.setSetting('theme', 'light')).toBe(true);
 
-            expect(fs.readdirSync(userData).sort()).toEqual(['config.json', 'v2-import.json']);
+            expect(fs.readdirSync(userData)).toEqual(['config.json']);
             expect(parseJsonObject(fs.readFileSync(before, 'utf8')).app).toEqual(
                 expect.objectContaining({ theme: 'dark' }),
             );

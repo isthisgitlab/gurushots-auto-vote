@@ -5,8 +5,7 @@
  * writes (`readKey` / `writeKey`) with the per-key memory cache and the
  * failed-reads registry, the compare-and-write of a shared key
  * (`compareAndWriteKey`), and the settings file through the bridge's own
- * `read` / `write` pair (the dedicated bridge) or the keyed calls. Where the
- * key is not shared, a change is made and saved in one step (core's writeNow
+ * `read` / `write` pair. Where the key is not shared, a change is made and saved in one step (core's writeNow
  * over this transport's own operations); hydrate and flush are no-ops — the
  * bridge read is the store.
  *
@@ -25,7 +24,7 @@ import type {
     SettingsFileWiring,
     SettingsStoreRef,
 } from '../../core/platform/port';
-import type { WriteIfAbsentResult, WriteResult } from '../../core/settings/storageTypes';
+import type { WriteResult } from '../../core/settings/storageTypes';
 import type { AndroidHeadlessStore, HeadlessSettingsBridge } from '../../core/types/settings';
 import type { ThroughResult } from '../../core/types/stores';
 
@@ -94,39 +93,6 @@ const writeHeadlessKey = (prefKey: string, data: string, strict: boolean): void 
 // How often a change made against a shared store is made again on what another writer saved meanwhile, before it
 // is given up as not saved.
 const MAX_ATTEMPTS = 5;
-
-/** The native side of one settings key: read it (the text the next write is a change of), and save a change of it. */
-type KeyedRefusal = ReturnType<NonNullable<AndroidHeadlessStore['lastWriteRefusal']>>;
-
-// What each key reached through the keyed calls was last read as: the text its next write is a change of.
-const keyedReads = new Map<string, string | null>();
-
-/**
- * One settings key reached through the bridge's keyed calls (`readKey` / `compareAndWriteKey`), with the semantics of
- * the dedicated `read` / `write` pair: a write saves only while the key still holds what the latest read of it
- * answered. Throws when the bridge has no keyed calls.
- */
-const keyedSettingsBridge = (prefKey: string): HeadlessSettingsBridge => {
-    const bridge = headlessStore();
-    if (!bridge?.readKey || !bridge.compareAndWriteKey) throw new Error('no bridge to read the settings through');
-    const { readKey, compareAndWriteKey } = bridge;
-    let refusal: KeyedRefusal = '';
-    return {
-        read: () => {
-            const text = readKey.call(bridge, prefKey);
-            keyedReads.set(prefKey, text);
-            return text;
-        },
-        write: (data) => {
-            const expected = keyedReads.get(prefKey) ?? '';
-            const saved = compareAndWriteKey.call(bridge, prefKey, expected, data);
-            if (saved) keyedReads.set(prefKey, data);
-            refusal = saved ? '' : readKey.call(bridge, prefKey) === expected ? 'refused' : 'conflict';
-            return saved;
-        },
-        lastWriteRefusal: () => refusal,
-    };
-};
 
 /**
  * Saves the settings text `ours`, made from `base` (what this context last read), through the bridge's `write`, which
@@ -214,46 +180,6 @@ const writeThroughHeadlessStore = (
     return { ok: true };
 };
 
-// The Android background service's writeIfAbsent: the native compare-and-write decides which of the two contexts (the
-// app window and this service) is first; the other finds what the first saved (`exists`, with the text) and has
-// nothing to write.
-const writeIfAbsentThroughHeadlessStore = (
-    state: { headlessBase: string | null },
-    bridge: () => HeadlessSettingsBridge | undefined,
-    data: string,
-): WriteIfAbsentResult => {
-    try {
-        const answer = bridge();
-        if (!answer) {
-            state.headlessBase = data;
-            return { outcome: 'saved' };
-        }
-        if (answer.write(data) !== false) {
-            state.headlessBase = data;
-            return { outcome: 'saved' };
-        }
-        const current = answer.read();
-        if (current !== null) {
-            state.headlessBase = current;
-            return { outcome: 'exists', current };
-        }
-        logger()
-            .withCategory('settings')
-            .error(`Headless store refused the settings write (${answer.lastWriteRefusal?.() || 'refused'})`, null);
-    } catch (err) {
-        logger().withCategory('settings').error('Headless store write failed:', err);
-    }
-    return { outcome: 'failed' };
-};
-
-// The bridge pair this file's reads and writes go through on Android: the background service reaches its key through
-// the bridge's own read/write pair; the app window's files go through the keyed calls. Both sides are resolved per
-// call, as the factory's inline bridge did.
-const makeFileBridge = (dedicatedBridge: boolean, prefKey: string): (() => HeadlessSettingsBridge | undefined) => {
-    if (dedicatedBridge) return () => headlessStore();
-    return () => keyedSettingsBridge(prefKey);
-};
-
 // The generic JSON store's bridge transport. `flags.shared` marks a key the
 // app window writes too: its change is saved by the native compare-and-write
 // (headlessUpdate), so no change is erased; the rest go through writeNow.
@@ -290,20 +216,17 @@ const jsonStoreTransport = (ref: SettingsStoreRef, flags: { strict: boolean; sha
 const settingsFileTransport = (ref: SettingsStoreRef, wiring: SettingsFileWiring): SettingsFileTransport => {
     // The text the JS last read from the native store: the text its next write is a change of.
     const state = { headlessBase: null as string | null };
-    const bridge = makeFileBridge(wiring.dedicatedBridge, ref.prefKey);
     return {
         readRaw: () => {
             // Read from the native bridge backed by the same store the app's
             // @capacitor/preferences uses, so the token and settings stay in sync between app and background.
-            state.headlessBase = bridge()?.read() || null;
+            state.headlessBase = headlessStore()?.read() || null;
             return state.headlessBase;
         },
-        write: (data) => writeThroughHeadlessStore(state, bridge, wiring.rebase, data),
-        writeIfAbsent: (data) => writeIfAbsentThroughHeadlessStore(state, bridge, data),
+        write: (data) => writeThroughHeadlessStore(state, headlessStore, wiring.rebase, data),
         location: () => ref.prefKey,
         isLoaded: () => headlessStore() !== undefined,
         isPersisted: () => true,
-        hasQuarantined: () => false,
         quarantineRaw: () => ({
             ok: false,
             error: 'the background service cannot set an unusable settings value aside',

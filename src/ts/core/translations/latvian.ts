@@ -2285,29 +2285,6 @@ export const notice: typeof english.notice = {
         'Lietotne nevarēja nolasīt saglabātos uzstādījumus. Iespējams, ierīces krātuve ir aizņemta vai pilna.',
     recoveryUnreadableNextAndroid:
         'Restartē lietotni. Nekas netika pārrakstīts, un saglabāšana paliek izslēgta, kamēr uzstādījumus nevar nolasīt. Ja tas atkārtojas, sadaļā „Lietotnes uzstādījumi” → „Par lietotni un datiem” izmanto „Dzēst visus vietējos datus”, lai sāktu ar noklusētajiem uzstādījumiem.',
-    recoveryImportWhat:
-        'Tavus uzstādījumus no settings.json neizdevās importēt, tāpēc uzstādījumu saglabāšana ir izslēgta un lietotne izmanto noklusētos uzstādījumus.',
-    recoveryImportWhatAndroid:
-        'Tavus saglabātos uzstādījumus neizdevās importēt, tāpēc uzstādījumu saglabāšana ir izslēgta un lietotne izmanto noklusētos uzstādījumus.',
-    recoveryImportWhy:
-        'Failu settings.json šeit: {path} pašlaik neizdevās nolasīt. Iespējams, to izmanto cita programma vai saglabāšana neizdevās.',
-    recoveryImportNext:
-        'Nekas netika pārrakstīts. Aizver citas programmas, kas izmanto šo failu, un pārbaudi, vai lietotne var to nolasīt un rakstīt tā mapē, tad restartē lietotni. Palaišanas laikā lietotne mēģinās importēt vēlreiz.',
-    recoveryImportWhyAndroid: 'Saglabātos uzstādījumus šobrīd neizdevās nolasīt.',
-    recoveryImportNextAndroid:
-        'Restartē lietotni, lai mēģinātu vēlreiz. Nekas netika pārrakstīts, un uzstādījumu saglabāšana paliek izslēgta, līdz importēšana izdodas. Ja tas atkārtojas, sadaļā „Lietotnes uzstādījumi” → „Par lietotni un datiem” izmanto „Dzēst visus vietējos datus”, lai sāktu ar noklusētajiem uzstādījumiem.',
-    recoveryImportSettledWhat:
-        'Tavus uzstādījumus no settings.json neizdevās importēt, tāpēc lietotne to vietā saglabāja noklusētos uzstādījumus.',
-    recoveryImportSettledWhatAndroid:
-        'Tavus saglabātos uzstādījumus neizdevās importēt, tāpēc lietotne to vietā saglabāja noklusētos uzstādījumus.',
-    recoveryImportWhyCorrupt:
-        'Fails nav nolasāms uzstādījumu fails. Tas ir paturēts, kāds ir, un importēšana pēc savas iniciatīvas vairs netiek mēģināta.',
-    recoveryImportWhyMigration:
-        'Tajā esošos uzstādījumus nevar pārveidot uz pašreizējo uzstādījumu formātu. Fails ir paturēts, kāds ir, un importēšana pēc savas iniciatīvas vairs netiek mēģināta.',
-    recoveryImportSettledNext:
-        'Lai importētu savus uzstādījumus pēc settings.json salabošanas, aizver lietotni. Mapē, kurā atrodas settings.json ({path}), izdzēs config.json un v2-import.json. Pārvieto no šīs mapes arī visas config.json.corrupt-… kopijas. Failu settings.json atstāj šajā mapē. Palaid lietotni vēlreiz. Nākamajā palaišanā tā vienreiz importēs salaboto failu. Importētie uzstādījumi aizstās līdz tam lietotos uzstādījumus, arī visas izmaiņas kopš noklusēto uzstādījumu saglabāšanas un pašreizējos pieteikšanās datus.',
-    recoveryImportSettledNextAndroid:
-        'Lietotne izmanto noklusētos uzstādījumus. Iestati savus vēlreiz; jaunus uzstādījumus vari saglabāt kā parasti.',
     recoverySignInKept:
         'Bojātajā kopijā joprojām var būt pieteikšanās dati, arī pēc izrakstīšanās. Izdzēs to, kad tā vairs nav vajadzīga.',
     recoverySignInKeptAndroid: 'Bojātajā kopijā joprojām var būt pieteikšanās dati, arī pēc izrakstīšanās.',

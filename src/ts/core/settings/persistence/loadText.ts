@@ -26,7 +26,6 @@ export const _recoverCorrupt = (raw: string, reason: string): ConfigV2 => {
     const moved = storage.quarantineRaw(raw);
     if (!moved.ok) {
         return _blockWrites(
-            'settings-unreadable',
             `the unusable settings (${reason}) could not be set aside: ${moved.error}`,
             storage.location(),
         );
@@ -45,7 +44,6 @@ export const _recoverCorrupt = (raw: string, reason: string): ConfigV2 => {
                 state.lastQuarantinedRaw = null;
                 state.corruptBackupPath = null;
                 _blockWrites(
-                    'settings-unreadable',
                     'the unusable settings could not be set aside: Preferences refused the copy',
                     storage.location(),
                 );
@@ -74,15 +72,11 @@ export const _interpretSettings = (settingsData: string, parsed: object, stored:
             logger.withCategory('settings').warning(warning);
         }
     }
-    // A configuration only shown by the cache until its queued write lands (an import in the Android window) is no proof
-    // that anything works: the block stands until it is stored, and so does a failure the defaults were stored for —
-    // they carry the failure in their import record, and the notice says so until the user acts or the process ends.
+    // A configuration only shown by the cache until its queued write lands (the Android window) is no proof that
+    // anything works: the block stands until it is stored.
     if (stored) {
         _unblock();
-        if (!state.importPermanent) {
-            state.importFailure = null;
-            state.lastBlockedLog = null;
-        }
+        state.lastBlockedLog = null;
     }
     return config;
 };

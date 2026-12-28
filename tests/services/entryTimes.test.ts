@@ -433,6 +433,19 @@ describe('withEntryTimes', () => {
         consume.mockRestore();
     });
 
+    test('a failure to record the photo pool progress is logged and the submit result is unchanged', async () => {
+        const record = jest.spyOn(settings, 'recordPhotoPoolEvents').mockImplementation(() => {
+            throw new Error('settings down');
+        });
+        const { submitToChallenge } = wrapped(ok, ok, createMemoryEntryAgeLedger());
+
+        await expect(submitToChallenge(7, ['a'], 'tok')).resolves.toBe(ok);
+
+        expect(record).toHaveBeenCalledWith(7, { consume: ['a'], reserve: [] });
+        expect(warnings()).toEqual(['photo pool progress not recorded (Error)']);
+        record.mockRestore();
+    });
+
     test('a ledger-mark failure does not skip the consumption: the guards are separate', async () => {
         settings.rememberChallengeTitles([{ id: 7, title: 'Show' }]);
         settings.setChallengeOverride('chosenPhotos', '7', ['a', 'keep']);

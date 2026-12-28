@@ -13,9 +13,6 @@ import { getAppName } from '../platform/appIdentity';
 // the ONE implementation shared with the logger, so logs and settings can never land in different directories.
 const getSettingsPath = () => path.join(platform().paths.userData(), 'config.json');
 
-// The `settings.json` the configuration is imported from, beside it.
-const getLegacySettingsPath = () => path.join(path.dirname(getSettingsPath()), 'settings.json');
-
 /**
  * Determine the default mock setting based on environment.
  * Dev wins over prod when both signals are set; default is prod (mock disabled).
@@ -53,4 +50,4 @@ const getEnvironmentInfo = () => {
     };
 };
 
-export { getSettingsPath, getLegacySettingsPath, getDefaultMockSetting, getUserDataPath, getEnvironmentInfo };
+export { getSettingsPath, getDefaultMockSetting, getUserDataPath, getEnvironmentInfo };

@@ -1,48 +1,30 @@
 /**
  * Load/save mechanics of the configuration over the storage adapter: read +
- * validation + fill over the defaults, the one-time import of `settings.json`
- * when there is no configuration yet, whole-config save, `app` / `auth` key
+ * validation + fill over the defaults, whole-config save, `app` / `auth` key
  * accessors, window bounds, and the recovery states of a configuration that
  * cannot be used. Sole owner of the load-time re-entry guards; the persisted
  * bytes themselves (and Capacitor's write-behind cache) are owned by storage.ts.
- * The guards' state is the object in `persistence/state.ts`, and the load and
- * import writers are its `persistence/` siblings (`types`, `blocking`,
- * `loadText`, `importFlow`) — every caller imports this module only.
+ * The guards' state is the object in `persistence/state.ts`, and the load
+ * writers are its `persistence/` siblings (`types`, `blocking`, `loadText`) —
+ * every caller imports this module only.
  */
 
 import * as logger from '../logger';
-import {
-    getSaveDroppedCause,
-    getSaveDroppedSerial,
-    isSaveDropped,
-    legacyStorage,
-    onSaveDroppedChange,
-    storage,
-} from './storage';
+import { getSaveDroppedCause, getSaveDroppedSerial, isSaveDropped, onSaveDroppedChange, storage } from './storage';
 import type { QueuedWriteOutcome, SaveDroppedCause } from './storage';
 import { errorMessage } from '../errorMessage';
 import { simulationScope } from '../simulationScope';
 import { getDefaultSettings } from './defaults';
 import { isAuthKey, isPrototypeKey } from './loadValidation';
-import { retryLegacyImport, startFreshConfig } from './legacyImport';
-import type { ImportOutcome } from './legacyImport';
-import { updateImported } from './importedRecord';
-import { flushPendingMarkerChanges } from './importMarker';
 import { oneLine } from '../format/logSafe';
-import { _blockWrites, _storesLoaded, clearBlocked } from './persistence/blocking';
-import { _importFailed, _importFailedLater, _loadWithoutConfig } from './persistence/importFlow';
+import { _blockWrites, _loadDefaults, _storesLoaded, _unblock } from './persistence/blocking';
 import { _loadFromText } from './persistence/loadText';
 import { _refusedKey } from './persistence/types';
 import { state } from './persistence/state';
 
-import type { ConfigApp, ConfigAuthV2, ConfigV2, ImportRef } from '../types/config';
+import type { ConfigApp, ConfigAuthV2, ConfigV2 } from '../types/config';
 import type { WindowBounds, WindowType } from '../types/settings';
 import type { SettingsRecovery } from './persistence/types';
-
-/**
- * What the import left unresolved: `refsBlocked` holds a reference as the user knows its parts, or the text an earlier build stored.
- */
-type ImportReport = { at: string; refsBlocked: Array<string | ImportRef>; acknowledged: boolean };
 
 /**
  * A change the app window made to the settings that could not be saved (Android: the background service kept changing
@@ -53,7 +35,7 @@ type ImportReport = { at: string; refsBlocked: Array<string | ImportRef>; acknow
 type SettingsSaveDropped = { code: 'settings-save-dropped'; path: string; cause: SaveDroppedCause; serial: number };
 
 /**
- * Load the configuration from the userData directory (on the first load without one, importing `settings.json`).
+ * Load the configuration from the userData directory (the defaults when there is none).
  */
 const loadSettings = (): ConfigV2 => {
     const stored = loadStoredSettings();
@@ -68,9 +50,14 @@ const loadStoredSettings = (): ConfigV2 => {
         // on Android; Electron/CLI hit fs synchronously. Falsy when no file exists.
         settingsData = storage.readRaw();
     } catch (error) {
-        return _blockWrites('settings-unreadable', errorMessage(error) ?? 'unknown error', storage.location());
+        return _blockWrites(errorMessage(error) ?? 'unknown error', storage.location());
     }
-    return settingsData ? _loadFromText(settingsData, storage.isPersisted()) : _loadWithoutConfig();
+    if (settingsData) return _loadFromText(settingsData, storage.isPersisted());
+    // Stores not read yet (the Android window before it hydrates): nothing is wrong with the settings, they are just
+    // not there to be read; the defaults answer, and the read is made again once they are.
+    if (!_storesLoaded()) return getDefaultSettings();
+    _unblock();
+    return _loadDefaults('No settings file found, loaded default settings with keys');
 };
 
 /**
@@ -80,14 +67,6 @@ const getSettingsRecovery = (): SettingsRecovery | null => {
     if (state.blocked) return state.blocked;
     if (state.corruptBackupPath !== null)
         return { code: 'settings-corrupt', path: state.corruptBackupPath, blocking: false };
-    if (state.importFailure !== null && state.importPermanent) {
-        return {
-            code: 'settings-import-failed',
-            path: legacyStorage.location(),
-            blocking: false,
-            detail: state.importFailure.reason,
-        };
-    }
     return null;
 };
 
@@ -131,10 +110,7 @@ const _persist = (config: ConfigV2): Persisted => {
             );
         return { ok: false };
     }
-    const written = storage.write(JSON.stringify({ ...config, version: 2 }, null, 2));
-    // Changes of the marker that could not be made before are made again.
-    if (written.ok) flushPendingMarkerChanges();
-    return written;
+    return storage.write(JSON.stringify({ ...config, version: 2 }, null, 2));
 };
 
 /**
@@ -232,102 +208,6 @@ const getWindowBounds = (windowType: WindowType): WindowBounds => {
     return windowBounds[windowType];
 };
 
-/**
- * What a recovery action came to: the failure it ran into leaves the state as it was, except that a configuration
- * that is no longer there blocks saves (the import is what is missing). Never throws.
- */
-const _recovered = (run: () => ImportOutcome, after?: (outcome: ImportOutcome) => void): boolean => {
-    try {
-        const outcome = run();
-        if (outcome.ok) {
-            state.importFailure = null;
-            state.importPermanent = false;
-            state.importSettled = false;
-            state.lastBlockedLog = null;
-            clearBlocked();
-            after?.(outcome);
-            return true;
-        }
-        logger
-            .withCategory('settings')
-            .error(`settings.json could not be imported (${outcome.reason}): ${outcome.detail}`);
-        if (storage.readRaw() === null) _importFailed(outcome);
-    } catch (error) {
-        logger
-            .withCategory('settings')
-            .error(`settings.json could not be imported: ${errorMessage(error) ?? 'unknown error'}`);
-    }
-    return false;
-};
-
-/**
- * Import `settings.json` again after it failed (the file was fixed, or has loaded since): the operation that failed,
- * run as the explicit import it is whatever the marker says.
- *
- * @returns whether a configuration is stored now, and `adopted` when one was in place already: nothing was imported
- */
-const retryImportDetailed = (): { ok: boolean; adopted?: true } => {
-    let adopted = false;
-    const ok = _recovered(
-        () => {
-            const outcome = retryLegacyImport(_importFailedLater);
-            adopted = outcome.ok && outcome.kind === 'adopted';
-            return outcome;
-        },
-        () => {
-            // Either retry outcome puts a configuration in use, so the corrupt notice no longer applies.
-            state.corruptBackupPath = null;
-        },
-    );
-    return { ok, ...(adopted ? { adopted: true } : {}) };
-};
-
-/**
- * `retryImportDetailed`, for the caller that wants to know only whether a configuration is stored now.
- */
-const retryImport = (): boolean => retryImportDetailed().ok;
-
-/**
- * Begin with a default configuration instead of importing: `settings.json` is not imported, now or later unasked, and
- * is left as it is. A configuration that is there already is left as it is too.
- *
- * @returns whether the configuration was written, and `adopted` when one was in place already (another context saved
- *   it meanwhile): nothing was reset
- */
-const startFreshDetailed = (): { ok: boolean; adopted?: true } => {
-    let adopted = false;
-    const ok = _recovered(() => {
-        const outcome = startFreshConfig(_importFailedLater);
-        adopted = outcome.ok && outcome.kind === 'adopted';
-        return outcome;
-    });
-    return { ok, ...(adopted ? { adopted: true } : {}) };
-};
-
-/**
- * `startFreshDetailed`, for the caller that wants to know only whether the configuration was written.
- */
-const startFresh = (): boolean => startFreshDetailed().ok;
-
-/**
- * What the import left unresolved, or null when the configuration was not imported from a `settings.json` (an import
- * that failed is not an import). The report stays after it is acknowledged (About and data shows it).
- */
-const getImportReport = (): ImportReport | null => {
-    const { imported } = loadSettings();
-    return imported && imported.failure === undefined
-        ? { at: imported.at, refsBlocked: [...imported.report.refsBlocked], acknowledged: imported.acknowledged }
-        : null;
-};
-
-/**
- * Mark the import report as seen.
- *
- * @returns whether it is recorded as acknowledged
- */
-const acknowledgeImportReport = (): boolean =>
-    updateImported((record) => (record.acknowledged ? null : { ...record, acknowledged: true }));
-
 export type { SettingsRecovery };
 export {
     getSettingsRecovery,
@@ -343,10 +223,4 @@ export {
     setSetting,
     saveWindowBounds,
     getWindowBounds,
-    retryImport,
-    retryImportDetailed,
-    startFresh,
-    startFreshDetailed,
-    getImportReport,
-    acknowledgeImportReport,
 };

@@ -10,8 +10,7 @@
  * synchronously so consumers see the new value immediately, then fire
  * an async write-behind so the next launch sees the change.
  *
- * Two files go through the same transport (`createSettingsFile`): the configuration (`storage`: read, saved, set
- * aside when it is unusable) and `settings.json` (`legacyStorage`: read for the one-time import).
+ * The configuration goes through `createSettingsFile` (`storage`: read, saved, set aside when it is unusable).
  *
  * The platform work — the per-file state, the write queue and the write protocol of each family — is the
  * SettingsFileTransport the platform's storage member builds per file (src/ts/core/platform/port.ts); this factory keeps
@@ -30,13 +29,7 @@ import {
 } from './jsonStore';
 import { rebaseConfigText } from './settingsMerge';
 import { refuseInSimulation } from '../simulationScope';
-import {
-    getDefaultMockSetting,
-    getEnvironmentInfo,
-    getLegacySettingsPath,
-    getSettingsPath,
-    getUserDataPath,
-} from './userDataPaths';
+import { getDefaultMockSetting, getEnvironmentInfo, getSettingsPath, getUserDataPath } from './userDataPaths';
 import {
     causeOf,
     getDroppedAfter,
@@ -52,7 +45,7 @@ import {
 import type { SettingsFileTransport, SettingsStoreRef } from '../platform/port';
 import type { DroppedSaveOps } from './saveDropped';
 import type { RawJsonStore, ThroughResult } from '../types/stores';
-import type { QuarantineResult, SettingsFileOptions, WriteIfAbsentResult, WriteResult } from './storageTypes';
+import type { QuarantineResult, SettingsFileOptions, WriteResult } from './storageTypes';
 
 /**
  * Writes to `target` a text made from its current one, saved before anything can read it where that takes a moment (the
@@ -69,7 +62,7 @@ const throughStore = async (
     return 'saved';
 };
 
-/** The Preferences key of the settings.json blob (what `settings.json` is on a desktop). */
+/** The Preferences key of the blob that is `settings.json` on a desktop: "Delete all local data" removes it. */
 const LEGACY_SETTINGS_KEY = 'gurushots-settings';
 /** The Preferences key of the configuration (what `config.json` is on a desktop). */
 const CONFIG_KEY = 'gurushots-config';
@@ -79,29 +72,32 @@ const CONFIG_KEY = 'gurushots-config';
 // it at call time for the backup-key naming.
 const CORRUPT_SUFFIX = '_corrupt';
 
-// A copy a `settings.json` that could not be imported was kept under by an older build: wiped with the rest.
+// A copy of `settings.json` an older build kept under this suffix: wiped with the rest.
 const UNIMPORTABLE_SUFFIX = '_unimportable';
 
 const createSettingsFile = (options: SettingsFileOptions) => {
-    const { fileName, prefKey, filePath, rebase, dedicatedBridge, reportsDroppedSaves } = options;
+    const { fileName, prefKey, filePath, rebase } = options;
 
     // The sweep policy of a settings file: the temp files an earlier crash left beside it are swept before the first
     // write only, never on a read.
     const ref: SettingsStoreRef = { prefKey, filePath, sweep: 'write' };
 
-    // The dropped-save reporting of this file (the configuration's only), handed to the family transport.
-    const droppedSaves: DroppedSaveOps | null = reportsDroppedSaves
-        ? { getAfter: getDroppedAfter, markAfter: markDroppedAfter, setDropped: setSaveDropped, causeOf }
-        : null;
+    // The dropped-save reporting of this file, handed to the family transport.
+    const droppedSaves: DroppedSaveOps = {
+        getAfter: getDroppedAfter,
+        markAfter: markDroppedAfter,
+        setDropped: setSaveDropped,
+        causeOf,
+    };
 
     // The transport is built as the file is created, where a platform stands. A module imported where none is
     // installed (a renderer bundle reaches these files, and no port is installed there) builds it on the file's
     // first use.
     let transport: SettingsFileTransport | null = null;
     const of = (): SettingsFileTransport =>
-        (transport ??= platform().storage.settingsFile(ref, { rebase, dedicatedBridge, droppedSaves }));
+        (transport ??= platform().storage.settingsFile(ref, { rebase, droppedSaves }));
     const installed = installedPlatform();
-    if (installed) transport = installed.storage.settingsFile(ref, { rebase, dedicatedBridge, droppedSaves });
+    if (installed) transport = installed.storage.settingsFile(ref, { rebase, droppedSaves });
 
     return {
         readRaw: (): string | null => of().readRaw(),
@@ -114,14 +110,9 @@ const createSettingsFile = (options: SettingsFileOptions) => {
             refuseInSimulation('a settings write');
             return areWritesRefused() ? false : of().write(data).ok;
         },
-        writeIfAbsent: (data: string): WriteIfAbsentResult => {
-            refuseInSimulation('a settings write');
-            return areWritesRefused() ? { outcome: 'failed' } : of().writeIfAbsent(data);
-        },
         location: (): string => of().location(),
         isLoaded: (): boolean => of().isLoaded(),
         isPersisted: (): boolean => of().isPersisted(),
-        hasQuarantined: (): boolean => of().hasQuarantined(),
         quarantineRaw: (raw: string): QuarantineResult => {
             refuseInSimulation('a settings write');
             return of().quarantineRaw(raw);
@@ -141,20 +132,6 @@ const storage = createSettingsFile({
     prefKey: CONFIG_KEY,
     filePath: getSettingsPath,
     rebase: rebaseConfigText,
-    dedicatedBridge: true,
-    reportsDroppedSaves: true,
-});
-
-/**
- * `settings.json` (`gurushots-settings`): read for the one-time import of the settings it holds.
- */
-const legacyStorage = createSettingsFile({
-    fileName: 'settings.json',
-    prefKey: LEGACY_SETTINGS_KEY,
-    filePath: getLegacySettingsPath,
-    rebase: (_base, ours) => ours,
-    dedicatedBridge: false,
-    reportsDroppedSaves: false,
 });
 
 /**
@@ -164,7 +141,7 @@ const legacyStorage = createSettingsFile({
  * Electron/CLI where the fs path serves reads directly.
  */
 const initializeAsync = async () => {
-    await Promise.all([storage.initializeAsync(), legacyStorage.initializeAsync()]);
+    await storage.initializeAsync();
 };
 
 /**
@@ -178,7 +155,7 @@ const initializeAsync = async () => {
  * initial already-resolved promise and awaiting it is an immediate no-op.
  */
 const flushPendingWrites = async () => {
-    await Promise.all([storage.flush(), legacyStorage.flush()]);
+    await storage.flush();
 };
 
 /**
@@ -190,7 +167,7 @@ const discardPendingWrites = async (): Promise<void> => {
     refuseWrites();
     resetSaveDropped();
     discardStores();
-    await Promise.all([storage.discard(), legacyStorage.discard()]);
+    await storage.discard();
     await settleStores();
 };
 
@@ -209,7 +186,6 @@ export {
     discardPendingWrites,
     resumeWrites,
     storage,
-    legacyStorage,
     isSaveDropped,
     getSaveDroppedCause,
     getSaveDroppedSerial,
@@ -217,7 +193,6 @@ export {
     initializeAsync,
     flushPendingWrites,
     getSettingsPath,
-    getLegacySettingsPath,
     getDefaultMockSetting,
     getUserDataPath,
     getEnvironmentInfo,

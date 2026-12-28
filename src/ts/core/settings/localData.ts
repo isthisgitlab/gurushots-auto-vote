@@ -1,8 +1,8 @@
 /**
  * Everything the app keeps on this device, and the wipe that deletes it ("Delete all local data").
  *
- * LOCAL_DATA_STORES lists every createJsonStore file and Preferences key plus the configuration and settings.json: a store that is not
- * listed would survive a wipe, so tests/settings/localData.test.ts fails for any createJsonStore call site that is
+ * LOCAL_DATA_STORES lists every createJsonStore file and Preferences key, the configuration, and the old files that can
+ * hold a sign-in in plain text: a store that is not listed would survive a wipe, so tests/settings/localData.test.ts fails for any createJsonStore call site that is
  * missing here. Directories and marker files live beside them.
  */
 
@@ -31,7 +31,8 @@ const ORIGINAL_SETTINGS_KEY = 'gurushots-settings_original';
 
 const LOCAL_DATA_STORES: readonly LocalDataStore[] = [
     { fileName: 'config.json', prefKey: CONFIG_KEY },
-    // The settings.json blob of the one-time import, the copy of it older builds kept, and the import marker.
+    // Not read by the app, but existing installs have them: `settings.json`, the copy of it older builds kept, and
+    // `v2-import.json`.
     { fileName: 'settings.json', prefKey: LEGACY_SETTINGS_KEY },
     { fileName: 'settings.json.original', prefKey: ORIGINAL_SETTINGS_KEY },
     { fileName: 'v2-import.json', prefKey: 'gs_v2_import' },
@@ -60,16 +61,11 @@ const LOCAL_DATA_DIRECTORIES = ['logs', 'vision'] as const;
 // The vision runtime of the CLI binary lives under this app name whatever the build (shells/cli/visionCliAssets.ts).
 const VISION_APP_NAME = 'gurushots-auto-vote';
 
-// Files that are not stores but sit beside them: the lock files of the join and scenario state and of the settings
-// import (a lock file may have a ".stale-<token>" copy a takeover left), and the process markers the platform names
+// Files that are not stores but sit beside them: the lock files of the join and scenario state (a lock file may have
+// a ".stale-<token>" copy a takeover left), and the process markers the platform names
 // (a CLI session, a web server, the desktop app).
 const LOCK_FILE_RE = /^(?:statelock|joinlock)-.+\.lock(?:\.stale-.+)?$/;
 const isLockFile = (name: string) => LOCK_FILE_RE.test(name) || platform().wipe.markers.isMarkerFile(name);
-
-// The legacy settings files existing installs still have (the one-time import's source and the copies older builds
-// kept): deleted before config.json, so a file that cannot be removed never brings a lost configuration's import back.
-const LEGACY_SETTINGS_FILES = ['settings.json', 'settings.json.original', 'v2-import.json'] as const;
-const CONFIG_FILE = 'config.json';
 
 // A Windows file that antivirus or an indexer holds for a moment is retried rather than left behind.
 const RM_OPTIONS = { recursive: true, force: true, maxRetries: 3, retryDelay: 100 } as const;
@@ -134,7 +130,7 @@ const localDataPaths = (userData: string): string[] => {
     const directories = LOCAL_DATA_DIRECTORIES.map((dir) =>
         dir === 'vision' ? vision(platform().paths.getUserDataDir(VISION_APP_NAME)) : path.join(userData, dir),
     );
-    const all = [
+    return [
         ...new Set([
             ...storeFiles.map((file) => path.join(userData, file)),
             ...beside.map((name) => path.join(userData, name)),
@@ -142,11 +138,6 @@ const localDataPaths = (userData: string): string[] => {
             vision(userData),
         ]),
     ];
-    // The legacy settings files go first and config.json last: one that cannot be deleted leaves the configuration
-    // in place, so the next load does not import it once more.
-    const first = LEGACY_SETTINGS_FILES.map((file) => path.join(userData, file));
-    const last = path.join(userData, CONFIG_FILE);
-    return [...first, ...all.filter((target) => !first.includes(target) && target !== last), last];
 };
 
 /**
@@ -191,18 +182,12 @@ const wipeLocalData = async (overrides: Partial<WipeDeps> = {}): Promise<WipeRes
             await wipe.removePreferenceKeys(keys);
             removed.push(...keys);
         } else {
-            const userData = getUserDataPath();
-            const legacySettingsFiles = new Set<string>(LEGACY_SETTINGS_FILES.map((file) => path.join(userData, file)));
-            let legacySettingsFileFailed = false;
-            for (const target of localDataPaths(userData)) {
+            for (const target of localDataPaths(getUserDataPath())) {
                 if (!fs.existsSync(target)) continue;
-                // Without config.json the next load imports a settings.json left behind once more.
-                if (legacySettingsFileFailed && target === path.join(userData, CONFIG_FILE)) continue;
                 try {
                     fs.rmSync(target, RM_OPTIONS);
                     removed.push(target);
                 } catch (err) {
-                    legacySettingsFileFailed ||= legacySettingsFiles.has(target);
                     failures.push(`${target} (${errorMessage(err) ?? 'unknown error'})`);
                 }
             }

@@ -12,7 +12,7 @@ import { isUnsafeChallengeKey } from '../challengeKey';
 import { SCENARIO_CAPS, isPoolIds, isPoolName } from '../scenarios/vocabulary';
 import { platform } from '../platform/port';
 
-import type { ConfigV2, ImportedV2 } from '../types/config';
+import type { ConfigV2 } from '../types/config';
 import type { AuthKey } from '../types/settings';
 
 /** The keys of `auth`: the sign-in state, addressed by name through getSetting / setSetting. */
@@ -186,39 +186,6 @@ const dropInvalidAuth = (config: ConfigV2, dropped: string[]) => {
     }
 };
 
-const isImportRefHolder = (value: unknown): boolean => {
-    if (!isPlainObject(value)) return false;
-    const optionalText = (text: unknown) => text === undefined || typeof text === 'string';
-    if (value.kind === 'rule') return Number.isInteger(value.number) && optionalText(value.title);
-    if (value.kind === 'profile') return typeof value.name === 'string';
-    return value.kind === 'challenge' && typeof value.id === 'string' && optionalText(value.title);
-};
-
-// An entry of a report: a structured reference, or the text an earlier build stored.
-const isImportRef = (value: unknown): boolean =>
-    typeof value === 'string' ||
-    (isPlainObject(value) &&
-        isImportRefHolder(value.holder) &&
-        (value.refers === 'profile' || value.refers === 'scenario') &&
-        typeof value.name === 'string' &&
-        (value.invalid === undefined || value.invalid === true));
-
-/**
- * Whether a stored `imported` record has the shape the importer writes. A `failure` the record may hold is typed
- * like the one a failed import writes; a record with a malformed one is not a record.
- */
-const isImportedRecord = (value: unknown): value is ImportedV2 =>
-    isPlainObject(value) &&
-    typeof value.at === 'string' &&
-    typeof value.acknowledged === 'boolean' &&
-    isPlainObject(value.report) &&
-    Array.isArray(value.report.refsBlocked) &&
-    value.report.refsBlocked.every(isImportRef) &&
-    (value.failure === undefined ||
-        (isPlainObject(value.failure) &&
-            typeof value.failure.reason === 'string' &&
-            typeof value.failure.detail === 'string'));
-
 const dropInvalidContainers = (config: ConfigV2, dropped: string[]) => {
     const defaults = getDefaultSettings();
     for (const key of ['defaults', 'profiles', 'scenarios', 'challenges'] as const) {
@@ -232,10 +199,6 @@ const dropInvalidContainers = (config: ConfigV2, dropped: string[]) => {
             Object.assign(config, { [key]: defaults[key] });
             dropped.push(key);
         }
-    }
-    if (config.imported !== undefined && !isImportedRecord(config.imported)) {
-        delete config.imported;
-        dropped.push('imported');
     }
     // A malformed installation assignment leaves none: nothing runs for the installation until the user selects one again.
     if (config.installationScenario !== undefined && !isInstallationScenario(config.installationScenario)) {
@@ -318,7 +281,6 @@ export {
     authValueAllowed,
     dropInvalidValues,
     isAuthKey,
-    isImportedRecord,
     isPrototypeKey,
     mergeWithDefaults,
 };

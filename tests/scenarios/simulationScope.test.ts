@@ -219,9 +219,7 @@ describe('every real write and the real transport refuse inside the scope, and w
         ],
         ['the settings write', () => storageModule.storage.write('{}')],
         ['the settings writeRaw', () => storageModule.storage.writeRaw('{}')],
-        ['the settings writeIfAbsent', () => storageModule.storage.writeIfAbsent('{}')],
         ['the settings quarantineRaw', () => storageModule.storage.quarantineRaw('{}')],
-        ['the legacy settings write', () => storageModule.legacyStorage.write('{}')],
         ['a lock file', () => acquireUnlockLock('sim-lock').release()],
     ];
 

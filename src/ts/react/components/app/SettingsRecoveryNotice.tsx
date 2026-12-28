@@ -6,26 +6,21 @@ import * as ipc from '@/api/ipc';
 
 import type { IpcQueryTools } from '@/api/useIpcQuery';
 
-type RecoveryCode = 'settings-unreadable' | 'settings-corrupt' | 'settings-import-failed' | 'settings-save-dropped';
+type RecoveryCode = 'settings-unreadable' | 'settings-corrupt' | 'settings-save-dropped';
 // `cause` (a save the window gave up only): why the change was dropped — `conflict` (the background service wrote at
 // the same time), `too-large` (past the size the store takes) or `storage` (the store refused it). Any other value,
 // or none, is worded neutrally. `serial` (a save the window gave up only): which of the saves given up this was, so
-// that a repeat of the same cause is a notice of its own. `blocking` (an import failure only): true while saves are
-// refused (the file could not be tried just now), false once the defaults were stored in its place (`detail` is the
-// reason the file itself cannot be imported).
+// that a repeat of the same cause is a notice of its own.
 type Recovery = {
     code: RecoveryCode;
     path: string;
-    blocking?: boolean;
-    detail?: string;
     cause?: string;
     serial?: number;
 };
 
 // What makes a notice the same notice: a dismissal holds for it and for no other (another code, another place, another
 // cause, or another save given up).
-const noticeKey = ({ code, path, cause, detail, serial }: Recovery): string =>
-    JSON.stringify([code, path, cause, detail, serial]);
+const noticeKey = ({ code, path, cause, serial }: Recovery): string => JSON.stringify([code, path, cause, serial]);
 
 // The translation keys of each code's what happened / why / what next text.
 const RECOVERY_KEYS: Record<RecoveryCode, { what: string; why: string; next: string }> = {
@@ -39,22 +34,11 @@ const RECOVERY_KEYS: Record<RecoveryCode, { what: string; why: string; next: str
         why: 'notice.recoveryCorruptWhy',
         next: 'notice.recoveryCorruptNext',
     },
-    'settings-import-failed': {
-        what: 'notice.recoveryImportWhat',
-        why: 'notice.recoveryImportWhy',
-        next: 'notice.recoveryImportNext',
-    },
     'settings-save-dropped': {
         what: 'notice.recoveryDroppedWhat',
         why: 'notice.recoveryDroppedWhyUnknown',
         next: 'notice.recoveryDroppedNext',
     },
-};
-
-// The settled import failure (the defaults were stored in its place) has its own words, and names the reason.
-const SETTLED_IMPORT_KEYS = {
-    what: 'notice.recoveryImportSettledWhat',
-    next: 'notice.recoveryImportSettledNext',
 };
 
 const DROPPED_WHY = new Map([
@@ -72,11 +56,6 @@ const NO_FILE_KEYS: Partial<Record<RecoveryCode, { what?: string; why: string; n
         why: 'notice.recoveryCorruptWhyAndroid',
         next: 'notice.recoveryCorruptNextAndroid',
     },
-    'settings-import-failed': {
-        what: 'notice.recoveryImportWhatAndroid',
-        why: 'notice.recoveryImportWhyAndroid',
-        next: 'notice.recoveryImportNextAndroid',
-    },
 };
 
 // The text keys of a notice: its code's, refined by what the platform and the state make true. A dropped save is
@@ -84,15 +63,6 @@ const NO_FILE_KEYS: Partial<Record<RecoveryCode, { what?: string; why: string; n
 const keysFor = (recovery: Recovery, settingsFile: boolean) => {
     const keys = { ...RECOVERY_KEYS[recovery.code] };
     if (!settingsFile) Object.assign(keys, NO_FILE_KEYS[recovery.code]);
-    if (recovery.code === 'settings-import-failed' && recovery.blocking === false) {
-        // The defaults were stored in its place: saving works, and the notice names the reason.
-        keys.what = settingsFile ? SETTLED_IMPORT_KEYS.what : 'notice.recoveryImportSettledWhatAndroid';
-        keys.why =
-            recovery.detail === 'migration-failed'
-                ? 'notice.recoveryImportWhyMigration'
-                : 'notice.recoveryImportWhyCorrupt';
-        keys.next = settingsFile ? SETTLED_IMPORT_KEYS.next : 'notice.recoveryImportSettledNextAndroid';
-    }
     if (recovery.code === 'settings-save-dropped') {
         keys.why = DROPPED_WHY.get(recovery.cause ?? '') ?? 'notice.recoveryDroppedWhyUnknown';
         if (recovery.cause === 'too-large') keys.next = 'notice.recoveryDroppedNextTooLarge';
@@ -114,8 +84,7 @@ const applyRecovery = (
 
 /**
  * Tells the user when their stored settings are not in use or were set aside: a damaged file moved aside (with where
- * the copy went) and the defaults in its place; a file that cannot be read; a settings.json that could not be imported
- * (saving is off until it can be, or the defaults were stored in its place); or a change the window could not save.
+ * the copy went) and the defaults in its place; a file that cannot be read; or a change the window could not save.
  * What happened, why, what next; dismissable until the notice goes away. It reads again on every settings
  * change, which is how a save given up later (or one that lands after) reaches it.
  */

@@ -3,7 +3,7 @@
  * Each reads as what happened / why (with the file's path) / what next, and can be dismissed for the session.
  */
 
-import { act, fireEvent, render, screen, waitFor, within } from './helpers/test-utils';
+import { act, fireEvent, render, screen, waitFor } from './helpers/test-utils';
 import { SettingsRecoveryNotice } from '@/components/app/SettingsRecoveryNotice';
 import { mockTranslator, defaultTranslate, fillTemplate, fireSettingsChanged } from './helpers/setup';
 import { invalid } from '../helpers/invalid';
@@ -29,7 +29,6 @@ describe('SettingsRecoveryNotice', () => {
     test.each([
         ['settings-corrupt', 'Corrupt'],
         ['settings-unreadable', 'Unreadable'],
-        ['settings-import-failed', 'Import'],
     ])('%s says what happened, why with the path, and what next', async (code, key) => {
         mockTranslator.t.mockImplementation((text, vars) =>
             fillTemplate(text === `notice.recovery${key}Why` ? 'Why at {path}' : text, vars),
@@ -65,7 +64,6 @@ describe('SettingsRecoveryNotice', () => {
     test.each([
         ['settings-corrupt', 'Corrupt', 'gurushots-config_corrupt'],
         ['settings-unreadable', 'Unreadable', 'gurushots-config'],
-        ['settings-import-failed', 'Import', 'gurushots-settings'],
     ])('%s on Android names no file and asks for no step on one', async (code, key, path) => {
         markPlatformKind('capacitor');
         answer({ code, path });
@@ -159,10 +157,10 @@ describe('SettingsRecoveryNotice', () => {
         fireEvent.click(screen.getByRole('button', { name: 'errors.dismiss' }));
         expect(screen.queryByRole('alert')).toBeNull();
 
-        answer({ code: 'settings-import-failed', path: '/data/settings.json', blocking: true });
+        answer({ code: 'settings-unreadable', path: '/data/config.json', blocking: true });
         act(() => fireSettingsChanged());
 
-        expect((await screen.findByRole('alert')).textContent).toContain('notice.recoveryImportWhat');
+        expect((await screen.findByRole('alert')).textContent).toContain('notice.recoveryUnreadableWhat');
     });
 
     test.each([
@@ -180,31 +178,25 @@ describe('SettingsRecoveryNotice', () => {
         ['a code this build has no wording for', { success: true, recovery: { code: 'settings-new', path: '/x' } }],
         ['a refused read', { success: false, error: 'x' }],
         ['no answer', undefined],
+        // A released desktop can still send this code to the phone page.
+        [
+            'a released host`s blocking import failure',
+            { success: true, recovery: { code: 'settings-import-failed', path: '/x', blocking: true } },
+        ],
+        [
+            'a released host`s settled import failure',
+            {
+                success: true,
+                recovery: { code: 'settings-import-failed', path: '/x', blocking: false, detail: 'corrupt' },
+            },
+        ],
     ])('%s shows nothing', async (_name, result) => {
         jest.mocked(window.api.getSettingsRecovery).mockResolvedValue(invalid(result));
         const { container } = render(<SettingsRecoveryNotice />);
         await waitFor(() => expect(window.api.getSettingsRecovery).toHaveBeenCalledTimes(1));
         expect(container.textContent).toBe('');
-    });
-});
-
-describe('SettingsRecoveryNotice for a failed import', () => {
-    afterEach(() => {
-        mockTranslator.t.mockImplementation(defaultTranslate);
-        resetPlatformKind();
-    });
-
-    test('a failed import that blocks saving says what to do next and offers only Dismiss', async () => {
-        answer({ code: 'settings-import-failed', path: '/data/settings.json', blocking: true });
-        render(<SettingsRecoveryNotice />);
-
-        const alert = await screen.findByRole('alert');
-        expect(alert.textContent).toContain('notice.recoveryImportNext');
-        expect(
-            within(alert)
-                .getAllByRole('button')
-                .map((b) => b.textContent),
-        ).toEqual(['errors.dismiss']);
+        expect(screen.queryByRole('region')).toBeNull();
+        expect(screen.queryByRole('alert')).toBeNull();
     });
 
     test('the container is a named region only while it has something in it', async () => {
@@ -215,70 +207,12 @@ describe('SettingsRecoveryNotice for a failed import', () => {
         expect(screen.queryByRole('region')).toBeNull();
         empty.unmount();
 
-        answer({ code: 'settings-import-failed', path: '/x', blocking: true });
+        answer({ code: 'settings-unreadable', path: '/x' });
         render(<SettingsRecoveryNotice />);
         await screen.findByRole('alert');
         expect(screen.getByRole('region', { name: 'notice.recoveryRegion' })).toBeTruthy();
 
         fireEvent.click(screen.getByRole('button', { name: 'errors.dismiss' }));
         expect(screen.queryByRole('region')).toBeNull();
-    });
-
-    describe('an import that cannot pass (the defaults were stored in its place)', () => {
-        test('names the reason, says saving works, and offers no action', async () => {
-            answer({ code: 'settings-import-failed', path: '/data/settings.json', blocking: false, detail: 'corrupt' });
-            render(<SettingsRecoveryNotice />);
-
-            const alert = await screen.findByRole('alert');
-            expect(alert.textContent).toContain('notice.recoveryImportSettledWhat');
-            expect(alert.textContent).toContain('notice.recoveryImportWhyCorrupt');
-            expect(alert.textContent).toContain('notice.recoveryImportSettledNext');
-            expect(
-                within(alert)
-                    .getAllByRole('button')
-                    .map((b) => b.textContent),
-            ).toEqual(['errors.dismiss']);
-        });
-
-        test('the settled advice says where the files are: it carries the path settings.json sits at', async () => {
-            mockTranslator.t.mockImplementation((text, vars) =>
-                fillTemplate(
-                    text === 'notice.recoveryImportSettledNext'
-                        ? 'delete config.json in the folder of settings.json ({path})'
-                        : text,
-                    vars,
-                ),
-            );
-            answer({ code: 'settings-import-failed', path: '/data/settings.json', blocking: false, detail: 'corrupt' });
-            render(<SettingsRecoveryNotice />);
-
-            expect((await screen.findByRole('alert')).textContent).toContain(
-                'delete config.json in the folder of settings.json (/data/settings.json)',
-            );
-        });
-
-        test('a conversion that cannot be done is named as the reason', async () => {
-            answer({
-                code: 'settings-import-failed',
-                path: '/data/settings.json',
-                blocking: false,
-                detail: 'migration-failed',
-            });
-            render(<SettingsRecoveryNotice />);
-
-            expect((await screen.findByRole('alert')).textContent).toContain('notice.recoveryImportWhyMigration');
-        });
-
-        test('on Android it names no file', async () => {
-            markPlatformKind('capacitor');
-            answer({ code: 'settings-import-failed', path: 'gurushots-settings', blocking: false, detail: 'corrupt' });
-            render(<SettingsRecoveryNotice />);
-
-            const alert = await screen.findByRole('alert');
-            expect(alert.textContent).toContain('notice.recoveryImportSettledWhatAndroid');
-            expect(alert.textContent).toContain('notice.recoveryImportWhyCorrupt');
-            expect(alert.textContent).toContain('notice.recoveryImportSettledNextAndroid');
-            expect(alert.textContent).not.toContain('gurushots-settings');
-        });
     });
 });

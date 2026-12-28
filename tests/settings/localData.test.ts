@@ -122,14 +122,15 @@ describe('the local-data registry', () => {
     test('the registry holds nothing the source does not create, but the legacy files existing installs have', () => {
         const created = callSites.map((site) => `${site.fileName}|${site.prefKey}`);
         const listed = LOCAL_DATA_STORES.map((store) => `${store.fileName}|${store.prefKey}`);
-        // `settings.json.original` is the copy older builds kept of the settings.json blob: nothing creates it any
-        // more, and "Delete all local data" still removes it.
+        // Nothing creates these any more, and "Delete all local data" still removes them: they can hold a sign-in.
         expect(listed.filter((entry) => !created.includes(entry))).toEqual([
+            'settings.json|gurushots-settings',
             'settings.json.original|gurushots-settings_original',
+            'v2-import.json|gs_v2_import',
         ]);
     });
 
-    test('the configuration, settings.json, the copy of it older builds kept, the import marker and the title pins are in it', () => {
+    test('the configuration, the old files that can hold a sign-in and the title pins are in it', () => {
         expect(LOCAL_DATA_STORES).toEqual(
             expect.arrayContaining([
                 { fileName: 'config.json', prefKey: 'gurushots-config' },
@@ -406,56 +407,17 @@ describe('wipeLocalData', () => {
             });
         });
 
-        test('the legacy settings files go before config.json, and a busy file is retried', async () => {
+        test('a busy file is retried', async () => {
             load();
             fillUserData();
-            const realRm = fs.rmSync;
-            const order: string[] = [];
-            const rm = jest.spyOn(fs, 'rmSync').mockImplementation(((target: fs.PathLike, options?: fs.RmOptions) => {
-                order.push(path.basename(String(target)));
-                return realRm(target, options);
-            }) as typeof fs.rmSync);
+            const rm = jest.spyOn(fs, 'rmSync');
 
             await ctx.localData.wipeLocalData();
 
-            const legacySettingsFiles = ['settings.json', 'settings.json.original', 'v2-import.json'];
-            expect(order.slice(0, 3)).toEqual(legacySettingsFiles);
-            expect(order.indexOf('config.json')).toBeGreaterThan(
-                Math.max(...legacySettingsFiles.map((f) => order.indexOf(f))),
-            );
-            expect(order.at(-1)).toBe('config.json');
             expect(rm).toHaveBeenCalledWith(
                 path.join(userData, 'config.json'),
                 expect.objectContaining({ recursive: true, force: true, maxRetries: 3, retryDelay: 100 }),
             );
-        });
-
-        test('settings.json that cannot be removed keeps config.json, so the next load does not restore a sign-in from the mirror', async () => {
-            load();
-            const config = JSON.stringify({ version: 2, auth: { token: 'secret' }, app: {} });
-            fs.writeFileSync(path.join(userData, 'config.json'), config);
-            fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({ token: 'secret' }));
-            fs.writeFileSync(path.join(userData, 'metadata.json'), '{}');
-            const realRm = fs.rmSync;
-            jest.spyOn(fs, 'rmSync').mockImplementation(((target: fs.PathLike, options?: fs.RmOptions) => {
-                if (path.basename(String(target)) === 'settings.json')
-                    throw new Error('EPERM: operation not permitted');
-                return realRm(target, options);
-            }) as typeof fs.rmSync);
-
-            const result = await ctx.localData.wipeLocalData();
-
-            expect(result).toEqual({
-                success: false,
-                error: expect.stringContaining('settings.json (EPERM: operation not permitted)'),
-                removed: [path.join(userData, 'metadata.json')],
-            });
-            // config.json was left alone (not deleted for a mirror to bring back); the rest is gone.
-            expect(fs.readFileSync(path.join(userData, 'config.json'), 'utf8')).toBe(config);
-            expect(fs.existsSync(path.join(userData, 'metadata.json'))).toBe(false);
-            // The app keeps running on a consistent state: the stores write again, and a load reads config.json as it was.
-            expect(ctx.storage.storage.writeRaw(config)).toBe(true);
-            expect(ctx.storage.storage.readRaw()).toBe(config);
         });
 
         test('a path that cannot be removed fails the wipe, names it, deletes the rest and lets stores write again', async () => {

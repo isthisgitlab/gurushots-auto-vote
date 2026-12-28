@@ -11,7 +11,6 @@ import type { ChallengeValuesV3, EntryPinsV3 } from './shapesChallenges';
 import type {
     ChallengeRecordV3V3,
     ConfigAppV3,
-    ImportedV3V3,
     RuleMatchChallengeV3,
     SerializableSchemaEntryV3,
     SettingValuesV3V3,
@@ -100,7 +99,6 @@ export type SettingsChannelsV3 = {
             scenarios: { [key: string]: unknown };
             version: 2;
             app: ConfigAppV3;
-            imported?: ImportedV3V3;
             seededProfiles: string[];
             hasToken: boolean;
         };

@@ -161,19 +161,13 @@ describe('settings storage — edge cases', () => {
             loadStorage({ family: 'webview' }, async ({ mod }) => {
                 expect(mod.storage.readRaw()).toBeNull();
                 await mod.initializeAsync();
-                // The configuration and the 1.x settings file; the copies set aside are found among the keys.
-                expect(mockPrefGet.mock.calls.map(([call]) => call.key).sort()).toEqual([
-                    'gurushots-config',
-                    'gurushots-settings',
-                ]);
-                expect(mockPrefKeys).toHaveBeenCalledTimes(2);
+                expect(mockPrefGet.mock.calls.map(([call]) => call.key)).toEqual(['gurushots-config']);
                 expect(mod.storage.readRaw()).toBe('{"token":"t"}');
-                expect(mod.legacyStorage.readRaw()).toBeNull();
 
                 // Second call must not re-hydrate (and so must not clobber a newer write).
                 mod.storage.writeRaw('{"token":"newer"}');
                 await mod.initializeAsync();
-                expect(mockPrefGet).toHaveBeenCalledTimes(2);
+                expect(mockPrefGet).toHaveBeenCalledTimes(1);
                 expect(mod.storage.readRaw()).toBe('{"token":"newer"}');
             });
         });
@@ -189,8 +183,8 @@ describe('settings storage — edge cases', () => {
                 expect(mod.storage.readRaw()).toBeNull();
 
                 await mod.initializeAsync();
-                // Each file's first read failed; neither is read again.
-                expect(mockPrefGet).toHaveBeenCalledTimes(2);
+                // The first read failed; it is not made again.
+                expect(mockPrefGet).toHaveBeenCalledTimes(1);
             });
         });
     });

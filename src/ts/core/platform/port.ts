@@ -18,7 +18,7 @@
 import type { AxiosAdapter } from 'axios';
 import type { BroadcastSettingsChange } from '../ipc/settingsThinHandlers';
 import type { DroppedSaveOps } from '../settings/saveDropped';
-import type { QuarantineResult, WriteIfAbsentResult, WriteResult } from '../settings/storageTypes';
+import type { QuarantineResult, WriteResult } from '../settings/storageTypes';
 import type { AutoVoteStatus } from '../types/capacitor';
 import type { InstallationExecutor } from '../types/config';
 import type { CasAnswer, ThroughResult } from '../types/stores';
@@ -94,16 +94,12 @@ export type SettingsFileTransport = {
     readRaw(): string | null;
     /** Saves the whole text; `ok` false where the native store refused it, and `landed` where the save is queued. */
     write(data: string): WriteResult;
-    /** Saves only if nothing is stored yet (the import write); answers the text that is already there (`exists`). */
-    writeIfAbsent(data: string): WriteIfAbsentResult;
     /** Where the file lives, for a message: the file, or the key where there is no file. */
     location(): string;
     /** Whether what a read answers is what is stored (a cache that was never filled, or no bridge, says no). */
     isLoaded(): boolean;
     /** Whether what a read answers is stored (the app window's own queued writes say no until they land). */
     isPersisted(): boolean;
-    /** Whether an unusable copy of the file was set aside earlier. */
-    hasQuarantined(): boolean;
     /** Moves an unusable value aside under the backup name the transport keeps (`<file>.corrupt-<time>`). */
     quarantineRaw(raw: string): QuarantineResult;
     /** Fills the cache from what is stored, once at boot; a no-op except on the app WebView. */
@@ -116,12 +112,10 @@ export type SettingsFileTransport = {
 
 /** The parts of `createSettingsFile`'s wiring a family's settings-file transport needs. */
 export type SettingsFileWiring = {
-    /** A change made again on the text the other Android context saved meanwhile (a plain overwrite for settings.json). */
+    /** A change made again on the text the other Android context saved meanwhile. */
     rebase: (base: string | null, ours: string, theirs: string | null) => string;
-    /** The Android service reaches the key through the bridge's own read/write pair, not through the keyed calls. */
-    dedicatedBridge: boolean;
-    /** A given-up write of this file is reported to the window; null for a file whose saves are not reported. */
-    droppedSaves: DroppedSaveOps | null;
+    /** How a given-up write is reported to the window. */
+    droppedSaves: DroppedSaveOps;
 };
 
 /**

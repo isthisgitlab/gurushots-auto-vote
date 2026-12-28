@@ -98,8 +98,8 @@ const jsonStoreTransport = (
     };
 };
 
-// The settings file's fs transport. `wiring` carries the Android-side rebase,
-// bridge choice and dropped-save reporting, which a plain file has no use for.
+// The settings file's fs transport. `wiring` carries the Android-side rebase
+// and dropped-save reporting, which a plain file has no use for.
 const settingsFileTransport = (ref: SettingsStoreRef, _wiring: SettingsFileWiring): SettingsFileTransport => {
     const sweepOnce = sweeper();
     return {
@@ -109,11 +109,9 @@ const settingsFileTransport = (ref: SettingsStoreRef, _wiring: SettingsFileWirin
             atomicWrite().writeAtomicOwnerOnly(ref.filePath(), data);
             return { ok: true };
         },
-        writeIfAbsent: (data) => settingsFileNode().writeIfAbsentOnDisk(ref.filePath(), data),
         location: () => ref.filePath(),
         isLoaded: () => true,
         isPersisted: () => true,
-        hasQuarantined: () => settingsFileNode().hasQuarantinedOnDisk(ref.filePath),
         quarantineRaw: (_raw) => {
             const file = ref.filePath();
             return settingsFileNode().renameToCorruptBackup(file, `${file}.corrupt-${setAsideStamp()}`);

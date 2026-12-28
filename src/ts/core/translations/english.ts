@@ -2257,29 +2257,6 @@ export const notice = {
         "The app could not read its stored settings. The device's storage may be busy or full.",
     recoveryUnreadableNextAndroid:
         'Restart the app. Nothing was overwritten, and saving stays off until the settings can be read. If it keeps happening, use "Delete all local data" under Application Settings → About and data to start with defaults.',
-    recoveryImportWhat:
-        'Your settings in settings.json could not be imported, so saving settings is turned off and the app uses default settings.',
-    recoveryImportWhatAndroid:
-        'Your stored settings could not be imported, so saving settings is turned off and the app uses default settings.',
-    recoveryImportWhy:
-        'The file settings.json at {path} could not be read just now (another program may be using it, or a save did not go through).',
-    recoveryImportNext:
-        'Nothing was overwritten. Close other programs that use the file and check that the app can read it and write to its folder, then restart the app. It tries the import again when it starts.',
-    recoveryImportWhyAndroid: 'The stored settings could not be read just now.',
-    recoveryImportNextAndroid:
-        'Restart the app to try again. Nothing was overwritten, and saving settings stays off until the import works. If it keeps happening, use "Delete all local data" under Application Settings → About and data to start with defaults.',
-    recoveryImportSettledWhat:
-        'Your settings in settings.json could not be imported, so the app saved default settings in their place.',
-    recoveryImportSettledWhatAndroid:
-        'Your stored settings could not be imported, so the app saved default settings in their place.',
-    recoveryImportWhyCorrupt:
-        'The file is not a readable settings file. It was left as it is, and the import is not tried again by itself.',
-    recoveryImportWhyMigration:
-        'The settings in it cannot be converted to the current settings format. The file was left as it is, and the import is not tried again by itself.',
-    recoveryImportSettledNext:
-        'To import your settings after you fix settings.json, quit the app. In the folder that holds settings.json ({path}), delete config.json and v2-import.json. Move any config.json.corrupt-… copies out of that folder too. Keep settings.json there. Start the app again. On the next start, the app imports the fixed file once. The imported settings replace the settings in use until then, including any changes since the defaults were written and your current sign-in.',
-    recoveryImportSettledNextAndroid:
-        'The default settings are in use. Set your settings again; you can save new settings as usual.',
     recoverySignInKept:
         'The damaged copy may still hold the sign-in it had, even after you log out. Delete it once you no longer need it.',
     recoverySignInKeptAndroid: 'The damaged copy may still hold the sign-in it had, even after you log out.',

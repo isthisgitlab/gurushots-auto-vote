@@ -216,16 +216,6 @@ describe('an unusable settings value in the Android app (Preferences)', () => {
         }
     });
 
-    test('a value set aside in an earlier run is found when the window hydrates', async () => {
-        mockPreferences.keys.mockResolvedValue({ keys: ['gurushots-config_corrupt-2026-01-01T00-00-00-000Z'] });
-        const { storage, legacyStorage, initializeAsync } = loadStorage();
-
-        await initializeAsync();
-
-        expect(storage.hasQuarantined()).toBe(true);
-        expect(legacyStorage.hasQuarantined()).toBe(false);
-    });
-
     test('a failed backup write is logged, never thrown', async () => {
         mockPreferences.set.mockRejectedValueOnce(new Error('disk full'));
         const { storage, flushPendingWrites } = loadStorage();
@@ -236,8 +226,7 @@ describe('an unusable settings value in the Android app (Preferences)', () => {
 
         // The move says it was not made.
         expect(await (result.ok ? result.moved : undefined)).toBe(false);
-        // There is no copy of it, and the cache shows what is stored again.
-        expect(storage.hasQuarantined()).toBe(false);
+        // The cache shows what is stored again.
         expect(storage.isPersisted()).toBe(true);
         expect(cat.error).toHaveBeenCalledWith('Capacitor preferences backup write failed:', expect.any(Error));
         expect(mockPreferences.remove).not.toHaveBeenCalled();

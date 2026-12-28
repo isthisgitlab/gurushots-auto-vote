@@ -31,11 +31,12 @@ export const APP_VERSION: string = pkg.version;
  * their matching `tests/remote/contractV<N>.test.ts` snapshots.
  *
  * The rule inside one link version: a change may only add — new channels, new optional fields, a channel moving
- * from refused to allowed. The one exception: a channel may be removed when every page released for that version
- * reads its refusal as "nothing to show". A transport compatibility break also requires a new link version. A new
- * value in an existing closed field (a `reason` or a command name), a new enum member of an existing setting, or a
- * change to a channel's spend class needs a new number and a new `contract/v<N>/`. New page code must handle a
- * missing field and a channel an older desktop refuses.
+ * from refused to allowed. The one exception: a channel, an optional field or an error code that only the host sends
+ * may be removed when every page released for that version reads its absence, or its refusal, as "nothing to show".
+ * A transport compatibility break also requires a new link version. A new value in an existing closed field (a
+ * `reason` or a command name), a new enum member of an existing setting, or a change to a channel's spend class needs
+ * a new number and a new `contract/v<N>/`. New page code must handle a missing field, a channel an older desktop
+ * refuses and an error code it has no wording for.
  *
  * A new link version must not be released until the site serves its page, and the page of every link version that a
  * released build opens must stay on the site.

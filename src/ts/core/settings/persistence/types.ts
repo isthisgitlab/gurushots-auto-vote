@@ -6,7 +6,6 @@
 
 import { isPlainObject } from '../../plainObject';
 import { appValueAllowed, authValueAllowed, isAuthKey, isPrototypeKey } from '../loadValidation';
-import type { ImportFailure } from '../legacyImport';
 import type { ConfigV2 } from '../../types/config';
 
 /**
@@ -16,26 +15,12 @@ import type { ConfigV2 } from '../../types/config';
  *     file. Saves are refused until it can be read. Every read tries again.
  *   - settings-corrupt (notice): `config.json` is not a parseable configuration; it sits at `path`, set aside, and the
  *     defaults apply. Saves work, and the state stays this one for the process, however often it is read.
- *   - settings-import-failed: there is no `config.json` and the `settings.json` at `path` could not be imported.
- *     Blocking while the failure may pass by itself (the file held by another program, a read or a write that failed
- *     once): nothing was overwritten, and the import is tried again on Retry and at the next start, never on each
- *     setting read. Non-blocking (`detail` names the reason) when the file itself cannot be imported: the defaults
- *     were stored in its place, the marker says the import is done, and the file is left as it is.
  */
 export type SettingsRecovery = {
-    code: 'settings-unreadable' | 'settings-corrupt' | 'settings-import-failed';
+    code: 'settings-unreadable' | 'settings-corrupt';
     path: string;
     blocking: boolean;
-    detail?: string;
 };
-
-/**
- * Whether a failed import says the file itself cannot be imported (damaged, or the frozen pipeline cannot convert it),
- * rather than that it could not be tried just now (a lock another process held, a read that failed, a write that did
- * not land).
- */
-export const _importIsPermanent = (failure: ImportFailure): boolean =>
-    failure.reason === 'corrupt' || failure.reason === 'migration-failed';
 
 /**
  * Parse the stored text as a configuration object; the reason it is not one otherwise.

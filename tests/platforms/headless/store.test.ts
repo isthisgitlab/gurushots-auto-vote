@@ -20,6 +20,7 @@ import { createHeadlessStorage } from '../../../src/ts/platforms/headless/store'
 
 import type { AndroidHeadlessStore } from '../../../src/ts/core/types/settings';
 import type { SettingsFileWiring, SettingsStoreRef } from '../../../src/ts/core/platform/port';
+import { DROPPED_SAVES } from '../../helpers/droppedSaves';
 
 const g = globalThis as typeof globalThis & { AndroidHeadlessStore?: AndroidHeadlessStore };
 
@@ -31,8 +32,7 @@ const ref = (prefKey: string, file = `/data/${prefKey}.json`): SettingsStoreRef 
 const FLAGS = { strict: false, shared: false };
 const WIRING: SettingsFileWiring = {
     rebase: (_base: string | null, ours: string, _theirs: string | null) => ours,
-    dedicatedBridge: true,
-    droppedSaves: null,
+    droppedSaves: DROPPED_SAVES,
 };
 
 afterEach(() => {
@@ -148,7 +148,7 @@ describe('the priority Stop fence and the control inbox keys', () => {
 });
 
 describe('the settingsFile transport', () => {
-    test('readRaw reads through the dedicated bridge, and the write persists as a change of it', () => {
+    test('readRaw reads through the bridge, and the write persists as a change of it', () => {
         let stored: string | null = '{"cfg":1}';
         g.AndroidHeadlessStore = {
             read: () => stored,
@@ -176,31 +176,12 @@ describe('the settingsFile transport', () => {
         expect(error).toHaveBeenCalledWith('Headless store refused the settings write (too-large)', null);
     });
 
-    test('writeIfAbsent saves when nothing is stored, and answers what the other context saved', () => {
-        let stored: string | null = null;
-        g.AndroidHeadlessStore = {
-            read: () => stored,
-            write: (data: string) => {
-                if (stored !== null) return false;
-                stored = data;
-                return true;
-            },
-        };
-        const file = createHeadlessStorage().settingsFile(ref('gurushots-config'), WIRING);
-        expect(file.writeIfAbsent('{"import":1}')).toEqual({ outcome: 'saved' });
-        // The app window saved first: this context answers its text and has nothing to write.
-        stored = '{"window":2}';
-        expect(file.writeIfAbsent('{"import":1}')).toEqual({ outcome: 'exists', current: '{"window":2}' });
-        expect(file.readRaw()).toBe('{"window":2}');
-    });
-
     test('the location is the preference key, the file reports loaded with a bridge and persisted throughout', () => {
         g.AndroidHeadlessStore = { read: () => null, write: () => true };
         const file = createHeadlessStorage().settingsFile(ref('gurushots-config'), WIRING);
         expect(file.location()).toBe('gurushots-config');
         expect(file.isLoaded()).toBe(true);
         expect(file.isPersisted()).toBe(true);
-        expect(file.hasQuarantined()).toBe(false);
     });
 
     test('with no bridge there is nothing to read from, and the file reads as not loaded', () => {
