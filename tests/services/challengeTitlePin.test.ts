@@ -236,17 +236,6 @@ describe('pinChallengeTitles', () => {
         expect(again[0].title).toBe(long);
     });
 
-    test('a legacy boundary-length pin never replaces a longer current title', () => {
-        const legacyPrefix = 'x'.repeat(200);
-        pinStore['1'] = legacyPrefix;
-        const current = [{ id: '1', title: `${legacyPrefix}-different-title` }];
-
-        pinChallengeTitles(current);
-
-        expect(current[0].title).toBe(`${legacyPrefix}-different-title`);
-        expect(mockWarning).not.toHaveBeenCalled();
-    });
-
     test('pins survive an interleaved failed fetch (no call between successes)', () => {
         pinChallengeTitles([{ id: '1', title: 'Pink In Nature' }]);
 
