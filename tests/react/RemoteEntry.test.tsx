@@ -1,4 +1,4 @@
-/** The direct current-v2 remote entry validates its key before it creates a transport. */
+/** The direct current remote entry validates its key before it creates a transport. */
 
 import { installPhoneRemoteMode } from '../../src/ts/core/remote/phoneMode';
 
