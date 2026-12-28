@@ -55,8 +55,8 @@ const SNAP_STOP_ERRORS: Record<SnapStopReason, string> = {
     completed: 'Snap was interrupted; try again later',
     'no-model':
         'Snap needs the vision model, which this build does not include; turn on snapYesWithoutModel to play it',
-    withdrawn: 'Snap is no longer offered for this challenge',
-    unavailable: 'Snap is no longer offered for this challenge',
+    withdrawn: 'GuruShots returned the classic game instead of Snap',
+    unavailable: 'GuruShots returned the classic game instead of Snap',
     'unparsed-caption': 'Snap question could not be answered',
     'judge-failed': 'Snap question could not be answered',
     'request-failed': 'Snap was interrupted; try again later',

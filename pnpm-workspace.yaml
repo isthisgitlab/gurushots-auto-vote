@@ -46,13 +46,13 @@ minimumReleaseAge: 360
 # Every version pinned here or under `overrides` lives in this list; `catalog:` in
 # `overrides` or package.json reads it. `pnpm bump` moves them (scripts/bump-overrides.ts).
 catalog:
-    tar: 8.2.2
+    tar: 8.2.3
     uuid: 14.0.3
     postcss-selector-parser: 7.2.1
     argparse: 3.0.5
     global-agent: 4.1.11
     '@parcel/watcher': 2.6.0
-    glob: 15.0.16
+    glob: 15.0.17
     minimatch: 11.0.28
     qs: 6.17.2
 # CVE overrides, exact-pinned for reproducibility. Re-check with a full `pnpm audit`

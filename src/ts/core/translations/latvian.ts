@@ -58,9 +58,9 @@ export const errors: typeof english.errors = {
     snapNeedsModel:
         'Snap netika spēlēts. Tam vajadzīgs vizuālais modelis, kura šajā versijā nav. Turbo uzstādījumos ieslēdz „Spēlēt Snap bez vizuālā modeļa”, spēlē to GuruShots vai izmanto versiju ar modeli.',
     snapNotOffered:
-        'Snap netika spēlēts. GuruShots to šim izaicinājumam vairs nepiedāvā. Atsvaidzini sarakstu, lai redzētu pašreizējo Turbo.',
+        'Snap netika spēlēts. GuruShots lietotnei tā vietā iedeva klasisko Turbo spēli. Izmēģini Snap GuruShots vietnē.',
     snapUnanswerable:
-        'Snap netika pabeigts. Lietotne nevarēja atbildēt uz jautājumu par fotoattēlu. Mēģini vēlreiz vēlāk vai spēlē to GuruShots.',
+        'Snap netika pabeigts. Lietotne nevarēja atbildēt uz spēles jautājumu. Mēģini vēlreiz vēlāk vai spēlē to GuruShots.',
     snapInterrupted:
         'Snap netika pabeigts. Spēle tika pārtraukta vai GuruShots neapstiprināja atbildi. Mēģini vēlreiz vēlāk; spēle turpināsies no pārtraukuma vietas.',
     challengeNoLongerActive:
@@ -341,7 +341,7 @@ export const app: LatvianApp = {
     autoTurboDesc: 'Automātiski spēlē Turbo minispēli, lai iegūtu bonusu',
     snapYesWithoutModel: 'Spēlēt Snap bez vizuālā modeļa',
     snapYesWithoutModelDesc:
-        'Versijā bez vizuālā modeļa uz foto jautājumiem atbildēt „Jā” un videoklipiem piešķirt augstāko vērtējumu. Ja modelis ir, atbild modelis. Pēc noklusējuma izslēgts.',
+        'Versijā bez vizuālā modeļa visās Snap spēlēs atbildēt vienādi: „Jā”, kreisais foto, augstākais vērtējums vai parādītā secība. Ja modelis ir, atbild modelis. Pēc noklusējuma izslēgts.',
     useTurbo: 'Automātiski izmantot Turbo',
     useTurboDesc: 'Automātiski izmanto iegūto Turbo vienam no taviem foto',
     turboTime: 'Turbo izmantošanas laiks',

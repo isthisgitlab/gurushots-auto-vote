@@ -56,9 +56,9 @@ export const errors = {
     snapNeedsModel:
         'Snap was not played: it needs the vision model, which this version does not include. Turn on "Play Snap without the vision model" in Turbo settings, play it on GuruShots, or use a version with the model.',
     snapNotOffered:
-        'Snap was not played. GuruShots no longer offers it for this challenge. Refresh the list to see the current Turbo.',
+        'Snap was not played. GuruShots gave the app the classic Turbo game instead. Try Snap on the GuruShots website.',
     snapUnanswerable:
-        'Snap was not finished. The app could not answer its question about the photo. Try again later, or play it on GuruShots.',
+        'Snap was not finished. The app could not answer its question. Try again later, or play it on GuruShots.',
     snapInterrupted:
         'Snap was not finished. The game was interrupted, or GuruShots did not confirm an answer. Try again later; it continues where it stopped.',
     challengeNoLongerActive:
@@ -327,7 +327,7 @@ export const app = {
     autoTurboDesc: 'Play the Turbo mini-game automatically to earn the bonus',
     snapYesWithoutModel: 'Play Snap without the vision model',
     snapYesWithoutModelDesc:
-        'In a version without the vision model, answer Yes to photo questions and give scored videos the highest rating. With the model, the model answers. Off by default.',
+        'In a version without the vision model, answer every Snap game in a fixed way: Yes, the left photo, the highest rating or the order shown. With the model, the model answers. Off by default.',
     useTurbo: 'Auto-Apply Turbo',
     useTurboDesc: 'Automatically apply an earned Turbo to one of your entries',
     turboTime: 'Turbo Apply Time',

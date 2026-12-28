@@ -1,29 +1,38 @@
 /**
- * The Snap turbo game: ten photos, each answered yes or no by the local vision model. Any answer counts and the
- * tenth wins the turbo; a build without the model answers yes to every photo when `snapYesWithoutModel` is on. This
- * never opens the classic game (get_challenge_turbo makes the server swap a classic game in on a Snap challenge), and
- * an answer is never sent twice: the next run resumes from the server's position.
+ * The Snap turbo game. The server picks its kind: photos answered yes or no, rated videos, pairs (pick one, or rate
+ * both) or sets to rank. The local vision model answers; any answer counts and the last one wins the turbo. A build
+ * without the model answers when `snapYesWithoutModel` is on: yes, the maximum score, the left photo or the given
+ * order. This never opens the classic game (get_challenge_turbo makes the server swap a classic game in on a Snap
+ * challenge), and an answer is resent only after an explicit too-early refusal: the next run resumes from the
+ * server's position.
  */
 
 import * as settings from '../../settings';
-import { startTurboSession, submitSnapScore, submitSnapVote } from '../../api/turbo';
+import { startTurboSession, submitSnapRound, submitSnapScore, submitSnapVote } from '../../api/turbo';
 import { clearSnapAutoCooldown, markSnapUnavailable, startSnapAutoCooldown } from '../../services/turboRunLock';
 import {
     hasBundledModel,
+    judgeSnapFit,
     judgeSnapImage,
-    judgeSnapVideoFrames,
+    judgeSnapQuality,
     SNAP_CAPTION_MAX_CHARS,
     snapPrompts,
 } from '../../services/visionVerifier';
-import type { SnapJudgment } from '../../services/visionVerifier';
+import type { SnapJudgment, SnapVisual } from '../../services/visionVerifier';
 import { getRandomDelay, sleep } from '../../timing';
 import * as logger from '../../logger';
 import { platform } from '../../platform/port';
 
 import type { Challenge, SnapGameResult, SnapImage, SnapStopReason, TurboSession } from '../../types/gurushots';
-import type { SnapScoreResult, SnapScoreVideo } from '../../types/gurushots/voting';
+import type {
+    SnapMedia,
+    SnapRound,
+    SnapRoundAnswer,
+    SnapScoreResult,
+    SnapScoreVideo,
+} from '../../types/gurushots/voting';
 
-// The time one photo takes, judging included: a person reads the question and looks.
+// The time one round takes on top of its clips, judging included: a person reads the question and looks.
 const SNAP_PACE_MIN_MS = 3000;
 const SNAP_PACE_MAX_MS = 6000;
 // submit_snap_vote's answer for a session that no longer exists.
@@ -51,7 +60,7 @@ export interface TurboGameOptions {
 /** The cancellation, the clock, the pacing draw and the wait, replaceable so a test is deterministic. */
 export interface SnapGameDeps extends TurboGameOptions {
     now?: () => number;
-    /** ms one photo should take in all. */
+    /** ms one round should take in all, clips not counted. */
     pace?: () => number;
     sleep?: (ms: number) => Promise<void>;
 }
@@ -60,6 +69,7 @@ export interface SnapTransport {
     startTurboSession: typeof startTurboSession;
     submitSnapVote: typeof submitSnapVote;
     submitSnapScore: typeof submitSnapScore;
+    submitSnapRound: typeof submitSnapRound;
 }
 
 type SnapRoundResult =
@@ -67,6 +77,7 @@ type SnapRoundResult =
     | { kind: 'stop'; reason: SnapStopReason; transient: boolean; unavailable: boolean };
 
 type PlayableSnapSession = Exclude<TurboSession, { kind: 'classic' }>;
+type SnapRoundSession = Extract<TurboSession, { kind: 'pair' | 'scored_pair' | 'ranked' }>;
 
 interface SnapRoundDeps {
     transport: SnapTransport;
@@ -132,19 +143,20 @@ const isExplicitTooEarlyRefusal = (vote: SnapScoreResult): boolean =>
 const scoreRetryDelayMs = (vote: SnapScoreResult): number =>
     Math.min(SNAP_SCORE_RETRY_MAX_MS, Math.max(SNAP_SCORE_RETRY_MIN_MS, vote.retryAfterMs ?? SNAP_SCORE_RETRY_MIN_MS));
 
-const submitSnapScoreWithRetries = async (
-    sessionId: string,
-    imageId: string,
-    score: number,
-    token: string,
+/** Sends one scored, pair or ranking answer, again only after an explicit too-early refusal, and reads the reply. */
+const sendSnapAnswer = async (
+    send: () => Promise<SnapScoreResult>,
     deps: SnapRoundDeps,
-): Promise<SnapScoreResult | null> => {
-    let vote = await deps.transport.submitSnapScore(sessionId, imageId, score, token);
+    landed: (vote: SnapScoreResult) => { agreement: number | null; message: string },
+): Promise<SnapRoundResult> => {
+    let vote = await send();
     for (let retry = 0; isExplicitTooEarlyRefusal(vote) && retry < SNAP_SCORE_RETRY_COUNT; retry++) {
-        if (!(await sleepUnlessCancelled(scoreRetryDelayMs(vote), deps))) return null;
-        vote = await deps.transport.submitSnapScore(sessionId, imageId, score, token);
+        if (!(await sleepUnlessCancelled(scoreRetryDelayMs(vote), deps))) return stoppedRound('cancelled');
+        vote = await send();
     }
-    return vote;
+    if (vote.unclear) return stoppedRound('vote-unclear');
+    if (!vote.ok) return stoppedRound('request-failed', true);
+    return { kind: 'landed', completed: vote.completed, ...landed(vote) };
 };
 
 const playSnapPhotoRound = async (
@@ -178,21 +190,26 @@ const playSnapPhotoRound = async (
     };
 };
 
-/** The frames of one clip scored by the model; null when it cannot be judged. A failure after a stop is not logged. */
-const judgeSnapVideo = async (
-    caption: string,
-    maxScore: number,
-    image: SnapScoreVideo,
+/**
+ * Judges one photo, or the sampled frames of one clip; null when it cannot be judged. A failure after a stop is not
+ * logged.
+ */
+const judgeSnapMedia = async (
+    media: SnapMedia,
+    judge: (visual: SnapVisual) => Promise<number | null>,
     signal: AbortSignal,
 ): Promise<number | null> => {
     try {
-        const frames = await platform().assets.videoFrames(
-            image.mediaUrl,
-            image.durationMs,
-            SNAP_SCORE_FRAME_POSITIONS,
-            signal,
-        );
-        return await judgeSnapVideoFrames(caption, frames, maxScore, signal);
+        const visual =
+            'mediaUrl' in media
+                ? await platform().assets.videoFrames(
+                      media.mediaUrl,
+                      media.durationMs,
+                      SNAP_SCORE_FRAME_POSITIONS,
+                      signal,
+                  )
+                : media;
+        return await judge(visual);
     } catch (error) {
         if (!signal.aborted) {
             logger.withCategory('turbo').warning(`Snap video judgment unavailable: ${String(error)}`, null);
@@ -214,65 +231,141 @@ const playSnapScoreRound = async (
     let score = maxScore;
     let basis = 'no vision model';
     if (modelAnswers) {
-        const raced = await raceCancellation((signal) => judgeSnapVideo(caption, maxScore, image, signal), deps);
+        const raced = await raceCancellation(
+            (signal) => judgeSnapMedia(image, (visual) => judgeSnapQuality(caption, visual, maxScore, signal), signal),
+            deps,
+        );
         if (raced.cancelled) return stoppedRound('cancelled');
         if (raced.judged === null) return stoppedRound('judge-failed', true);
         score = raced.judged;
         basis = `score=${score}`;
     }
     if (!(await waitForSnapAnswer(startedAt, image.durationMs, deps))) return stoppedRound('cancelled');
-    const vote = await submitSnapScoreWithRetries(sessionId, image.imageId, score, token, deps);
-    if (vote === null) return stoppedRound('cancelled');
-    if (vote.unclear) return stoppedRound('vote-unclear');
-    if (!vote.ok) return stoppedRound('request-failed', true);
-    const community = vote.communityAvg === null ? '' : ` community=${vote.communityAvg}`;
+    return sendSnapAnswer(
+        () => deps.transport.submitSnapScore(sessionId, image.imageId, score, token),
+        deps,
+        (vote) => {
+            const community = vote.communityAvg === null ? '' : ` community=${vote.communityAvg}`;
+            return { agreement: null, message: `${score}/${maxScore} (${basis})${community}` };
+        },
+    );
+};
+
+/** One score per item of a pair or a set, judged one after another; null when an item cannot be judged. */
+const judgeSnapItems = async (
+    session: SnapRoundSession,
+    { items, promptDescription }: SnapRound,
+    signal: AbortSignal,
+): Promise<number[] | null> => {
+    const judge = (visual: SnapVisual): Promise<number | null> =>
+        session.kind === 'scored_pair'
+            ? judgeSnapQuality(
+                  `${session.caption.slice(0, SNAP_CAPTION_MAX_CHARS)} ${promptDescription}`.trim(),
+                  visual,
+                  session.maxScore,
+                  signal,
+              )
+            : judgeSnapFit(session.caption, promptDescription, visual, signal);
+    const scores: number[] = [];
+    for (const item of items) {
+        if (signal.aborted) return null;
+        const score = await judgeSnapMedia(item, judge, signal);
+        if (score === null) return null;
+        scores.push(score);
+    }
+    return scores;
+};
+
+/**
+ * The answer that one score per item gives, and its wording for the log. A tie keeps the given order, so equal scores
+ * pick the left photo of a pair and leave a set as it came.
+ */
+const snapRoundAnswer = (
+    session: SnapRoundSession,
+    { roundId, items }: SnapRound,
+    scores: number[],
+    decisionMs: number,
+): { answer: SnapRoundAnswer; chosen: string } => {
+    if (session.kind === 'scored_pair') {
+        const [leftScore, rightScore] = scores;
+        return {
+            answer: { kind: 'scored_pair', pairId: roundId, leftScore, rightScore, decisionMs },
+            chosen: `left=${leftScore} right=${rightScore} of ${session.maxScore}`,
+        };
+    }
+    const order = scores.map((_, index) => index).sort((a, b) => scores[b] - scores[a]);
+    if (session.kind === 'pair') {
+        return {
+            answer: { kind: 'pair', pairId: roundId, winnerImageId: items[order[0]].imageId, decisionMs },
+            chosen: order[0] === 0 ? 'left' : 'right',
+        };
+    }
+    const picked = session.rankingMode === 'best' ? order.slice(0, 1) : order;
     return {
-        kind: 'landed',
-        completed: vote.completed,
-        agreement: null,
-        message: `${score}/${maxScore} (${basis})${community}`,
+        answer: { kind: 'ranked', setId: roundId, imageIds: picked.map((index) => items[index].imageId), decisionMs },
+        chosen: `order ${picked.map((index) => index + 1).join(',')}`,
     };
 };
 
-const playSnapRounds = async (
+const playSnapMultiRound = async (
+    session: SnapRoundSession,
+    round: SnapRound,
+    token: string,
+    modelAnswers: boolean,
+    deps: SnapRoundDeps,
+): Promise<SnapRoundResult> => {
+    const startedAt = deps.now();
+    // Without the model every item ties: the left photo, the maximum for both sides, or the given order.
+    let scores = round.items.map(() => (session.kind === 'scored_pair' ? session.maxScore : 0));
+    let basis = 'no vision model';
+    if (modelAnswers) {
+        const raced = await raceCancellation((signal) => judgeSnapItems(session, round, signal), deps);
+        if (raced.cancelled) return stoppedRound('cancelled');
+        if (!raced.judged) return stoppedRound('judge-failed', true);
+        scores = raced.judged;
+        basis = `scores=${scores.map((score) => score.toFixed(2)).join(' ')}`;
+    }
+    const clipDurationMs = round.items.reduce((sum, item) => sum + ('mediaUrl' in item ? item.durationMs : 0), 0);
+    if (!(await waitForSnapAnswer(startedAt, clipDurationMs, deps))) return stoppedRound('cancelled');
+    const decisionMs = Math.max(0, Math.round(deps.now() - startedAt));
+    const { answer, chosen } = snapRoundAnswer(session, round, scores, decisionMs);
+    return sendSnapAnswer(
+        () => deps.transport.submitSnapRound(session.sessionId, answer, token),
+        deps,
+        ({ communityPct }) => ({
+            agreement: communityPct,
+            message: `${chosen} (${basis}) community=${communityPct ?? 'n/a'}%`,
+        }),
+    );
+};
+
+/** One player per round of the session, in the server's order. */
+const snapRounds = (
     session: PlayableSnapSession,
     token: string,
     modelAnswers: boolean,
     deps: SnapRoundDeps,
-    finishRound: (result: SnapRoundResult, index: number) => SnapGameResult | null,
-    cancelled: () => SnapGameResult,
-): Promise<SnapGameResult | null> => {
+): Array<() => Promise<SnapRoundResult>> => {
     if (session.kind === 'snap') {
-        for (const [offset, image] of session.images.slice(session.position).entries()) {
-            if (deps.isCancelled()) return cancelled();
-            const outcome = await playSnapPhotoRound(
-                session.sessionId,
-                session.caption,
-                image,
-                token,
-                modelAnswers,
-                deps,
-            );
-            const result = finishRound(outcome, session.position + offset);
-            if (result) return result;
-        }
-        return null;
-    }
-    for (const [offset, image] of session.images.slice(session.position).entries()) {
-        if (deps.isCancelled()) return cancelled();
-        const outcome = await playSnapScoreRound(
-            session.sessionId,
-            session.caption,
-            session.maxScore,
-            image,
-            token,
-            modelAnswers,
-            deps,
+        return session.images.map(
+            (image) => () => playSnapPhotoRound(session.sessionId, session.caption, image, token, modelAnswers, deps),
         );
-        const result = finishRound(outcome, session.position + offset);
-        if (result) return result;
     }
-    return null;
+    if (session.kind === 'score') {
+        return session.images.map(
+            (image: SnapScoreVideo) => () =>
+                playSnapScoreRound(
+                    session.sessionId,
+                    session.caption,
+                    session.maxScore,
+                    image,
+                    token,
+                    modelAnswers,
+                    deps,
+                ),
+        );
+    }
+    return session.rounds.map((round) => () => playSnapMultiRound(session, round, token, modelAnswers, deps));
 };
 
 /**
@@ -280,7 +373,7 @@ const playSnapRounds = async (
  * refusal mark the challenge unavailable. A missing model with `snapYesWithoutModel` off stops the
  * run without a request and marks nothing, so turning the setting on takes effect on the next pass. A failed
  * judgment, a failed or unusable session open, an answer request that got no response from the server and a session
- * that runs out of photos are transient. Three zero-progress transient runs start a 15-minute automatic cooldown.
+ * that runs out of rounds are transient. Three zero-progress transient runs start a 15-minute automatic cooldown.
  */
 const runSnapGame = async (
     challenge: Challenge,
@@ -290,7 +383,7 @@ const runSnapGame = async (
         now = Date.now,
         pace = () => getRandomDelay(SNAP_PACE_MIN_MS, SNAP_PACE_MAX_MS),
         sleep: wait = sleep,
-        transport = { startTurboSession, submitSnapVote, submitSnapScore },
+        transport = { startTurboSession, submitSnapVote, submitSnapScore, submitSnapRound },
     }: SnapGameDeps = {},
 ): Promise<SnapGameResult> => {
     const log = logger.withCategory('turbo');
@@ -307,7 +400,7 @@ const runSnapGame = async (
     });
 
     // A run that lands an answer has made progress and starts the count again; only one that landed none (or that
-    // ran out of photos) counts.
+    // ran out of rounds) counts.
     const stopTransient = (stopReason: SnapStopReason, counts = answered === 0): SnapGameResult => {
         const key = String(challenge.id);
         if (!counts) {
@@ -329,8 +422,8 @@ const runSnapGame = async (
         return stop(stopReason);
     };
 
-    // The model answers every photo. Without it, the setting answers yes to all of them; with it off nothing is asked
-    // of the server, so the session stays untouched.
+    // The model answers every round. Without it, the setting gives the fixed answers; with it off nothing is asked of
+    // the server, so the session stays untouched.
     const modelAnswers = await hasBundledModel();
     if (!modelAnswers && settings.getEffectiveSetting('snapYesWithoutModel', null) !== true) {
         log.debug(`${tag} Snap needs the vision model, which this build does not include`, null);
@@ -344,15 +437,16 @@ const runSnapGame = async (
     }
     if (session.kind === 'classic') {
         markSnapUnavailable(challenge.id);
-        log.info(`${tag} Snap is no longer offered for this challenge`, null);
+        log.info(`${tag} GuruShots returned the classic game instead of Snap`, null);
         return stop('withdrawn');
     }
 
-    total = session.images.length;
-    if (
-        (session.kind === 'snap' && modelAnswers && !snapPrompts(session.caption)) ||
-        (session.kind === 'score' && modelAnswers && session.caption.trim() === '')
-    ) {
+    const roundDeps: SnapRoundDeps = { isCancelled, now, pace, sleep: wait, transport };
+    const rounds = snapRounds(session, token, modelAnswers, roundDeps);
+    total = rounds.length;
+    log.info(`${tag} Snap game: kind=${session.kind} rounds=${total}`, null);
+    // Only a yes/no question has to be understood; the other kinds need no more than some text to judge against.
+    if (modelAnswers && (session.kind === 'snap' ? !snapPrompts(session.caption) : session.caption.trim() === '')) {
         markSnapUnavailable(challenge.id);
         log.warning(
             `${tag} Snap question not understood: ${JSON.stringify(session.caption.slice(0, SNAP_CAPTION_MAX_CHARS))}`,
@@ -361,7 +455,6 @@ const runSnapGame = async (
         return stop('unparsed-caption');
     }
 
-    const roundDeps: SnapRoundDeps = { isCancelled, now, pace, sleep: wait, transport };
     const finishRound = (result: SnapRoundResult, index: number): SnapGameResult | null => {
         if (result.kind === 'stop') {
             if (result.unavailable) markSnapUnavailable(challenge.id);
@@ -380,13 +473,14 @@ const runSnapGame = async (
         log.info(`${tag} Snap ${index + 1}/${total}: ${result.message}`, null);
         return result.completed ? stop('completed', true) : null;
     };
-    const roundResult = await playSnapRounds(session, token, modelAnswers, roundDeps, finishRound, () =>
-        stop('cancelled'),
-    );
-    if (roundResult) return roundResult;
+    for (const [offset, play] of rounds.slice(session.position).entries()) {
+        if (isCancelled()) return stop('cancelled');
+        const result = finishRound(await play(), session.position + offset);
+        if (result) return result;
+    }
 
-    // Every photo answered and no win reported: the server's count differs from the session's images.
-    log.warning(`${tag} Snap session ran out of photos without completing`, null);
+    // Every round answered and no win reported: the server's count differs from the session's rounds.
+    log.warning(`${tag} Snap session ran out of rounds without completing`, null);
     return stopTransient('request-failed', true);
 };
 

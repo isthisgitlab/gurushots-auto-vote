@@ -5,14 +5,16 @@
 
 jest.mock('../../src/ts/core/api/turbo', () => ({
     startTurboSession: jest.fn(),
+    submitSnapRound: jest.fn(),
     submitSnapScore: jest.fn(),
     submitSnapVote: jest.fn(),
     getChallengeTurbo: jest.fn(),
 }));
 jest.mock('../../src/ts/core/services/visionVerifier', () => ({
     hasBundledModel: jest.fn(),
+    judgeSnapFit: jest.fn(),
     judgeSnapImage: jest.fn(),
-    judgeSnapVideoFrames: jest.fn(),
+    judgeSnapQuality: jest.fn(),
     snapPrompts: jest.fn(),
     SNAP_CAPTION_MAX_CHARS: 200,
 }));
@@ -39,7 +41,7 @@ import {
 import type { CategoryLogger } from '../../src/ts/core/logger';
 import type { SnapJudgment } from '../../src/ts/core/services/visionVerifier';
 import type { Challenge, SnapVoteResult, TurboSession } from '../../src/ts/core/types/gurushots';
-import type { SnapScoreResult } from '../../src/ts/core/types/gurushots/voting';
+import type { SnapMedia, SnapRound, SnapScoreResult } from '../../src/ts/core/types/gurushots/voting';
 import { invalid } from '../helpers/invalid';
 
 const turbo = jest.mocked(turboModule);
@@ -88,6 +90,7 @@ const scored = (overrides: Partial<SnapScoreResult> = {}): SnapScoreResult => ({
     ok: true,
     completed: false,
     communityAvg: 6,
+    communityPct: null,
     tooEarly: false,
     retryAfterMs: null,
     sessionEnded: false,
@@ -177,6 +180,10 @@ describe('runSnapGame', () => {
                 ReturnType<typeof turboModule.submitSnapScore>,
                 Parameters<typeof turboModule.submitSnapScore>
             >(),
+            submitSnapRound: jest.fn<
+                ReturnType<typeof turboModule.submitSnapRound>,
+                Parameters<typeof turboModule.submitSnapRound>
+            >(),
         };
 
         const result = await runSnapGame(CHALLENGE, 'tok', deps({ transport }));
@@ -204,8 +211,12 @@ describe('runSnapGame', () => {
             submitSnapScore: jest
                 .fn<ReturnType<typeof turboModule.submitSnapScore>, Parameters<typeof turboModule.submitSnapScore>>()
                 .mockResolvedValue(scored({ completed: true })),
+            submitSnapRound: jest.fn<
+                ReturnType<typeof turboModule.submitSnapRound>,
+                Parameters<typeof turboModule.submitSnapRound>
+            >(),
         };
-        vision.judgeSnapVideoFrames.mockResolvedValue(4);
+        vision.judgeSnapQuality.mockResolvedValue(4);
 
         const result = await runSnapGame(CHALLENGE, 'tok', deps({ transport }));
 
@@ -313,7 +324,7 @@ describe('runSnapGame', () => {
 
             expect(result).toMatchObject({ answered: 1, won: true, stopReason: 'completed' });
             expect(turbo.submitSnapScore).toHaveBeenCalledWith('score-sess', 'video0', 7, 'tok');
-            expect(vision.judgeSnapVideoFrames).not.toHaveBeenCalled();
+            expect(vision.judgeSnapQuality).not.toHaveBeenCalled();
         });
 
         test('rejects an empty score caption when the model would validate it', async () => {
@@ -324,7 +335,7 @@ describe('runSnapGame', () => {
 
             expect(result).toMatchObject({ answered: 0, won: false, stopReason: 'unparsed-caption' });
             expect(turbo.submitSnapScore).not.toHaveBeenCalled();
-            expect(vision.judgeSnapVideoFrames).not.toHaveBeenCalled();
+            expect(vision.judgeSnapQuality).not.toHaveBeenCalled();
         });
 
         test('retries only an explicit too-early response, at most twice', async () => {
@@ -350,7 +361,7 @@ describe('runSnapGame', () => {
 
         test('extracts three video frames and scores them with the model', async () => {
             vision.hasBundledModel.mockResolvedValue(true);
-            vision.judgeSnapVideoFrames.mockResolvedValue(4);
+            vision.judgeSnapQuality.mockResolvedValue(4);
             turbo.submitSnapScore.mockResolvedValue(scored({ completed: true }));
 
             await runSnapGame(CHALLENGE, 'tok', deps());
@@ -361,7 +372,7 @@ describe('runSnapGame', () => {
                 [0.2, 0.5, 0.8],
                 expect.any(AbortSignal),
             );
-            expect(vision.judgeSnapVideoFrames).toHaveBeenCalledWith(
+            expect(vision.judgeSnapQuality).toHaveBeenCalledWith(
                 'Rate overall picture quality.',
                 ['frame-a', 'frame-b', 'frame-c'],
                 7,
@@ -392,7 +403,7 @@ describe('runSnapGame', () => {
             expect(warnings()).toEqual(['Snap video judgment unavailable: Error: decode failed']);
 
             videoFrames.mockResolvedValue(['frame-a', 'frame-b', 'frame-c']);
-            vision.judgeSnapVideoFrames.mockResolvedValueOnce(null);
+            vision.judgeSnapQuality.mockResolvedValueOnce(null);
             expect((await runSnapGame(CHALLENGE, 'tok', deps())).stopReason).toBe('judge-failed');
             expect(turbo.submitSnapScore).not.toHaveBeenCalled();
         });
@@ -610,7 +621,7 @@ describe('runSnapGame', () => {
 
             test('a judgment that settles first is submitted, and the watcher stops polling', async () => {
                 const pending = deferred<number | null>();
-                vision.judgeSnapVideoFrames.mockReturnValue(pending.promise);
+                vision.judgeSnapQuality.mockReturnValue(pending.promise);
 
                 const result = await runSnapGame(
                     CHALLENGE,
@@ -653,7 +664,7 @@ describe('runSnapGame', () => {
                     stopReason: 'cancelled',
                 });
                 expect(sleeps).toEqual([POLL_MS, POLL_MS, POLL_MS]);
-                expect(vision.judgeSnapVideoFrames).not.toHaveBeenCalled();
+                expect(vision.judgeSnapQuality).not.toHaveBeenCalled();
                 expect(turbo.submitSnapScore).not.toHaveBeenCalled();
                 expect(warnings()).toEqual([]);
                 expect(unhandled).not.toHaveBeenCalled();
@@ -662,7 +673,7 @@ describe('runSnapGame', () => {
             test('a stop during the model call aborts it, and its later result is dropped', async () => {
                 const pending = deferred<number | null>();
                 let signal: AbortSignal | undefined;
-                vision.judgeSnapVideoFrames.mockImplementation((_caption, _frames, _maxScore, received) => {
+                vision.judgeSnapQuality.mockImplementation((_caption, _frames, _maxScore, received) => {
                     signal = received;
                     return pending.promise;
                 });
@@ -679,7 +690,7 @@ describe('runSnapGame', () => {
             });
 
             test('a stop during the answer wait of a 5 s clip is seen within one slice', async () => {
-                vision.judgeSnapVideoFrames.mockResolvedValue(4);
+                vision.judgeSnapQuality.mockResolvedValue(4);
 
                 const result = await runSnapGame(CHALLENGE, 'tok', deps({ isCancelled: () => sleeps.length >= 5 }));
 
@@ -713,6 +724,7 @@ describe('runSnapGame', () => {
             expect(vision.judgeSnapImage).not.toHaveBeenCalled();
             expect(isSnapUnavailable(77)).toBe(false);
             expect(infos()).toEqual([
+                expect.stringContaining('Snap game: kind=snap rounds=3'),
                 expect.stringContaining('Snap 1/3: yes (no vision model) community=50%'),
                 expect.stringContaining('Snap 2/3: yes (no vision model) community=70%'),
                 expect.stringContaining('Snap 3/3: yes (no vision model) community=90%'),
@@ -785,7 +797,10 @@ describe('runSnapGame', () => {
 
         expect(vision.judgeSnapImage).toHaveBeenCalledTimes(1);
         expect(turbo.submitSnapVote.mock.calls).toEqual([['sess', 'img0', 'no', 'tok']]);
-        expect(infos()).toEqual([expect.stringContaining('no (yes=-1.00 no=2.00)')]);
+        expect(infos()).toEqual([
+            expect.stringContaining('Snap game: kind=snap rounds=1'),
+            expect.stringContaining('no (yes=-1.00 no=2.00)'),
+        ]);
     });
 
     describe('pacing', () => {
@@ -981,7 +996,7 @@ describe('runSnapGame', () => {
                 won: false,
                 stopReason: 'request-failed',
             });
-            expect(warnings()).toEqual([expect.stringContaining('ran out of photos')]);
+            expect(warnings()).toEqual([expect.stringContaining('ran out of rounds')]);
         });
 
         test('request-failed at once when the session has nothing left to answer', async () => {
@@ -1123,6 +1138,261 @@ describe('runSnapGame', () => {
 
             expect(isSnapUnavailable(77)).toBe(false);
             expect(isSnapUnavailable(78)).toBe(false);
+        });
+    });
+
+    describe('pair, scored pair and ranked games', () => {
+        const PROMPT = 'Which image looks more like a real photograph?';
+        const image = (name: string): SnapMedia => ({ imageId: name, memberId: `m-${name}` });
+        const video = (name: string, durationMs: number): SnapMedia => ({
+            imageId: name,
+            memberId: `m-${name}`,
+            durationMs,
+            mediaUrl: `https://media.gurushots.com/${name}.mp4`,
+        });
+        const round = (roundId: string, items: SnapMedia[], promptDescription = ''): SnapRound => ({
+            roundId,
+            items,
+            promptDescription,
+        });
+        const pairs = [round('p0', [image('a'), image('b')]), round('p1', [image('c'), image('d')], 'No filters')];
+        const sets = [round('s0', [image('a'), image('b'), image('c')])];
+        const base = { sessionId: 'sess', position: 0, caption: PROMPT };
+        type RoundSession = Extract<TurboSession, { rounds: SnapRound[] }>;
+        const pairSession: RoundSession = { ...base, kind: 'pair', rounds: pairs };
+        const scoredPairSession: RoundSession = { ...base, kind: 'scored_pair', maxScore: 7, rounds: pairs };
+        const rankedSession = (rankingMode: 'all' | 'best'): RoundSession => ({
+            ...base,
+            kind: 'ranked',
+            rankingMode,
+            rounds: sets,
+        });
+        // The judge's score of each item, by image id.
+        const fits = (table: Record<string, number>) =>
+            vision.judgeSnapFit.mockImplementation(async (_caption, _description, visual) =>
+                'imageId' in visual ? table[visual.imageId] : table[visual[0]],
+            );
+        const answers = () => turbo.submitSnapRound.mock.calls.map((call) => call[1]);
+        const noModel = () => {
+            vision.hasBundledModel.mockResolvedValue(false);
+            settings.getEffectiveSetting.mockImplementation((key) => key === 'snapYesWithoutModel');
+        };
+
+        beforeEach(() => {
+            turbo.startTurboSession.mockResolvedValue(pairSession);
+            turbo.submitSnapRound.mockResolvedValue(scored({ communityAvg: null, communityPct: 60 }));
+            fits({ a: -3, b: -1, c: -2, d: -4 });
+        });
+
+        test('picks the higher side of each pair, with the elapsed time, and wins on the last answer', async () => {
+            turbo.submitSnapRound
+                .mockResolvedValueOnce(scored({ communityAvg: null, communityPct: 40 }))
+                .mockResolvedValueOnce(scored({ completed: true, communityAvg: null, communityPct: 80 }));
+
+            const result = await runSnapGame(CHALLENGE, 'tok', deps({ now: steppedClock(1500) }));
+
+            expect(result).toEqual({ answered: 2, total: 2, meanAgreement: 60, won: true, stopReason: 'completed' });
+            expect(turbo.submitSnapRound.mock.calls).toEqual([
+                ['sess', { kind: 'pair', pairId: 'p0', winnerImageId: 'b', decisionMs: 3000 }, 'tok'],
+                ['sess', { kind: 'pair', pairId: 'p1', winnerImageId: 'c', decisionMs: 3000 }, 'tok'],
+            ]);
+            expect(vision.judgeSnapFit).toHaveBeenCalledWith(
+                PROMPT,
+                'No filters',
+                { imageId: 'c', memberId: 'm-c' },
+                expect.any(AbortSignal),
+            );
+            expect(vision.snapPrompts).not.toHaveBeenCalled();
+            expect(infos()).toEqual([
+                expect.stringContaining('Snap game: kind=pair rounds=2'),
+                expect.stringContaining('Snap 1/2: right (scores=-3.00 -1.00) community=40%'),
+                expect.stringContaining('Snap 2/2: left (scores=-2.00 -4.00) community=80%'),
+            ]);
+        });
+
+        test('keeps the left photo on a tie', async () => {
+            fits({ a: -1, b: -1, c: -1, d: -1 });
+
+            await runSnapGame(CHALLENGE, 'tok', deps());
+
+            expect(answers()).toMatchObject([{ winnerImageId: 'a' }, { winnerImageId: 'c' }]);
+        });
+
+        test('resumes a pair game at the server position', async () => {
+            turbo.startTurboSession.mockResolvedValue({ ...pairSession, position: 1 });
+            turbo.submitSnapRound.mockResolvedValue(scored({ completed: true }));
+
+            const result = await runSnapGame(CHALLENGE, 'tok', deps());
+
+            expect(result).toMatchObject({ answered: 1, total: 2, won: true });
+            expect(answers()).toMatchObject([{ pairId: 'p1' }]);
+        });
+
+        test('never sends a negative or fractional decision time', async () => {
+            turbo.submitSnapRound.mockResolvedValue(scored({ completed: true }));
+
+            await runSnapGame(CHALLENGE, 'tok', deps({ now: steppedClock(-10.5), pace: () => 0 }));
+
+            expect(answers()).toMatchObject([{ decisionMs: 0 }]);
+        });
+
+        test('rates both sides of a scored pair on the quality scale against the question and description', async () => {
+            turbo.startTurboSession.mockResolvedValue({ ...scoredPairSession, position: 1 });
+            vision.judgeSnapQuality.mockResolvedValueOnce(5).mockResolvedValueOnce(3);
+            turbo.submitSnapRound.mockResolvedValue(scored({ completed: true }));
+
+            const result = await runSnapGame(CHALLENGE, 'tok', deps());
+
+            expect(result).toMatchObject({ answered: 1, won: true, stopReason: 'completed' });
+            expect(answers()).toEqual([
+                { kind: 'scored_pair', pairId: 'p1', leftScore: 5, rightScore: 3, decisionMs: 0 },
+            ]);
+            expect(vision.judgeSnapQuality).toHaveBeenCalledWith(
+                `${PROMPT} No filters`,
+                { imageId: 'c', memberId: 'm-c' },
+                7,
+                expect.any(AbortSignal),
+            );
+            expect(vision.judgeSnapFit).not.toHaveBeenCalled();
+            expect(infos()).toContainEqual(expect.stringContaining('left=5 right=3 of 7'));
+        });
+
+        test.each([
+            ['all', ['b', 'c', 'a'], 'order 2,3,1'],
+            ['best', ['b'], 'order 2'],
+        ] as const)('ranks a set best first for ranking_mode %s', async (mode, imageIds, line) => {
+            turbo.startTurboSession.mockResolvedValue(rankedSession(mode));
+            turbo.submitSnapRound.mockResolvedValue(scored({ completed: true }));
+
+            const result = await runSnapGame(CHALLENGE, 'tok', deps());
+
+            expect(result).toMatchObject({ answered: 1, total: 1, won: true });
+            expect(answers()).toEqual([{ kind: 'ranked', setId: 's0', imageIds: [...imageIds], decisionMs: 0 }]);
+            expect(infos()).toContainEqual(expect.stringContaining(line));
+        });
+
+        test('judges the frames of a video round and waits for all its clips on top of the pace', async () => {
+            turbo.startTurboSession.mockResolvedValue({
+                ...pairSession,
+                rounds: [round('p0', [video('v0', 5000), video('v1', 7000)])],
+            });
+            videoFrames.mockImplementation(async (url) => [url]);
+            fits({ 'https://media.gurushots.com/v0.mp4': -5, 'https://media.gurushots.com/v1.mp4': -2 });
+            turbo.submitSnapRound.mockResolvedValue(scored({ completed: true }));
+
+            await runSnapGame(CHALLENGE, 'tok', deps());
+
+            expect(videoFrames).toHaveBeenCalledWith(
+                'https://media.gurushots.com/v0.mp4',
+                5000,
+                [0.2, 0.5, 0.8],
+                expect.any(AbortSignal),
+            );
+            expect(answers()).toMatchObject([{ winnerImageId: 'v1' }]);
+            // The watcher's poll, then pace 4000 plus 12000 of clips.
+            expect(sleeps).toEqual([POLL_MS, ...slicesOf(16_000)]);
+        });
+
+        test.each([
+            ['pair', pairSession, { kind: 'pair', pairId: 'p0', winnerImageId: 'a' }],
+            ['scored pair', scoredPairSession, { kind: 'scored_pair', pairId: 'p0', leftScore: 7, rightScore: 7 }],
+            ['ranked', rankedSession('all'), { kind: 'ranked', setId: 's0', imageIds: ['a', 'b', 'c'] }],
+            ['ranked best', rankedSession('best'), { kind: 'ranked', setId: 's0', imageIds: ['a'] }],
+        ] as const)('answers a %s round without the model', async (_name, session, answer) => {
+            noModel();
+            turbo.startTurboSession.mockResolvedValue({ ...session, caption: '' });
+
+            await runSnapGame(CHALLENGE, 'tok', deps());
+
+            expect(answers()[0]).toEqual({ ...answer, decisionMs: 0 });
+            expect(vision.judgeSnapFit).not.toHaveBeenCalled();
+            expect(vision.judgeSnapQuality).not.toHaveBeenCalled();
+            expect(videoFrames).not.toHaveBeenCalled();
+            expect(infos()).toContainEqual(expect.stringContaining('(no vision model)'));
+        });
+
+        test.each([pairSession, scoredPairSession, rankedSession('all')])(
+            'with the model a blank question is unanswerable for $kind',
+            async (session) => {
+                turbo.startTurboSession.mockResolvedValue({ ...session, caption: '  ' });
+
+                const result = await runSnapGame(CHALLENGE, 'tok', deps());
+
+                expect(result.stopReason).toBe('unparsed-caption');
+                expect(isSnapUnavailable(77)).toBe(true);
+                expect(turbo.submitSnapRound).not.toHaveBeenCalled();
+            },
+        );
+
+        test('sends nothing when one item cannot be judged', async () => {
+            vision.judgeSnapFit.mockResolvedValueOnce(-1).mockResolvedValueOnce(null);
+
+            const result = await runSnapGame(CHALLENGE, 'tok', deps());
+
+            expect(result.stopReason).toBe('judge-failed');
+            expect(turbo.submitSnapRound).not.toHaveBeenCalled();
+            expect(isSnapUnavailable(77)).toBe(false);
+        });
+
+        test('retries only an explicit too-early refusal, with the same answer', async () => {
+            turbo.submitSnapRound
+                .mockResolvedValueOnce(scored({ ok: false, tooEarly: true, retryAfterMs: 300 }))
+                .mockResolvedValueOnce(scored({ completed: true }));
+
+            const result = await runSnapGame(CHALLENGE, 'tok', deps());
+
+            expect(result).toMatchObject({ answered: 1, won: true });
+            expect(answers()).toHaveLength(2);
+            expect(answers()[1]).toBe(answers()[0]);
+            expect(sleeps).toEqual([POLL_MS, ...slicesOf(4000), ...slicesOf(300)]);
+        });
+
+        test.each([
+            ['unclear', { ok: false, unclear: true }, 'vote-unclear'],
+            ['refused', { ok: false }, 'request-failed'],
+            ['ended', { ok: false, tooEarly: true, sessionEnded: true }, 'request-failed'],
+            ['restart', { ok: false, tooEarly: true, restartRequired: true }, 'request-failed'],
+        ])('stops without a resend on an %s reply', async (_name, reply, stopReason) => {
+            turbo.submitSnapRound.mockResolvedValue(scored(reply));
+
+            const result = await runSnapGame(CHALLENGE, 'tok', deps());
+
+            expect(result).toMatchObject({ answered: 0, stopReason });
+            expect(turbo.submitSnapRound).toHaveBeenCalledTimes(1);
+        });
+
+        test('a stop during the judgment aborts it and judges no further item', async () => {
+            let resolve!: (value: number) => void;
+            let signal: AbortSignal | undefined;
+            vision.judgeSnapFit.mockImplementation((_caption, _description, _visual, received) => {
+                signal = received;
+                return new Promise((done) => {
+                    resolve = done;
+                });
+            });
+
+            const result = await runSnapGame(CHALLENGE, 'tok', deps({ isCancelled: () => sleeps.length >= 3 }));
+            resolve(-1);
+            await nextTask();
+
+            expect(result.stopReason).toBe('cancelled');
+            expect(signal?.aborted).toBe(true);
+            expect(vision.judgeSnapFit).toHaveBeenCalledTimes(1);
+            expect(turbo.submitSnapRound).not.toHaveBeenCalled();
+        });
+
+        test('a stop during the answer wait sends nothing', async () => {
+            const result = await runSnapGame(CHALLENGE, 'tok', deps({ isCancelled: () => sleeps.length >= 5 }));
+
+            expect(result.stopReason).toBe('cancelled');
+            expect(turbo.submitSnapRound).not.toHaveBeenCalled();
+        });
+
+        test('does not begin a round once cancellation is set', async () => {
+            const result = await runSnapGame(CHALLENGE, 'tok', deps({ isCancelled: () => true }));
+
+            expect(result).toMatchObject({ total: 2, stopReason: 'cancelled' });
+            expect(vision.judgeSnapFit).not.toHaveBeenCalled();
         });
     });
 });

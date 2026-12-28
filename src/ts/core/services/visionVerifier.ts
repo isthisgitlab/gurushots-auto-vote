@@ -471,20 +471,34 @@ const jpegBlobFromDataUrl = (frame: string): Blob | null => {
     }
 };
 
-const validSnapVideoScoreInput = (caption: string, frames: readonly string[], maxScore: number): boolean =>
-    frames.length === 3 && Number.isInteger(maxScore) && maxScore >= 2 && caption.trim() !== '';
+const validSnapScoreInput = (caption: string, maxScore: number): boolean =>
+    Number.isInteger(maxScore) && maxScore >= 2 && caption.trim() !== '';
 
-const snapVideoScorePrompts = (caption: string): string[] =>
-    SNAP_SCORE_DESCRIPTIONS.map((description) => `${description}. Server caption: ${caption}`);
+const snapScorePrompts = (caption: string): string[] => {
+    const text = caption.slice(0, SNAP_CAPTION_MAX_CHARS + MAX_DESCRIPTION_CHARS);
+    return SNAP_SCORE_DESCRIPTIONS.map((description) => `${description}. Server caption: ${text}`);
+};
 
-const snapVideoFrameRating = async (
+/** A photo, or the sampled frames of a video. */
+export type SnapVisual = SnapImage | readonly string[];
+
+// What the classifier reads for one item: the photo's URL, or the three sampled frames. null when unusable.
+const snapInputs = (visual: SnapVisual): Array<string | Blob> | null => {
+    if ('imageId' in visual) {
+        const url = entryPhotoUrl({ id: visual.imageId, member_id: visual.memberId }, { size: 512, fit: true });
+        return url ? [url] : null;
+    }
+    if (visual.length !== 3) return null;
+    const blobs = visual.map(jpegBlobFromDataUrl).filter((blob) => blob !== null);
+    return blobs.length === visual.length ? blobs : null;
+};
+
+const snapQualityRating = async (
     classifier: ZeroShotImageClassificationPipeline,
-    frame: string,
+    image: string | Blob,
     prompts: readonly string[],
     maxScore: number,
 ): Promise<number | null> => {
-    const image = jpegBlobFromDataUrl(frame);
-    if (!image) return null;
     const results = await classifier(image, [...prompts]);
     let highestIndex = 0;
     let highestLogit = Number.NEGATIVE_INFINITY;
@@ -502,9 +516,34 @@ const snapVideoFrameRating = async (
     return 1 + (highestIndex * (maxScore - 1)) / (SNAP_SCORE_DESCRIPTIONS.length - 1);
 };
 
-const roundedSnapVideoScore = (ratings: readonly number[], maxScore: number): number => {
-    const mean = ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length;
-    return Math.min(maxScore, Math.max(1, Math.round(mean)));
+/**
+ * The mean of `rate` over the inputs. null, without a log, without the model or once `signal` is aborted (checked
+ * before each input), and when an input cannot be rated; a failure is logged.
+ */
+const meanSnapRating = async (
+    media: string,
+    inputs: ReadonlyArray<string | Blob>,
+    rate: (classifier: ZeroShotImageClassificationPipeline, input: string | Blob) => Promise<number | null>,
+    signal?: AbortSignal,
+): Promise<number | null> => {
+    try {
+        if (!(await hasBundledModel())) return null;
+        return await withClassifier(async (classifier) => {
+            const ratings: number[] = [];
+            for (const input of inputs) {
+                if (signal?.aborted) return null;
+                const rating = await rate(classifier, input);
+                if (rating === null) return null;
+                ratings.push(rating);
+            }
+            return ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length;
+        });
+    } catch (error) {
+        logger
+            .withCategory('turbo')
+            .warning(`Snap ${media} judgment unavailable: ${errorMessage(error) || error}`, null);
+        return null;
+    }
 };
 
 /**
@@ -569,35 +608,58 @@ const judgeSnapImage = async (
     }
 };
 
-/**
- * Scores three sampled video frames with the bundled local model. This is an uncalibrated sampled-frame heuristic.
- * It does not measure motion or establish whole-video picture quality. An aborted `signal` ends it with null, without
- * a log, before the next frame.
- */
-const judgeSnapVideoFrames = async (
+/** The 1-to-maxScore quality rating of a photo or of sampled frames, rounded to a whole score. */
+const judgeSnapQuality = async (
     caption: string,
-    frames: readonly string[],
+    visual: SnapVisual,
     maxScore: number,
     signal?: AbortSignal,
 ): Promise<number | null> => {
-    if (!validSnapVideoScoreInput(caption, frames, maxScore)) return null;
-    const prompts = snapVideoScorePrompts(caption);
-    try {
-        if (!(await hasBundledModel())) return null;
-        return await withClassifier(async (classifier) => {
-            const ratings: number[] = [];
-            for (const frame of frames) {
-                if (signal?.aborted) return null;
-                const rating = await snapVideoFrameRating(classifier, frame, prompts, maxScore);
-                if (rating === null) return null;
-                ratings.push(rating);
+    const inputs = snapInputs(visual);
+    if (!inputs || !validSnapScoreInput(caption, maxScore)) return null;
+    const prompts = snapScorePrompts(caption);
+    const mean = await meanSnapRating(
+        'imageId' in visual ? 'photo' : 'video',
+        inputs,
+        (classifier, input) => snapQualityRating(classifier, input, prompts, maxScore),
+        signal,
+    );
+    return mean === null ? null : Math.min(maxScore, Math.max(1, Math.round(mean)));
+};
+
+/**
+ * How well a photo, or the sampled frames of a video, matches a round's question: the mean raw logit of the caption
+ * and the description. Comparable between the items judged with the same two texts; it is not a score to send. This
+ * is an uncalibrated heuristic.
+ *
+ * @returns null when the item cannot be judged, or (without a log) once `signal` is aborted
+ */
+const judgeSnapFit = async (
+    caption: string,
+    description: string,
+    visual: SnapVisual,
+    signal?: AbortSignal,
+): Promise<number | null> => {
+    const inputs = snapInputs(visual);
+    const prompts = [
+        caption.trim().slice(0, SNAP_CAPTION_MAX_CHARS),
+        description.trim().slice(0, MAX_DESCRIPTION_CHARS),
+    ].filter(Boolean);
+    if (!inputs || prompts.length === 0) return null;
+    return meanSnapRating(
+        'imageId' in visual ? 'photo' : 'video',
+        inputs,
+        async (classifier, input) => {
+            const results = await classifier(input, prompts);
+            const logits = prompts.map((prompt) => toLogit(results?.find?.((r) => r.label === prompt)?.score));
+            if (!logits.every(Number.isFinite)) {
+                logger.withCategory('turbo').warning('Snap judgment found invalid model scores', null);
+                return null;
             }
-            return roundedSnapVideoScore(ratings, maxScore);
-        });
-    } catch (error) {
-        logger.withCategory('turbo').warning(`Snap video judgment unavailable: ${errorMessage(error) || error}`, null);
-        return null;
-    }
+            return logits.reduce((sum, logit) => sum + logit, 0) / logits.length;
+        },
+        signal,
+    );
 };
 
 const __resetForTests = () => {
@@ -616,6 +678,7 @@ export {
     SNAP_CAPTION_MAX_CHARS,
     SNAP_SCORE_DESCRIPTIONS,
     judgeSnapImage,
-    judgeSnapVideoFrames,
+    judgeSnapQuality,
+    judgeSnapFit,
     __resetForTests,
 };

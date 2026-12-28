@@ -263,17 +263,33 @@ Domain terms used throughout, in reader's terms:
   read overlaid in `strategies/real/activeChallenges.ts`; a turbo without a mode is unknown and is never played,
   nor is its WON trusted (`isKnownTurboMode`, `voting/turboMode.ts`). `runTurboGame` (`strategies/real/index.ts`)
   dispatches on the mode: classic runs the battle loop over `get_challenge_turbo` exactly as before, Snap
-  (`strategies/real/snapGame.ts`) opens `start_turbo_session` and answers each photo with `submit_snap_vote`,
-  yes or no by the local vision model (`judgeSnapImage`), paced at 3–6 s a photo; the tenth answer wins, and a
-  reopened session resumes at the server's `position`. A Snap is **never** played as classic —
-  `get_challenge_turbo` on a Snap challenge makes the server swap a classic game in — and an answer is sent
-  once, an unclear one never resent. The automatic pass plays one Snap game per pass (a game that landed an
-  answer, or may have, takes the slot), and none in the Android headless service (its cycle is capped at
-  120 s). A Snap that turns out not playable — withdrawn, an unreadable question, a dead session, an answer the
-  server refused, or three transient failures in a row — is remembered in-process (`markSnapUnavailable`, `services/turboRunLock.ts`), and
-  `shouldPlayAutoTurbo` leaves that challenge's turbo alone in any mode; a manual run ignores the marker. Without
-  the vision model Snap stops `no-model` before any request and marks nothing, unless `snapYesWithoutModel` is on: then
-  every photo is answered yes (no judging, and the question need not parse), at the same pace.
+  (`strategies/real/snapGame.ts`) opens `start_turbo_session` with the capability flags the website sends
+  (`SNAP_CAPABILITIES`, `voting/snapCodec.ts`); without them GuruShots answers with the classic game. The server picks
+  the kind, and each round has its own answer call:
+
+    | Kind          | Round      | Answer call              | Local answer                                            |
+    | ------------- | ---------- | ------------------------ | ------------------------------------------------------- |
+    | (none)        | photo      | `submit_snap_vote`       | yes or no (`judgeSnapImage`)                            |
+    | `score`       | video      | `submit_snap_score`      | 1 to `max_score` quality (`judgeSnapQuality`)           |
+    | `pair`        | two sides  | `submit_snap_pair_vote`  | the side that fits the question better (`judgeSnapFit`) |
+    | `scored_pair` | two sides  | `submit_snap_pair_score` | quality of each side (`judgeSnapQuality`)               |
+    | `ranked`      | set of 3–5 | `submit_snap_ranking`    | best first by fit, or only the best (`ranking_mode`)    |
+
+    The last three share one request mapping (`snapRoundRequest`) with the bookmarklet; a ranking is sent as
+    `image_ids[0]=…&image_ids[1]=…`. A round is paced at 3–6 s plus the length of its clips; the last answer wins, and a
+    reopened session resumes at the server's `position`. A Snap is **never** played as classic —
+    `get_challenge_turbo` on a Snap challenge makes the server swap a classic game in — and an answer is sent
+    once, resent only after an explicit `too_early` refusal (not for a yes/no vote), an unclear one never. The automatic pass plays one Snap game per pass (a game that landed an
+    answer, or may have, takes the slot), and none in the Android headless service (its cycle is capped at
+    120 s). A Snap that turns out not playable — withdrawn, an unreadable question, or a yes/no
+    vote the server refused — is remembered in-process (`markSnapUnavailable`, `services/turboRunLock.ts`), and
+    `shouldPlayAutoTurbo` leaves that challenge's turbo alone in any mode; a manual run ignores the marker. A dead
+    session, a failed judgment or request, and a refused answer of the other kinds are transient: three runs in a row
+    without an answer start a 15-minute automatic cooldown. An unclear answer only stops the run. Without
+    the vision model Snap stops `no-model` before any request and marks nothing, unless `snapYesWithoutModel` is on: then
+    every round gets a fixed answer — yes, the maximum score, the left side or the given order (no judging, and the
+    question need not parse) — at the same pace.
+
 - Every POST goes through `api/api-client.ts`. `makePostRequest<T>()`, used by every request but a spend, has this
   **contract: it returns the response body as `T` on success and `null` on ultimate failure or when the body is
   not a JSON object — it never throws.** Every caller branches on `null`, not on a catch. Only the object check

@@ -1,0 +1,191 @@
+{
+    "session_type": "2.0",
+    "session_id": "cd613e30-d8f1-4adf-91b7-584a2265b1f5",
+    "position": 0,
+    "caption": "Which image looks more like a real photograph?",
+    "sub_caption": null,
+    "kind": "pair",
+    "pairs": [
+        {
+            "pair_id": "1e2feb89-414c-443c-9027-c4d1c386bbc4",
+            "left": {
+                "image_id": "78e510617311d8a3c2ce6f447ed4d57b",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "right": {
+                "image_id": "e4b06ce60741c7a87ce42c8218072e8c",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "prompt_description": null,
+            "prompt": null,
+            "references": []
+        },
+        {
+            "pair_id": "9b810e76-6ec9-4286-a3ca-828dd5f4b3b2",
+            "left": {
+                "image_id": "b2221a58008a05a6c4647159c324c985",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "right": {
+                "image_id": "cd447e35b8b6d8fe442e3d437204e52d",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "prompt_description": null,
+            "prompt": null,
+            "references": []
+        },
+        {
+            "pair_id": "1a2b8f1f-f1fd-42a2-9755-d4c13a902931",
+            "left": {
+                "image_id": "05b6e6e307d4bedc51431193e6c3f339",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "right": {
+                "image_id": "025b413f8a9a021ea648a7dd06839eb9",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "prompt_description": null,
+            "prompt": null,
+            "references": []
+        },
+        {
+            "pair_id": "afbd67f9-6196-49cf-a198-8ad9f06c144a",
+            "left": {
+                "image_id": "b9d179e06c0fd4f5f8130c4237730edf",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "right": {
+                "image_id": "c381e88f38c0c8fd8712b8bc076f3787",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "prompt_description": null,
+            "prompt": null,
+            "references": []
+        },
+        {
+            "pair_id": "8d88348a-7eed-4d14-b06d-3fef701966a0",
+            "left": {
+                "image_id": "ad45f23d3b1a11df587fd2803bab6c39",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "right": {
+                "image_id": "f3c64af775a89294c2cd789a380208a9",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "prompt_description": null,
+            "prompt": null,
+            "references": []
+        },
+        {
+            "pair_id": "6a8ac4ba-0580-4975-ad2f-89d94a2f20aa",
+            "left": {
+                "image_id": "ec148cb48e73ca47ea90a8f0d66b829e",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "right": {
+                "image_id": "a11d459a2f978d8719999e3fa46d6753",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "prompt_description": null,
+            "prompt": null,
+            "references": []
+        },
+        {
+            "pair_id": "4be03db0-dc25-44bd-b940-67edfe175330",
+            "left": {
+                "image_id": "e5446dd4552b82f6be3edc0a1ef2a4f0",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "right": {
+                "image_id": "803468b6b610a9f7f9270f4eb8b333a8",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "prompt_description": null,
+            "prompt": null,
+            "references": []
+        },
+        {
+            "pair_id": "81f9c1f6-6c0f-4459-b79b-17aeefba91fc",
+            "left": {
+                "image_id": "3099fdf5ab99254ae901e35cd47d380d",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "right": {
+                "image_id": "f9341c68966baea148beab134da98f1d",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "prompt_description": null,
+            "prompt": null,
+            "references": []
+        },
+        {
+            "pair_id": "f0dfb4a5-d8a0-44df-bfd6-3116e1ea24c4",
+            "left": {
+                "image_id": "da71144896c8da1964b2d2bc815a47c5",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "right": {
+                "image_id": "be6521cc3e2434e37af027bc08d6af57",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "prompt_description": null,
+            "prompt": null,
+            "references": []
+        },
+        {
+            "pair_id": "aa2ca1af-6a10-4b75-a77f-6cbdcc22af58",
+            "left": {
+                "image_id": "e1fab9d78c7e134f5dfbd3d12c4a3698",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "right": {
+                "image_id": "bcfbb050acab1a6bc69d4bd8b3fa7aa7",
+                "member_id": "35bf992dc9e9c616612e7696a6cecc1b",
+                "width": 1024,
+                "height": 1024
+            },
+            "prompt_description": null,
+            "prompt": null,
+            "references": []
+        }
+    ],
+    "success": true
+}
