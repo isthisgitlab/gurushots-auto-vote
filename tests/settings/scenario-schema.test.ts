@@ -11,6 +11,9 @@ const { validateScenario, parseScenarioJson, formatPath } =
     require('../../src/ts/core/settings/scenarioSchema') as typeof scenarioSchemaModule;
 const { schemaDefaults } = require('../../src/ts/core/settings/defaults') as typeof defaultsModule;
 
+const unknownSetting = (name: string) =>
+    `The app has no setting named "${name}". The name may be old or mistyped. Use the current name or remove it.`;
+
 const globalDefaults = schemaDefaults();
 
 type Accepted = Extract<ReturnType<typeof validateScenario>, { ok: true }>;
@@ -317,7 +320,7 @@ describe('validateScenario — expressions and expression conditions', () => {
             `${IF}.left`,
             'cannot be read in an expression',
         );
-        expectIssue(ruleWith(compare(setting('nonsense'), hours(1))), `${IF}.left`, 'is not a configuration setting');
+        expectIssue(ruleWith(compare(setting('nonsense'), hours(1))), `${IF}.left`, unknownSetting('nonsense'));
         expectIssue(
             ruleWith(compare(setting('autoSubmitSchedule'), hours(1))),
             `${IF}.left`,
@@ -380,9 +383,7 @@ describe('validateScenario — expressions and expression conditions', () => {
 
     test('a list condition reports an expression of its own that is wrong, and does not also relate it', () => {
         const lookup = { type: 'contains', list: setting('nonsense'), value: { kind: 'literal', value: 'a' } };
-        expect(issuesOf(ruleWith(lookup))).toEqual([
-            { path: `${IF}.list`, message: '"nonsense" is not a configuration setting' },
-        ]);
+        expect(issuesOf(ruleWith(lookup))).toEqual([{ path: `${IF}.list`, message: unknownSetting('nonsense') }]);
     });
 
     test('the quantity of an expression inside a nested condition is checked too', () => {
@@ -651,7 +652,7 @@ describe('validateScenario — semantic checks', () => {
 
         test('only per-challenge keys are allowed', () => {
             expect(withSettings({ token: 'x', currencyReserveSwaps: 1 })).toEqual([
-                { path: 'phases.main.settings.token', message: 'Not a per-challenge setting' },
+                { path: 'phases.main.settings.token', message: unknownSetting('token') },
                 { path: 'phases.main.settings.currencyReserveSwaps', message: 'Not a per-challenge setting' },
             ]);
         });
@@ -746,7 +747,7 @@ describe('validateScenario — phase bindings and profile', () => {
     test.each([
         ['a key no phase may write', 'manualPhotosOnly', { kind: 'literal', value: true }, 'Manual Only'],
         ['the assignment', 'scenario', { kind: 'literal', value: 'x' }, 'scenario assignment'],
-        ['a key that is not a setting', 'bogus', { kind: 'literal', value: true }, 'Not a per-challenge setting'],
+        ['a key that is not a setting', 'bogus', { kind: 'literal', value: true }, unknownSetting('bogus')],
         ['an installation setting', 'language', { kind: 'literal', value: 'en' }, 'Not a per-challenge setting'],
     ])('%s cannot be bound', (label, key, expression, message) => {
         expectIssue(phaseDoc({ bindings: { [key]: expression } }), `phases.main.bindings.${key}`, message);
@@ -949,7 +950,7 @@ describe('validateScenario — the scope of a scenario', () => {
         expectIssue(
             installation({ settings: { notASetting: 1 } }),
             'phases.main.settings.notASetting',
-            'Not a setting an installation scenario can change',
+            unknownSetting('notASetting'),
         );
     });
 

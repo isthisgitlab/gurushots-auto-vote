@@ -5,6 +5,7 @@ import {
     restrictionText,
     statusReasonText,
 } from '@/utils/scenarioIssueText';
+import { validateScenario } from '../../src/ts/core/settings/scenarioSchema';
 import { fillTemplate } from './helpers/setup';
 
 import type { Translate } from '../../src/ts/core/translations/translator';
@@ -95,6 +96,21 @@ describe('scenarioIssueText', () => {
         expect(scenarioIssueText('Set exposureTarget and mysterySetting together', t).text).toBe(
             'Set Exposure Target, mysterySetting together',
         );
+    });
+
+    // The validator's own message: a change of its wording that this kind no longer matches fails here.
+    test('an unknown setting name is worded with the name', () => {
+        const checked = validateScenario(
+            { name: 'Plan', version: 1, start: 'main', phases: { main: { settings: { autoFill: true } } } },
+            {},
+        );
+        const message = checked.ok ? '' : checked.issues[0].message;
+        const t: Translate = (key, vars) => fillTemplate(`${key} {name}`, vars);
+
+        expect(scenarioIssueText(message, t)).toEqual({
+            text: 'app.scenarioIssueUnknownSetting autoFill',
+            known: true,
+        });
     });
 
     test('a message with no wording is the generic line and is reported as unknown', () => {

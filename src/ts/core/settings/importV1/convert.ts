@@ -86,7 +86,7 @@ const convertChallenges = (blob: V1Blob): Record<string, ChallengeRecordV2> => {
     for (const id of ids) {
         if (isReservedChallengeId(id)) continue;
         const record: ChallengeRecordV2 = {};
-        if (Object.hasOwn(perChallenge, id)) record.values = renameV1Keys(perChallenge[id], 'drop-targets');
+        if (Object.hasOwn(perChallenge, id)) record.values = renameV1Keys(perChallenge[id]);
         if (suppressed.includes(id)) record.suppressRuleProfile = true;
         if (Object.hasOwn(entryPins, id)) record.pins = pinsOf(entryPins[id]);
         challenges[id] = record;
@@ -182,19 +182,19 @@ const convertV1Blob = (blob: V1Blob, { mockStored }: { mockStored: boolean }): C
     ]);
     const config: StoredConfigV2 = {
         version: 2,
-        app: renameV1Keys(Object.fromEntries(Object.entries(blob).filter(([key]) => !moved.has(key))), 'drop-targets'),
+        app: renameV1Keys(Object.fromEntries(Object.entries(blob).filter(([key]) => !moved.has(key)))),
         auth: {
             token: stringOrEmpty(blob.token),
             apiHeaders: Object.fromEntries(stringEntries(blob.apiHeaders)),
             lastUsername: stringOrEmpty(blob.lastUsername),
         },
-        defaults: renameV1Keys(withoutKeys(challengeSettings.globalDefaults, NOT_DEFAULT_KEYS), 'drop-targets'),
-        profiles: mapValues(challengeSettings.profiles, (values) => renameV1Value(values, 'drop-targets')),
+        defaults: renameV1Keys(withoutKeys(challengeSettings.globalDefaults, NOT_DEFAULT_KEYS)),
+        profiles: mapValues(challengeSettings.profiles, (values) => renameV1Value(values)),
         seededProfiles: Array.isArray(challengeSettings.seededProfiles)
             ? challengeSettings.seededProfiles.filter((name): name is string => typeof name === 'string')
             : [],
-        scenarios: mapValues(challengeSettings.scenarios, (doc) => renameV1ScenarioDocument(doc, 'drop-targets')),
-        rules: challengeSettings.titleRules.map((rule) => renameV1Value(rule, 'drop-targets')),
+        scenarios: mapValues(challengeSettings.scenarios, (doc) => renameV1ScenarioDocument(doc)),
+        rules: challengeSettings.titleRules.map((rule) => renameV1Value(rule)),
         challenges: convertChallenges(blob),
     };
     const titlePins = Object.fromEntries(

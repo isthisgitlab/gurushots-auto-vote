@@ -2091,6 +2091,8 @@ export const app: LatvianApp = {
     scenarioIssuePhaseScenario: 'Fāze nevar mainīt, kurš scenārijs ir piešķirts.',
     scenarioIssuePhaseManualPhotos: 'Fāze nevar mainīt uzstādījumu „Tikai manuāli”.',
     scenarioIssueNotPerChallenge: 'Šo uzstādījumu nevar iestatīt vienam izaicinājumam.',
+    scenarioIssueUnknownSetting:
+        'Lietotnē nav uzstādījuma ar nosaukumu „{name}”. Nosaukums var būt novecojis vai uzrakstīts ar kļūdu. Izmanto pašreizējo nosaukumu vai izņem to.',
     scenarioIssueSetTogether: 'Uzstādi {fields} kopā.',
     scenarioIssueConflictDefaults:
         'Šīs vērtības ir pretrunā ar globālajiem noklusējumiem, ar kuriem tās darbojas kopā.',

@@ -2070,6 +2070,8 @@ export const app = {
     scenarioIssuePhaseScenario: 'A phase cannot change which scenario is assigned.',
     scenarioIssuePhaseManualPhotos: 'A phase cannot change Manual Only.',
     scenarioIssueNotPerChallenge: 'This setting cannot be set for a single challenge.',
+    scenarioIssueUnknownSetting:
+        'The app has no setting named "{name}". The name may be old or mistyped. Use the current name or remove it.',
     scenarioIssueSetTogether: 'Set {fields} together.',
     scenarioIssueConflictDefaults: 'These values conflict with the global defaults they work together with.',
     scenarioIssueNoPhase: 'There is no phase named "{name}".',

@@ -61,7 +61,7 @@ describe('importV1Settings', () => {
                 ([key]) => !TOP_LEVEL_ONLY_KEYS.has(key),
             ),
         );
-        expect(result.config.defaults).toEqual(renameV1Keys(resolvable, 'drop-targets'));
+        expect(result.config.defaults).toEqual(renameV1Keys(resolvable));
         expect(result.config.challenges).toEqual({});
         expect(result.config.rules).toEqual([]);
         expect(result.report.refsBlocked).toEqual([]);

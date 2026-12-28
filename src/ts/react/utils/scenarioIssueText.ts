@@ -16,6 +16,11 @@ const KINDS: IssueKind[] = [
     { pattern: /^A phase cannot change the scenario assignment itself$/, key: 'app.scenarioIssuePhaseScenario' },
     { pattern: /^A phase cannot change Manual Only$/, key: 'app.scenarioIssuePhaseManualPhotos' },
     { pattern: /^Not a per-challenge setting$/, key: 'app.scenarioIssueNotPerChallenge' },
+    {
+        pattern: /^The app has no setting named "([\s\S]*)"\. The name may be old/,
+        key: 'app.scenarioIssueUnknownSetting',
+        params: ['name'],
+    },
     { pattern: /^Set (.+) together$/, key: 'app.scenarioIssueSetTogether', params: ['fields'] },
     { pattern: /^These values conflict with the global defaults/, key: 'app.scenarioIssueConflictDefaults' },
     { pattern: /^No phase named "(.*)"$/, key: 'app.scenarioIssueNoPhase', params: ['name'] },

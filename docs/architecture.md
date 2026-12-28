@@ -1367,7 +1367,8 @@ caps (dependency-free, renderer-safe), and `scenarios/templates.ts` holds editab
   bounded non-reserved names, resolvable `start` / `goto` / memory slots, and phase settings limited to
   per-challenge keys validated like profile values — with paired keys (`exposure`/`exposureTarget`,
   final-window trigger/target) set together, because `getEffectiveSetting` does not re-validate combined
-  values. Rename and delete cascade to every assignment.
+  values. A name that is no configuration key is refused by that name, wherever a document writes or reads it.
+  Rename and delete cascade to every assignment.
 - **Assignment** is the `challengeOnly` setting `scenario` (per challenge, challenge rule inline key, or
   profile). An unknown name runs nothing and is logged.
 - **Overlay precedence**: while a challenge is in a phase, that phase's `settings` sit **above** every other
