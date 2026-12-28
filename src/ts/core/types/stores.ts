@@ -95,22 +95,21 @@ export interface EntryAgeRecord {
     /** The photo a boost fill-new submitted and is waiting to boost. */
     pending: string | null;
     /** Auto-submitted entries without a theme match; never inferred for manual entries. */
-    uncertain?: string[];
+    uncertain: string[];
     /** Ids whose `entered` time is the app's own submit time (exact), not the time a fetch first showed them. */
     exact: string[];
     /** False for a record a submit created before any fetch had seen the challenge. */
     observed: boolean;
     /**
-     * Unix seconds of the first fetch that showed this record's entries; for a record from an older file (0 until it is
-     * observed again), the earliest time a fetch stamped one of them. Either way an entry whose `entered` time is 0 was
-     * there by then, which is the time the UI shows for it ("or earlier").
+     * Unix seconds of the first fetch that showed this record's entries (0 until a fetch has). An entry whose `entered`
+     * time is 0 was there by then, which is the time the UI shows for it ("or earlier").
      */
     firstSeen: number;
     /**
      * The Boost-pinned-submit failure latch: the pinned photo that could not be submitted, and the Boost window it
      * failed in. A new Boost window or a different pin is a new key; the latch is dropped once its window passed.
      */
-    pinSubmitFailed?: { imageId: string; boostDeadline: number } | null;
+    pinSubmitFailed: { imageId: string; boostDeadline: number } | null;
 }
 
 /**

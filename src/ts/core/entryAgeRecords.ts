@@ -8,7 +8,7 @@
 import type { EntryAgeRecord, EntryTimes } from './types/stores';
 import type { Challenge } from './types/gurushots';
 import { MAX_IDS } from './entryAgeStateLog';
-import type { State, StoredEntryAgeRecord } from './entryAgeStateLog';
+import type { State } from './entryAgeStateLog';
 import { finiteOr } from './numbers';
 
 // How long a pending fill-new photo may be missing from the challenge listing
@@ -30,7 +30,7 @@ const entryIdsOf = (challenge: Challenge): string[] =>
  * `state` with `record` set for `challengeId`, every challenge that has closed dropped.
  * @param now - Unix seconds
  */
-const withRecord = (state: State, challengeId: string, record: StoredEntryAgeRecord, now: number): State => {
+const withRecord = (state: State, challengeId: string, record: EntryAgeRecord, now: number): State => {
     const next: State = {};
     for (const [id, existing] of Object.entries(state)) {
         if (existing.closeTime > now) next[id] = existing;
@@ -64,7 +64,7 @@ const sameLatch = (a: EntryAgeRecord['pinSubmitFailed'], b: EntryAgeRecord['pinS
     return a.imageId === b.imageId && a.boostDeadline === b.boostDeadline;
 };
 
-const sameRecord = (a: StoredEntryAgeRecord, b: StoredEntryAgeRecord): boolean =>
+const sameRecord = (a: EntryAgeRecord, b: EntryAgeRecord): boolean =>
     a.closeTime === b.closeTime &&
     a.observed === b.observed &&
     a.firstSeen === b.firstSeen &&
@@ -85,7 +85,7 @@ const withinGrace = (at: number | undefined, now: number): boolean =>
  * in since.
  */
 const listedTimes = (
-    existing: StoredEntryAgeRecord | undefined,
+    existing: EntryAgeRecord | undefined,
     ids: readonly string[],
     now: number,
 ): Record<string, number> => {
@@ -104,7 +104,7 @@ const listedTimes = (
  * a pending one at once would make the next boost fill-new submit a second photo. The kept ones that are not listed
  * get their time in `entered`.
  */
-const heldBack = (existing: StoredEntryAgeRecord | undefined, entered: Record<string, number>, now: number) => {
+const heldBack = (existing: EntryAgeRecord | undefined, entered: Record<string, number>, now: number) => {
     if (!existing) return { pending: null, exact: [], uncertain: [] };
     const held = (id: string) => id in entered || withinGrace(existing.entered[id], now);
     const keep = (id: string) => {
@@ -118,24 +118,11 @@ const heldBack = (existing: StoredEntryAgeRecord | undefined, entered: Record<st
 };
 
 /**
- * The first fetch that showed the record's entries, for the time an entry of unknown age is shown at: `now` on a first
- * sighting; the record's own once it has one. A record from a file written before it was kept has none: the entries of
- * unknown age were there before the first entry a fetch stamped, so it takes the smallest such time (not an app submit,
- * exact or uncertain), or `now` when there is none.
+ * The first fetch that showed the record's entries, for the time an entry of unknown age is shown at: the record's own
+ * once it has one, else `now`.
  */
-const firstSeenOf = (known: StoredEntryAgeRecord | undefined, now: number): number => {
-    if (!known?.observed) return now;
-    if (known.firstSeen > 0) return known.firstSeen;
-    // A fold, not Math.min(...): a corrupt file with a huge map must not overflow the arguments.
-    const earliest = Object.entries(known.entered).reduce(
-        (least, [id, at]) =>
-            Number.isFinite(at) && at > 0 && at < least && !known.exact.includes(id) && !known.uncertain.includes(id)
-                ? at
-                : least,
-        Number.POSITIVE_INFINITY,
-    );
-    return Number.isFinite(earliest) ? earliest : now;
-};
+const firstSeenOf = (known: EntryAgeRecord | undefined, now: number): number =>
+    known?.observed && known.firstSeen > 0 ? known.firstSeen : now;
 
 /**
  * The record `challenge` should now hold: an id seen for the first time is
@@ -147,10 +134,10 @@ const firstSeenOf = (known: StoredEntryAgeRecord | undefined, now: number): numb
  * @param now - Unix seconds
  */
 const observedRecord = (
-    existing: StoredEntryAgeRecord | undefined,
+    existing: EntryAgeRecord | undefined,
     challenge: Challenge,
     now: number,
-): StoredEntryAgeRecord | null => {
+): EntryAgeRecord | null => {
     const ids = entryIdsOf(challenge);
     if (ids.length === 0 && existing && Object.keys(existing.entered).length > 0) return null;
     const entered = listedTimes(existing, ids, now);
@@ -160,7 +147,7 @@ const observedRecord = (
     const pinSubmitFailed =
         existing?.pinSubmitFailed && existing.pinSubmitFailed.boostDeadline > now ? existing.pinSubmitFailed : null;
     const kept = capped(entered, exact, [...ids, ...(pending ? [pending] : []), ...exact]);
-    const record: StoredEntryAgeRecord = {
+    const record: EntryAgeRecord = {
         closeTime: Number(challenge.close_time),
         entered: kept.entered,
         pending,
@@ -216,7 +203,7 @@ const knownTimes = (state: State, challenges: readonly Challenge[]): EntryTimes 
 };
 
 /** The record a submit makes for a challenge no fetch has seen yet. */
-const blankRecord = (closeTime: number): StoredEntryAgeRecord => ({
+const blankRecord = (closeTime: number): EntryAgeRecord => ({
     closeTime,
     entered: {},
     pending: null,
@@ -228,18 +215,15 @@ const blankRecord = (closeTime: number): StoredEntryAgeRecord => ({
 });
 
 /** The ids a write that has no listing keeps first when a record is full: the pending photo and the exact ones. */
-const heldFirst = (record: StoredEntryAgeRecord): string[] => [
-    ...(record.pending ? [record.pending] : []),
-    ...record.exact,
-];
+const heldFirst = (record: EntryAgeRecord): string[] => [...(record.pending ? [record.pending] : []), ...record.exact];
 
 /** `record` with `entered` and `exact` held to the size of a record, the ids of `priority` kept first. */
 const recorded = (
-    record: StoredEntryAgeRecord,
+    record: EntryAgeRecord,
     entered: Record<string, number>,
     exact: readonly string[],
     priority: readonly string[],
-): StoredEntryAgeRecord => ({ ...record, ...capped(entered, exact, priority) });
+): EntryAgeRecord => ({ ...record, ...capped(entered, exact, priority) });
 
 /** `state` with the photo `id` marked uncertain (null when it already is); its earlier time is kept. */
 const uncertainEdit = (state: State, challenge: Challenge, id: string, now: number): State | null => {

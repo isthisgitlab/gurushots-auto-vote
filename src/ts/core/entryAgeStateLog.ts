@@ -33,10 +33,9 @@ import { finiteOr } from './numbers';
 // How many entry ids (and exact / uncertain ids) one record keeps.
 export const MAX_IDS = 64;
 
-export type StoredEntryAgeRecord = EntryAgeRecord & { uncertain: string[] };
-export type State = Record<string, StoredEntryAgeRecord>;
-// What a file written before the exact times held.
-type LegacyEntryAgeRecord = Pick<EntryAgeRecord, 'closeTime' | 'entered'> & Partial<EntryAgeRecord>;
+export type State = Record<string, EntryAgeRecord>;
+// With closeTime and entered, the whole record: a stored one that lacks a field is not read.
+const REQUIRED_FIELDS = ['pending', 'uncertain', 'exact', 'observed', 'firstSeen', 'pinSubmitFailed'] as const;
 type Edit = (state: State) => State | null;
 /** A `mark` is made again after a failure; an `observe` is not. */
 type ChangeKind = 'mark' | 'observe';
@@ -52,8 +51,11 @@ type Change = {
 /**
  * @param r - an untrusted parsed-JSON value
  */
-const isRecord = (r: unknown): r is LegacyEntryAgeRecord =>
-    isPlainObject(r) && Number.isFinite(r.closeTime) && isPlainObject(r.entered);
+const isRecord = (r: unknown): r is EntryAgeRecord =>
+    isPlainObject(r) &&
+    Number.isFinite(r.closeTime) &&
+    isPlainObject(r.entered) &&
+    REQUIRED_FIELDS.every((field) => Object.hasOwn(r, field));
 
 const isString = (value: unknown): value is string => typeof value === 'string';
 
@@ -74,10 +76,9 @@ const pinSubmitFailedOf = (value: unknown): EntryAgeRecord['pinSubmitFailed'] =>
 
 /**
  * The ledger's state from its text. An unreadable or corrupt file reads as empty — every entry's
- * age is then unknown, which only means a boost is not held; it never blocks one. A record from a
- * file written before the exact times gets the fields it lacks, a pending id that is not a non-empty string reads
- * as none, and a field the shape no longer holds (a file written by an older build) is dropped, so the next write
- * stores the record without it.
+ * age is then unknown, which only means a boost is not held; it never blocks one. A record that lacks a field is
+ * not read. A field that is there but malformed is normalised: a pending id that is not a non-empty string reads
+ * as none, for one.
  */
 const parseState = (raw: string | null): State => {
     const parsed = parseUntrustedJsonObject(
@@ -88,17 +89,14 @@ const parseState = (raw: string | null): State => {
     const state: State = {};
     for (const [id, stored] of Object.entries(parsed)) {
         if (isRecord(stored)) {
-            const record: LegacyEntryAgeRecord = { ...stored };
-            // A field the record type no longer holds rides in the spread otherwise.
-            delete (record as Record<string, unknown>).memberId;
             state[id] = {
-                ...record,
-                pending: isString(record.pending) && record.pending !== '' ? record.pending : null,
-                uncertain: idList(record.uncertain),
-                exact: idList(record.exact),
-                observed: record.observed !== false,
-                firstSeen: Math.max(finiteOr(record.firstSeen, 0), 0),
-                pinSubmitFailed: pinSubmitFailedOf(record.pinSubmitFailed),
+                ...stored,
+                pending: isString(stored.pending) && stored.pending !== '' ? stored.pending : null,
+                uncertain: idList(stored.uncertain),
+                exact: idList(stored.exact),
+                observed: stored.observed !== false,
+                firstSeen: Math.max(finiteOr(stored.firstSeen, 0), 0),
+                pinSubmitFailed: pinSubmitFailedOf(stored.pinSubmitFailed),
             };
         }
     }
