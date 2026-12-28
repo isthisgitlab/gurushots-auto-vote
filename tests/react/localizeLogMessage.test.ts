@@ -29,6 +29,12 @@ describe('Latvian log messages', () => {
         expect(Object.keys(latvianLogMessages)).toEqual([...Object.keys(latvianLogMessages)].sort());
     });
 
+    test('every catalog entry with a slot also has letters, so the matcher cannot take any line for it', () => {
+        const letterless = Object.values(englishLogMessages).filter(
+            (english) => english.search(slots) !== -1 && !/[a-z]/i.test(english.replace(slots, '')),
+        );
+        expect(letterless).toEqual([]);
+    });
     test('every catalog entry preserves its values and can be matched', () => {
         const failures: string[] = [];
         expect(Object.keys(englishLogMessages).sort()).toEqual(Object.keys(latvianLogMessages).sort());
