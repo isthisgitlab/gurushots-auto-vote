@@ -9,6 +9,7 @@ import { installHeadlessStore, removeHeadlessStore } from '../helpers/headlessSt
 import { parseJson, parseJsonObject } from '../helpers/parseJson';
 import { invalid } from '../helpers/invalid';
 import settings = require('../../src/ts/core/settings');
+import { logout } from '../../src/ts/core/services/auth';
 import { platform } from '../../src/ts/core/platform/port';
 import type * as defaultsModule from '../../src/ts/core/settings/defaults';
 import type { MemoryStore } from '../helpers/headlessStore';
@@ -160,21 +161,16 @@ describe('loadSettings validation', () => {
             expect(warnings()).toEqual([]);
         });
 
-        test('a stored field the shape no longer holds loads without a notice and is gone from the next write', () => {
-            // A config.json written by a build that still kept the chosen-photos account and the
-            // cleared-at stamp: loading it says nothing and the fields do not come back.
-            seed({
-                auth: { token: 't', apiHeaders: {}, lastUsername: 'u', chosenPhotosMemberId: 'm' },
-                app: { chosenPhotosClearedAt: '2026-01-01T00:00:00.000Z' },
-            });
-            const loaded = settings.loadSettings();
-            expect(loaded.auth).toEqual({ token: 't', apiHeaders: {}, lastUsername: 'u' });
-            expect(loaded.app).not.toHaveProperty('chosenPhotosClearedAt');
+        test('an auth key the shape does not hold is not carried over, and saving still works', async () => {
+            seed({ auth: { token: 't', apiHeaders: {}, lastUsername: 'u', unknownKey: 'x' } });
+            expect(settings.loadSettings().auth).toEqual({ token: 't', apiHeaders: {}, lastUsername: 'u' });
             expect(warnings()).toEqual([]);
-            expect(settings.setSetting('theme', 'dark')).toBe(true);
+
+            expect(settings.setSetting('token', 'new')).toBe(true);
+            await expect(logout()).resolves.toBe(true);
+            expect(settings.saveChallengeProfile('p', { exposure: 90 })).toBe(true);
             const storedNow = parseJsonObject(store.value ?? '{}');
-            expect(storedNow.auth).toEqual({ token: 't', apiHeaders: {}, lastUsername: 'u' });
-            expect(storedNow.app).not.toHaveProperty('chosenPhotosClearedAt');
+            expect(storedNow.auth).toEqual({ token: '', apiHeaders: {}, lastUsername: 'u' });
         });
     });
 
