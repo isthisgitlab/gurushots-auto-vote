@@ -589,8 +589,6 @@ export const logMessages = {
     mcc1cf998347a: '💡 Only per-challenge-capable settings are shown. Use "list-settings" for all global settings.',
     mcc257ff26dc8: 'Applying boost to specific entry {0} in challenge {1}',
     mcd1a95862e93: 'Unexpected extra arguments: {0}',
-    mcd96b969d1ac:
-        'Dev settings found at {0}, but settings are read from {1} — move settings.json there if your values look reset',
     mce10a9950ae2: 'Headless store write failed:',
     mce53a432bb23: 'Failed to load main window content:',
     mcf9ca1fdf16b: '{0} Boost held {1} — photo {2} entered the challenge too recently to be boosted yet',

@@ -608,8 +608,6 @@ export const logMessages = {
         '💡 Redzami tikai uzstādījumi, kuriem var norādīt individuālu vērtību izaicinājumam. Visus globālos uzstādījumus skati ar "list-settings".',
     mcc257ff26dc8: 'Izmanto Boost izvēlētajam foto {0} izaicinājumā {1}',
     mcd1a95862e93: 'Negaidīti papildu argumenti: {0}',
-    mcd96b969d1ac:
-        'Izstrādes uzstādījumi atrasti šeit: {0}, bet uzstādījumus nolasa no šejienes: {1} — ja vērtības izskatās atiestatītas, pārvieto turp settings.json',
     mce10a9950ae2: 'Neizdevās ierakstīt bezlogu režīma krātuvē:',
     mce53a432bb23: 'Neizdevās ielādēt galvenā loga saturu:',
     mcf9ca1fdf16b:

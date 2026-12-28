@@ -4,10 +4,9 @@
  *   - settings-store Capacitor hydration (initializeAsync) incl. failure
  *   - createJsonStore hydration failure
  *   - fs transport creating the userData dir on first write
- *   - the one-shot legacy dev-dir notice (Electron + running from source)
  *   - environment info / mock default / autovote-running detection
  *
- * Module-level state (capacitorInitialized, legacyDevDirChecked) is captured
+ * Module-level state (capacitorInitialized) is captured
  * at require time, so each case loads a fresh module graph via
  * jest.isolateModules and configures the mocks from THAT registry — the
  * settings path resolves through the node family's paths member required in
@@ -441,68 +440,6 @@ describe('settings storage — edge cases', () => {
                     encoding: 'utf8',
                     mode: 0o600,
                 });
-            });
-        });
-    });
-
-    describe('legacy dev-dir notice', () => {
-        const electronApp = { getPath: jest.fn(() => '/apps/Electron'), isPackaged: false };
-        const LEGACY_FILE = '/apps/gurushots-auto-vote-dev/settings.json';
-        // The Electron dev form of the app's user data: the family appends -dev to
-        // the app's userData basename (the settings path sits there).
-        const DEV_USER_DATA = '/apps/Electron-dev';
-
-        test('warns once when a legacy dev settings.json exists elsewhere', () => {
-            loadStorage({ electronApp }, ({ mod, fs, categoryLogger }) => {
-                fs.existsSync.mockImplementation((p) => p === LEGACY_FILE);
-
-                expect(mod.getSettingsPath()).toBe(`${DEV_USER_DATA}/config.json`);
-                expect(categoryLogger.warning).toHaveBeenCalledTimes(1);
-                expect(categoryLogger.warning.mock.calls[0][0]).toContain('/apps/gurushots-auto-vote-dev');
-
-                // One-shot: later resolutions never re-check or re-warn.
-                fs.existsSync.mockClear();
-                mod.getSettingsPath();
-                expect(fs.existsSync).not.toHaveBeenCalled();
-                expect(categoryLogger.warning).toHaveBeenCalledTimes(1);
-            });
-        });
-
-        test('stays silent when no legacy file exists', () => {
-            loadStorage({ electronApp }, ({ mod, fs, categoryLogger }) => {
-                fs.existsSync.mockReturnValue(false);
-                mod.getSettingsPath();
-                expect(fs.existsSync).toHaveBeenCalledWith(LEGACY_FILE);
-                expect(categoryLogger.warning).not.toHaveBeenCalled();
-            });
-        });
-
-        test('stays silent when the legacy dir IS the current userData dir', () => {
-            // A userData basename equal to the package name is the one shape whose
-            // `-dev` form is the legacy directory itself.
-            const sameApp = { getPath: () => '/apps/gurushots-auto-vote', isPackaged: false };
-            loadStorage({ electronApp: sameApp }, ({ mod, fs, categoryLogger }) => {
-                fs.existsSync.mockReturnValue(true);
-                mod.getSettingsPath();
-                expect(categoryLogger.warning).not.toHaveBeenCalled();
-            });
-        });
-
-        test('swallows an fs error — settings path resolution never fails', () => {
-            loadStorage({ electronApp }, ({ mod, fs, categoryLogger }) => {
-                fs.existsSync.mockImplementation(() => {
-                    throw new Error('EACCES');
-                });
-                expect(mod.getSettingsPath()).toBe(`${DEV_USER_DATA}/config.json`);
-                expect(categoryLogger.warning).not.toHaveBeenCalled();
-            });
-        });
-
-        test('skips the check entirely for a built (non-source) app', () => {
-            loadStorage({ electronApp, sourceCode: false }, ({ mod, fs }) => {
-                fs.existsSync.mockReturnValue(true);
-                mod.getSettingsPath();
-                expect(fs.existsSync).not.toHaveBeenCalledWith(LEGACY_FILE);
             });
         });
     });
