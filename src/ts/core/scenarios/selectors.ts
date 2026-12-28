@@ -88,7 +88,7 @@ const RANKING: Record<RankingSelectorName, (entries: RankingEntry[]) => RankingE
 };
 
 /** The selectors that need no evidence beyond the entries, the memory and the vote history. */
-type LegacySelector = Extract<ScenarioSelector, { by: 'slot' | 'memory' | 'fastest' | RankingSelectorName }>;
+type EntrySelector = Extract<ScenarioSelector, { by: 'slot' | 'memory' | 'fastest' | RankingSelectorName }>;
 
 /** When each entry went in, by entry id (the entry-age ledger). */
 type EntryTimes = { times: Readonly<Record<string, { at: number; exact: boolean }>> };
@@ -119,10 +119,10 @@ const windowOf = (value: string | number | undefined) =>
     value === undefined ? DEFAULT_WINDOW_SEC : (parseDuration(value) as number);
 
 /**
- * The entry a legacy selector picks, or null when none qualifies.
+ * The entry an entry selector picks, or null when none qualifies.
  */
 const selectEntry = (
-    selector: LegacySelector,
+    selector: EntrySelector,
     challenge: Challenge,
     context: SelectContext = {},
 ): RankingEntry | null => {
@@ -344,4 +344,4 @@ const resolveEntry = (
 };
 
 export { selectEntry, resolveEntry, compare, entriesOf, readableEntries, rankOf, votesOf, windowOf };
-export type { LegacySelector, ReadField, SelectContext, SelectEvidence, EntryTimes };
+export type { EntrySelector, ReadField, SelectContext, SelectEvidence, EntryTimes };
