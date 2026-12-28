@@ -1,5 +1,5 @@
 /**
- * The settings-recovery notice: a damaged settings file moved aside, a file that cannot be read, or a settings.json that could not be imported.
+ * The settings-recovery notice: a damaged settings file moved aside, a file that cannot be read, or a change that could not be saved.
  * Each reads as what happened / why (with the file's path) / what next, and can be dismissed for the session.
  */
 
