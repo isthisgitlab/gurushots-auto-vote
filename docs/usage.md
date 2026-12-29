@@ -140,10 +140,10 @@ Settings are shared with the GUI: a `set-setting` from the CLI is picked up by t
 > Replace `[platform]` below with `mac`, `linux`, or `linux-arm`.
 
 ```bash
-./gurucli-v1.17.3-[platform] set-global-default exposure 80
-./gurucli-v1.17.3-[platform] set-setting onlyBoost true --challenge=12345
-./gurucli-v1.17.3-[platform] list-settings --challenge=12345
-./gurucli-v1.17.3-[platform] logs --error --lines=50
+./gurucli-v1.17.4-beta.0-[platform] set-global-default exposure 80
+./gurucli-v1.17.4-beta.0-[platform] set-setting onlyBoost true --challenge=12345
+./gurucli-v1.17.4-beta.0-[platform] list-settings --challenge=12345
+./gurucli-v1.17.4-beta.0-[platform] logs --error --lines=50
 ```
 
 ## ⚙️ How Voting Works
@@ -577,7 +577,7 @@ Without the command, quit the app and delete that whole folder. The Windows port
 
 **Where settings are stored.** `config.json` is where the app keeps its settings, the login included; it is the only settings file the app reads or writes. The login is in plain text in it. With no `config.json`, the app starts with default settings. On Android the settings are in app storage, under the key `gurushots-config`.
 
-**Settings from version 1.12 or older.** Those versions kept the settings in `settings.json` (on Android, under the key `gurushots-settings`). The app does not read or change that file, so the old settings do not carry over by themselves. To keep them, install [version 1.17.3](https://github.com/isthisgitlab/gurushots-auto-vote/releases/tag/v1.17.3) and start it once before you update: it moves them into `config.json`. If you have already updated on a computer, quit the app, move `config.json` out of the data folder, start version 1.17.3 once, and update again; settings you changed after the first update are then replaced by the old ones. This is not possible on Android. The last login may still be in `settings.json` and in its copy `settings.json.original`, in plain text, and a logout leaves it there. To remove it, delete those files or use "Delete all local data".
+**Settings from version 1.12 or older.** Those versions kept the settings in `settings.json` (on Android, under the key `gurushots-settings`). The app does not read or change that file, so the old settings do not carry over by themselves. To keep them, install [version 1.17.3](https://github.com/isthisgitlab/gurushots-auto-vote/releases/tag/v1.17.4-beta.0) and start it once before you update: it moves them into `config.json`. If you have already updated on a computer, quit the app, move `config.json` out of the data folder, start version 1.17.3 once, and update again; settings you changed after the first update are then replaced by the old ones. This is not possible on Android. The last login may still be in `settings.json` and in its copy `settings.json.original`, in plain text, and a logout leaves it there. To remove it, delete those files or use "Delete all local data".
 
 **A damaged or missing `config.json`.** If `config.json` cannot be read as valid settings, the app moves it aside once to `config.json.corrupt-<timestamp>` in the data folder (on Android, into app storage, where you cannot open it) and starts with default settings; a notice says so with the path (the CLI prints the same text). You can save new settings as usual; the damaged copy still holds your old settings, including the login, so keep it if you want to read the old values from it by hand, and delete it once you no longer need it. If `config.json` cannot be opened or moved aside, saving settings is turned off and the file is never overwritten; the app tries again on every read, so saving works again as soon as the file can be read.
 

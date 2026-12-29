@@ -140,10 +140,10 @@ Grafiskajai lietotnei un CLI uzstādījumi ir kopīgi: izmaiņu, ko CLI veic ar 
 > Turpmākajos piemēros aizstājiet `[platforma]` ar `mac`, `linux` vai `linux-arm`.
 
 ```bash
-./gurucli-v1.17.3-[platforma] set-global-default exposure 80
-./gurucli-v1.17.3-[platforma] set-setting onlyBoost true --challenge=12345
-./gurucli-v1.17.3-[platforma] list-settings --challenge=12345
-./gurucli-v1.17.3-[platforma] logs --error --lines=50
+./gurucli-v1.17.4-beta.0-[platforma] set-global-default exposure 80
+./gurucli-v1.17.4-beta.0-[platforma] set-setting onlyBoost true --challenge=12345
+./gurucli-v1.17.4-beta.0-[platforma] list-settings --challenge=12345
+./gurucli-v1.17.4-beta.0-[platforma] logs --error --lines=50
 ```
 
 ## ⚙️ Kā darbojas balsošana
@@ -572,7 +572,7 @@ Bez šīs komandas aizveriet lietotni un izdzēsiet visu šo mapi. Windows porta
 
 **Kur tiek glabāti uzstādījumi.** Uzstādījumus lietotne glabā failā `config.json`, arī pieteikšanos; tas ir vienīgais uzstādījumu fails, ko lietotne lasa un raksta. Pieteikšanās tajā ir vienkāršā tekstā. Ja `config.json` nav, lietotne sāk darbu ar noklusētajiem uzstādījumiem. Android ierīcē uzstādījumi atrodas lietotnes krātuvē ar atslēgu `gurushots-config`.
 
-**Uzstādījumi no 1.12 vai vecākas versijas.** Šīs versijas uzstādījumus glabāja failā `settings.json` (Android ierīcē — ar atslēgu `gurushots-settings`). Lietotne šo failu nelasa un nemaina, tāpēc vecie uzstādījumi paši netiek pārņemti. Lai tos saglabātu, pirms atjaunināšanas instalējiet [versiju 1.17.3](https://github.com/isthisgitlab/gurushots-auto-vote/releases/tag/v1.17.3) un vienreiz to palaidiet: tā pārnes uzstādījumus uz `config.json`. Ja datorā lietotni jau atjauninājāt, aizveriet to, pārvietojiet `config.json` ārpus datu mapes, vienreiz palaidiet versiju 1.17.3 un atjauniniet vēlreiz; vecie uzstādījumi tad aizstāj visu, ko mainījāt pēc pirmās atjaunināšanas. Android ierīcē tas nav iespējams. Failā `settings.json` un tā kopijā `settings.json.original` vienkāršā tekstā joprojām var būt pēdējā pieteikšanās, un izrakstīšanās to tur atstāj. Lai to aizvāktu, izdzēsiet šos failus vai izmantojiet „Dzēst visus vietējos datus”.
+**Uzstādījumi no 1.12 vai vecākas versijas.** Šīs versijas uzstādījumus glabāja failā `settings.json` (Android ierīcē — ar atslēgu `gurushots-settings`). Lietotne šo failu nelasa un nemaina, tāpēc vecie uzstādījumi paši netiek pārņemti. Lai tos saglabātu, pirms atjaunināšanas instalējiet [versiju 1.17.3](https://github.com/isthisgitlab/gurushots-auto-vote/releases/tag/v1.17.4-beta.0) un vienreiz to palaidiet: tā pārnes uzstādījumus uz `config.json`. Ja datorā lietotni jau atjauninājāt, aizveriet to, pārvietojiet `config.json` ārpus datu mapes, vienreiz palaidiet versiju 1.17.3 un atjauniniet vēlreiz; vecie uzstādījumi tad aizstāj visu, ko mainījāt pēc pirmās atjaunināšanas. Android ierīcē tas nav iespējams. Failā `settings.json` un tā kopijā `settings.json.original` vienkāršā tekstā joprojām var būt pēdējā pieteikšanās, un izrakstīšanās to tur atstāj. Lai to aizvāktu, izdzēsiet šos failus vai izmantojiet „Dzēst visus vietējos datus”.
 
 **Bojāts `config.json`.** Ja `config.json` neizdodas nolasīt kā derīgus uzstādījumus, lietotne to vienreiz pārvieto uz `config.json.corrupt-<laika zīmogs>` datu mapē (Android ierīcē — lietotnes krātuvē, kur to nevar atvērt) un sāk darbu ar noklusētajiem uzstādījumiem; paziņojums par to ziņo kopā ar ceļu (CLI izdrukā to pašu tekstu). Jaunus uzstādījumus vari saglabāt kā parasti; bojātajā kopijā joprojām ir tavi iepriekšējie uzstādījumi, arī pieteikšanās, tāpēc paturi to, ja vēlies no tās pa rokām nolasīt vecās vērtības, un izdzēs to, kad tā vairs nav vajadzīga. Ja `config.json` nevar atvērt vai pārvietot, uzstādījumu saglabāšana tiek izslēgta un fails netiek pārrakstīts; lietotne mēģina vēlreiz pie katras nolasīšanas, tāpēc saglabāšana atkal darbojas, tiklīdz failu var nolasīt.
 
