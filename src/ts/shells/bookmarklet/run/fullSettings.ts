@@ -126,21 +126,9 @@ export function createFullBookmarkletSettings(
                 return { ok: false };
             }
         },
-        writeIfAbsent: () => {
-            try {
-                const account = scope().account;
-                requireOwner(account);
-                const current = read();
-                requireOwner(account);
-                return { outcome: 'exists', current };
-            } catch {
-                return { outcome: 'failed' };
-            }
-        },
         location: () => 'browser storage',
         isLoaded: () => true,
         isPersisted: () => true,
-        hasQuarantined: () => false,
         quarantineRaw: () => ({ ok: false, error: 'Invalid settings' }),
         hydrate: async () => {},
         flush: async () => {},

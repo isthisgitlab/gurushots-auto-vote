@@ -16,9 +16,7 @@ jest.mock('../../../src/ts/platforms/node/ownerOnlyWrite', () => ({
 }));
 jest.mock('../../../src/ts/platforms/node/settingsFileNode', () => ({
     __esModule: true,
-    hasQuarantinedOnDisk: jest.fn(),
     renameToCorruptBackup: jest.fn(),
-    writeIfAbsentOnDisk: jest.fn(),
 }));
 
 import fsModule = require('node:fs');
@@ -31,9 +29,9 @@ import settingsFileNodeModule = require('../../../src/ts/platforms/node/settings
 const fileNode = jest.mocked(settingsFileNodeModule);
 
 import { createNodeStorage } from '../../../src/ts/platforms/node/store';
+import { DROPPED_SAVES } from '../../helpers/droppedSaves';
 
 import type { SettingsStoreRef } from '../../../src/ts/core/platform/port';
-import type { WriteIfAbsentResult } from '../../../src/ts/core/settings/storageTypes';
 
 const ref = (file: string, sweep: SettingsStoreRef['sweep'] = 'none'): SettingsStoreRef => ({
     prefKey: 'gs_test',
@@ -43,8 +41,7 @@ const ref = (file: string, sweep: SettingsStoreRef['sweep'] = 'none'): SettingsS
 const FLAGS = { strict: false, shared: false };
 const WIRING = {
     rebase: (_base: string | null, ours: string, _theirs: string | null) => ours,
-    dedicatedBridge: false,
-    droppedSaves: null,
+    droppedSaves: DROPPED_SAVES,
 };
 const storage = createNodeStorage();
 
@@ -180,22 +177,8 @@ describe('the settingsFile transport', () => {
         expect(atomicWrite.writeAtomicOwnerOnly).toHaveBeenCalledWith('/data/cfg.json', 'DATA');
     });
 
-    test('writeIfAbsent delegates to settingsFileNode', () => {
-        const saved: WriteIfAbsentResult = { outcome: 'saved' };
-        fileNode.writeIfAbsentOnDisk.mockReturnValue(saved);
-        expect(storage.settingsFile(ref('/data/cfg.json'), WIRING).writeIfAbsent('IMPORT')).toEqual(saved);
-        expect(fileNode.writeIfAbsentOnDisk).toHaveBeenCalledWith('/data/cfg.json', 'IMPORT');
-    });
-
     test('location answers the file path', () => {
         expect(storage.settingsFile(ref('/data/cfg.json'), WIRING).location()).toBe('/data/cfg.json');
-    });
-
-    test('hasQuarantined delegates to settingsFileNode', () => {
-        const fileRef = ref('/data/cfg.json');
-        fileNode.hasQuarantinedOnDisk.mockReturnValue(true);
-        expect(storage.settingsFile(fileRef, WIRING).hasQuarantined()).toBe(true);
-        expect(fileNode.hasQuarantinedOnDisk).toHaveBeenCalledWith(fileRef.filePath);
     });
 
     test('quarantineRaw renames the file to a corrupt backup named with the time it was set aside', () => {

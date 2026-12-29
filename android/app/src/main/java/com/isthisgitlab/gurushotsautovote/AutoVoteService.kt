@@ -822,10 +822,7 @@ internal object SideStores {
     /** The configuration (what `@capacitor/preferences` stores for the JS settings module: `config.json` on a desktop). */
     const val CONFIG_KEY = "gurushots-config"
 
-    /** The settings blob the one-time import reads (`settings.json` on a desktop). */
-    const val LEGACY_SETTINGS_KEY = "gurushots-settings"
-
-    /** The most the configuration and the settings.json blobs may hold: every challenge's overrides and profiles live in them, so they dwarf a side store. */
+    /** The most the configuration may hold: every challenge's overrides and profiles live in it, so it dwarfs a side store. */
     const val MAX_SETTINGS_BYTES = 2 * 1024 * 1024
 
     /** The most the priority Stop fence may hold: one small cell, independent of every other store's capacity. */
@@ -840,16 +837,13 @@ internal object SideStores {
     // Lexicon diagnostics; the scenario state and the resets of it the app asks for; the fills spent (what
     // autoExposureFillMax counts against: a service that started from an empty one after every restart would spend
     // past the cap) and the swap-back offers; the paid-join claims (an unlock that was charged and not yet submitted:
-    // forgotten on a restart, it would be charged again); the marker that the settings import has run (the service reads
-    // it to know not to import again) and the title pins (the import seeds them, and both contexts pin titles); the
-    // entry-age ledger (when each entry went into a challenge: the window records the photos it submits, the service the
-    // ones it submits and what it first sees, and the boost hold and the fill-new `pending` photo must outlast a cycle);
-    // the priority Stop fence (the epoch and block of full Stops, which the alarm receiver and the service read before
-    // they build work) and the ordinary control inbox (the requests the app queues for the service and what became of each).
+    // forgotten on a restart, it would be charged again); the title pins (both contexts pin titles); the entry-age ledger
+    // (when each entry went into a challenge: the window records the photos it submits, the service the ones it submits
+    // and what it first sees, and the boost hold and the fill-new `pending` photo must outlast a cycle); the priority
+    // Stop fence (the epoch and block of full Stops, which the alarm receiver and the service read before they build
+    // work) and the ordinary control inbox (the requests the app queues for the service and what became of each).
     private val names = mapOf(
         CONFIG_KEY to "config",
-        LEGACY_SETTINGS_KEY to "settings",
-        "gs_v2_import" to "import marker",
         "gs_title_pins" to "title pins",
         "gs_lexicon_diagnostics" to "lexicon diagnostics",
         "gs_scenario_state" to "scenario state",
@@ -875,11 +869,8 @@ internal object SideStores {
 
     fun isAllowed(key: String): Boolean = key in names
 
-    // The configuration and the settings.json blob hold every challenge's overrides and profiles: the settings cap.
-    private val settingsKeys = setOf(CONFIG_KEY, LEGACY_SETTINGS_KEY)
-
     private fun maxBytes(key: String): Int = when (key) {
-        in settingsKeys -> MAX_SETTINGS_BYTES
+        CONFIG_KEY -> MAX_SETTINGS_BYTES
         StopFence.KEY -> MAX_FENCE_BYTES
         CONTROLS_KEY -> MAX_CONTROLS_BYTES
         else -> MAX_BYTES
@@ -921,19 +912,17 @@ internal object SideStores {
 
     // Stores that are changed only by `compareAndSet`: a plain write would replace what another context saved (a spend
     // or a claim that one context recorded and the other, writing from an older read, then lost; a setting one context
-    // toggled and the other, writing the whole blob from an older read, then undid; a title pin or the marker that one
-    // context saved and the other, writing from the cache it hydrated at start, then dropped).
+    // toggled and the other, writing the whole blob from an older read, then undid; a title pin that one context saved
+    // and the other, writing from the cache it hydrated at start, then dropped).
     private val compareAndSetOnly =
         setOf(
             "gs_join_state",
             "gs_auto_spends",
             "gs_entry_ages",
-            "gs_v2_import",
             "gs_title_pins",
             StopFence.KEY,
             CONTROLS_KEY,
-            CONFIG_KEY,
-            LEGACY_SETTINGS_KEY
+            CONFIG_KEY
         )
 
     // Set by [wipe], cleared by [resume] (the service's next start): while set, the background service's bridge cannot

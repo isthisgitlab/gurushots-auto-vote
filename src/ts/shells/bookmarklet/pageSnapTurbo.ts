@@ -1,10 +1,18 @@
 import { listPageChallenges, readPageAccount } from './pageAdapter';
 import { platform } from '../../core/platform/port';
 import { isPlainObject } from '../../core/plainObject';
-import { emptySnapScoreResult, parseSnapSession, snapScoreResult, snapVoteResult } from '../../core/voting/snapCodec';
+import {
+    SNAP_CAPABILITIES,
+    emptySnapScoreResult,
+    parseSnapSession,
+    snapRoundRequest,
+    snapScoreResult,
+    snapVoteResult,
+} from '../../core/voting/snapCodec';
 import type { PageChallenge, SiteAngular } from './pageAdapter';
 import type { SnapTransport } from '../../core/strategies/real/snapGame';
 import type { TurboSession } from '../../core/types/gurushots';
+import type { SnapRoundAnswer } from '../../core/types/gurushots/voting';
 
 type Observer = { next(value: unknown): void; error(): void; complete(): void };
 type RequestService = {
@@ -13,6 +21,36 @@ type RequestService = {
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const hasRequest = (value: unknown): value is { requestService: RequestService } =>
     record(value) && record(value.requestService) && typeof value.requestService.request === 'function';
+
+// The site's reply to a Snap call; anything else leaves the outcome unknown.
+const siteReply = (result: unknown): Record<string, unknown> & { success: boolean } => {
+    if (!isPlainObject(result) || typeof result.success !== 'boolean') throw new Error('Action unavailable');
+    return { ...result, success: result.success };
+};
+
+const onScale = (score: number, maxScore: number): boolean =>
+    Number.isInteger(score) && score >= 1 && score <= maxScore;
+
+// Best first, each photo of the set at most once: all of them, or only the best.
+const isRanking = (picked: string[], ids: string[], rankingMode: 'all' | 'best'): boolean =>
+    picked.length === (rankingMode === 'best' ? 1 : ids.length) &&
+    new Set(picked).size === picked.length &&
+    picked.every((id) => ids.includes(id));
+
+/** Whether the answer is for the round at `position`, names only its items and fits the session's kind. */
+const fitsRound = (session: TurboSession, position: number, answer: SnapRoundAnswer): boolean => {
+    if (!('rounds' in session) || session.kind !== answer.kind) return false;
+    const round = session.rounds[position];
+    if (round?.roundId !== (answer.kind === 'ranked' ? answer.setId : answer.pairId)) return false;
+    const ids = round.items.map((item) => item.imageId);
+    if (answer.kind === 'pair') return ids.includes(answer.winnerImageId);
+    if (session.kind === 'scored_pair' && answer.kind === 'scored_pair') {
+        return onScale(answer.leftScore, session.maxScore) && onScale(answer.rightScore, session.maxScore);
+    }
+    return (
+        session.kind === 'ranked' && answer.kind === 'ranked' && isRanking(answer.imageIds, ids, session.rankingMode)
+    );
+};
 
 export function preparePageSnapTurbo(
     doc: Document,
@@ -37,7 +75,11 @@ export function preparePageSnapTurbo(
     let session: Exclude<TurboSession, { kind: 'classic' }> | null = null;
     let position = 0;
     const request = async (
-        endPoint: 'start_turbo_session' | 'submit_snap_vote' | 'submit_snap_score',
+        endPoint:
+            | 'start_turbo_session'
+            | 'submit_snap_vote'
+            | 'submit_snap_score'
+            | ReturnType<typeof snapRoundRequest>['endPoint'],
         body: Record<string, unknown>,
     ): Promise<unknown> => {
         if (active || unresolved || !current()) throw new Error('Action unavailable');
@@ -87,6 +129,20 @@ export function preparePageSnapTurbo(
             active = false;
         }
     };
+    // A scored, pair or ranking answer: an unreadable or missing reply leaves it unresolved, and nothing more is sent.
+    const answerScored = async (
+        endPoint: Parameters<typeof request>[0],
+        body: Record<string, unknown>,
+    ): Promise<ReturnType<typeof snapScoreResult>> => {
+        try {
+            const answer = snapScoreResult(siteReply(await request(endPoint, body)), true);
+            if (answer.ok) position++;
+            return answer;
+        } catch {
+            unresolved = true;
+            return emptySnapScoreResult(true);
+        }
+    };
     const voteUnclear = () => ({
         ok: false,
         completed: false,
@@ -105,13 +161,19 @@ export function preparePageSnapTurbo(
             )
                 return null;
             session = null;
-            const result = await request('start_turbo_session', { challenge_id: target.id, supports_scores: true });
-            if (!isPlainObject(result) || typeof result.success !== 'boolean') throw new Error('Action unavailable');
+            const result = siteReply(
+                await request('start_turbo_session', { challenge_id: target.id, ...SNAP_CAPABILITIES }),
+            );
             if (!result.success) return null;
             if (result.session_type === '1.0') return { kind: 'classic' };
             const parsed = parseSnapSession(result);
             if (!parsed || parsed.kind === 'classic') return null;
-            if (new Set(parsed.images.map((image) => image.imageId)).size !== parsed.images.length) return null;
+            // Photos and videos answer by image id, so it must be unique; rounds are checked by the parser.
+            if (
+                'images' in parsed &&
+                new Set(parsed.images.map((image) => image.imageId)).size !== parsed.images.length
+            )
+                return null;
             session = parsed;
             position = parsed.position;
             return parsed;
@@ -127,10 +189,9 @@ export function preparePageSnapTurbo(
             )
                 return voteUnclear();
             try {
-                const result = await request('submit_snap_vote', { session_id: sessionId, image_id: imageId, vote });
-                if (!isPlainObject(result) || typeof result.success !== 'boolean')
-                    throw new Error('Action unavailable');
-                const answer = snapVoteResult(result);
+                const answer = snapVoteResult(
+                    siteReply(await request('submit_snap_vote', { session_id: sessionId, image_id: imageId, vote })),
+                );
                 if (answer.ok) position++;
                 return answer;
             } catch {
@@ -144,23 +205,17 @@ export function preparePageSnapTurbo(
                 session.kind !== 'score' ||
                 session.sessionId !== sessionId ||
                 session.images[position]?.imageId !== imageId ||
-                !Number.isInteger(score) ||
-                score < 1 ||
-                score > session.maxScore ||
+                !onScale(score, session.maxScore) ||
                 unresolved
             )
                 return emptySnapScoreResult(true);
-            try {
-                const result = await request('submit_snap_score', { session_id: sessionId, image_id: imageId, score });
-                if (!isPlainObject(result) || typeof result.success !== 'boolean')
-                    throw new Error('Action unavailable');
-                const answer = snapScoreResult(result, true);
-                if (answer.ok) position++;
-                return answer;
-            } catch {
-                unresolved = true;
+            return answerScored('submit_snap_score', { session_id: sessionId, image_id: imageId, score });
+        },
+        submitSnapRound: async (sessionId, answer) => {
+            if (session?.sessionId !== sessionId || !fitsRound(session, position, answer) || unresolved)
                 return emptySnapScoreResult(true);
-            }
+            const { endPoint, body } = snapRoundRequest(answer);
+            return answerScored(endPoint, { session_id: sessionId, ...body });
         },
     };
 }

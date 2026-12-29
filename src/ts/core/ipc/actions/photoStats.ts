@@ -109,7 +109,6 @@ export const createGetPhotoStats = (authorize: () => StatsSession) =>
                         getImageData,
                         statsBudget: budget,
                         maxFetch: LIBRARY_BATCH_PHOTOS,
-                        needDisplay: true,
                         persist,
                     },
                 );
@@ -120,11 +119,9 @@ export const createGetPhotoStats = (authorize: () => StatsSession) =>
             const stats: PhotoStatsAnswer[] = [];
             const missing: string[] = [];
             for (const photo of outcome.enriched) {
-                // The display pair decides: an entry whose likes or guruPicks never
-                // landed (no entry, or a fetch that failed) is missing, stale
-                // numbers notwithstanding. When they are numbers, so are votes and
-                // views — every entry carries them — and the check keeps the
-                // answer typed without claiming more than was read.
+                // A photo with no cache entry and no landed lookup carries no
+                // numbers and is missing. An entry carries all four; the check
+                // keeps the answer typed without claiming more than was read.
                 if (
                     typeof photo.votes === 'number' &&
                     typeof photo.views === 'number' &&

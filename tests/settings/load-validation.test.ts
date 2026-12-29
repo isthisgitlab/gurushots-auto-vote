@@ -9,6 +9,7 @@ import { installHeadlessStore, removeHeadlessStore } from '../helpers/headlessSt
 import { parseJson, parseJsonObject } from '../helpers/parseJson';
 import { invalid } from '../helpers/invalid';
 import settings = require('../../src/ts/core/settings');
+import { logout } from '../../src/ts/core/services/auth';
 import { platform } from '../../src/ts/core/platform/port';
 import type * as defaultsModule from '../../src/ts/core/settings/defaults';
 import type { MemoryStore } from '../helpers/headlessStore';
@@ -160,21 +161,16 @@ describe('loadSettings validation', () => {
             expect(warnings()).toEqual([]);
         });
 
-        test('a stored field the shape no longer holds loads without a notice and is gone from the next write', () => {
-            // A config.json written by a build that still kept the chosen-photos account and the
-            // cleared-at stamp: loading it says nothing and the fields do not come back.
-            seed({
-                auth: { token: 't', apiHeaders: {}, lastUsername: 'u', chosenPhotosMemberId: 'm' },
-                app: { chosenPhotosClearedAt: '2026-01-01T00:00:00.000Z' },
-            });
-            const loaded = settings.loadSettings();
-            expect(loaded.auth).toEqual({ token: 't', apiHeaders: {}, lastUsername: 'u' });
-            expect(loaded.app).not.toHaveProperty('chosenPhotosClearedAt');
+        test('an auth key the shape does not hold is not carried over, and saving still works', async () => {
+            seed({ auth: { token: 't', apiHeaders: {}, lastUsername: 'u', unknownKey: 'x' } });
+            expect(settings.loadSettings().auth).toEqual({ token: 't', apiHeaders: {}, lastUsername: 'u' });
             expect(warnings()).toEqual([]);
-            expect(settings.setSetting('theme', 'dark')).toBe(true);
+
+            expect(settings.setSetting('token', 'new')).toBe(true);
+            await expect(logout()).resolves.toBe(true);
+            expect(settings.saveChallengeProfile('p', { exposure: 90 })).toBe(true);
             const storedNow = parseJsonObject(store.value ?? '{}');
-            expect(storedNow.auth).toEqual({ token: 't', apiHeaders: {}, lastUsername: 'u' });
-            expect(storedNow.app).not.toHaveProperty('chosenPhotosClearedAt');
+            expect(storedNow.auth).toEqual({ token: '', apiHeaders: {}, lastUsername: 'u' });
         });
     });
 
@@ -240,101 +236,6 @@ describe('loadSettings validation', () => {
         expect(warnings()[0]).toMatch(
             /challenges\.a\.values, challenges\.b\.suppressRuleProfile, challenges\.b\.pins, challenges\.constructor$/,
         );
-    });
-
-    describe('the record of the import', () => {
-        const imported = {
-            at: '2026-10-15T10:00:00.000Z',
-            report: { refsBlocked: ['a'] },
-            acknowledged: false,
-        };
-
-        test('is kept when it has its shape', () => {
-            seed({ imported });
-            expect(settings.loadSettings().imported).toEqual(imported);
-            expect(warnings()).toEqual([]);
-        });
-
-        test('keeps the references it lists as the user knows them, and the text an earlier build stored', () => {
-            const withRefs = {
-                ...imported,
-                report: {
-                    refsBlocked: [
-                        'rules[0].profile: "Gone"',
-                        { holder: { kind: 'rule', number: 2, title: 'Macro' }, refers: 'profile', name: 'Night' },
-                        { holder: { kind: 'rule', number: 3 }, refers: 'scenario', name: 'Plan', invalid: true },
-                        { holder: { kind: 'profile', name: 'Day' }, refers: 'scenario', name: 'Plan' },
-                        { holder: { kind: 'challenge', id: '7', title: 'Sunset' }, refers: 'scenario', name: 'Plan' },
-                        { holder: { kind: 'challenge', id: '8' }, refers: 'scenario', name: 'Plan' },
-                    ],
-                },
-            };
-            seed({ imported: withRefs });
-            expect(settings.loadSettings().imported).toEqual(withRefs);
-            expect(warnings()).toEqual([]);
-        });
-
-        test.each([
-            ['a string', 'x'],
-            ['no report', { ...imported, report: undefined }],
-            ['report refs that are not strings or references', { ...imported, report: { refsBlocked: [1] } }],
-            [
-                'a reference with a holder of no known kind',
-                { ...imported, report: { refsBlocked: [{ holder: { kind: 'other' }, refers: 'profile', name: 'x' }] } },
-            ],
-            [
-                'a reference to something that is neither a profile nor a scenario',
-                {
-                    ...imported,
-                    report: { refsBlocked: [{ holder: { kind: 'rule', number: 1 }, refers: 'rule', name: 'x' }] },
-                },
-            ],
-            [
-                'a reference with a rule number that is not a whole number',
-                {
-                    ...imported,
-                    report: {
-                        refsBlocked: [{ holder: { kind: 'rule', number: 1.5 }, refers: 'profile', name: 'x' }],
-                    },
-                },
-            ],
-            [
-                'a reference whose invalid flag is not true',
-                {
-                    ...imported,
-                    report: {
-                        refsBlocked: [
-                            { holder: { kind: 'rule', number: 1 }, refers: 'profile', name: 'x', invalid: false },
-                        ],
-                    },
-                },
-            ],
-            [
-                'a challenge holder with a title that is not text',
-                {
-                    ...imported,
-                    report: {
-                        refsBlocked: [
-                            { holder: { kind: 'challenge', id: '1', title: 5 }, refers: 'scenario', name: 'x' },
-                        ],
-                    },
-                },
-            ],
-            [
-                'a holder that is not an object',
-                { ...imported, report: { refsBlocked: [{ holder: 'rule', refers: 'profile', name: 'x' }] } },
-            ],
-            ['an acknowledged that is not a boolean', { ...imported, acknowledged: 'no' }],
-            ['an at that is not a string', { ...imported, at: 4 }],
-        ])('is dropped with %s', (_what, value) => {
-            // The warning of an unchanged invalid file is said once, so another one comes between the cases.
-            seed({ defaults: { exposure: -1 } });
-            settings.loadSettings();
-            mockWarning.mockClear();
-            seed({ imported: value });
-            expect(settings.loadSettings().imported).toBeUndefined();
-            expect(warnings()).toEqual([`${INVALID}imported`]);
-        });
     });
 
     test('the same invalid file warns once; a different one warns again, on one line', () => {

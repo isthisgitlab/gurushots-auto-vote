@@ -55,8 +55,6 @@ export type LinkContext = {
     readonly topic: string;
     readonly selfId: string;
     readonly role: LinkRole;
-    /** Whether this link sends and reads batch events and says so in its presence; off, it behaves as the first release of the link did. */
-    readonly batching: boolean;
     readonly now: () => number;
     readonly random: (length: number) => Uint8Array;
     /** Random per link instance, announced in every frame: a frame made for an earlier instance never matches. */
@@ -104,7 +102,7 @@ const controlFrame = (
         parts: 1,
         kind,
         // Presence tells the receiver this link reads batch events; an older link ignores the flag.
-        ...(kind === 'presence' && ctx.batching ? { batch: true as const } : {}),
+        ...(kind === 'presence' ? { batch: true as const } : {}),
     },
     part: NO_BYTES,
 });
@@ -164,9 +162,9 @@ export const settleIfIdle = (ctx: LinkContext, peerId: string): void => {
     for (const callback of waiters) callback();
 };
 
-/** Whether the peer is sent batch events: this link batches, the peer said it reads them, and a batch between the two can be made (see `batchFits`). */
+/** Whether the peer is sent batch events: it said it reads them, and a batch between the two can be made (see `batchFits`). */
 export const canBatch = (ctx: LinkContext, peerId: string): boolean =>
-    ctx.batching && ctx.peers.get(peerId)?.batch === true && batchFits(ctx.selfId, peerId);
+    ctx.peers.get(peerId)?.batch === true && batchFits(ctx.selfId, peerId);
 
 /** An ack rides in a batch to a peer that reads them, and leaves as its own frame to any other. */
 export const sendAck = (ctx: LinkContext, peer: Peer, msgId: string): void =>

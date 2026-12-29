@@ -1163,7 +1163,7 @@ jobs:
             - name: Create Release
               id: draft
               if: steps.restored.outputs.published != 'true'
-              uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+              uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
               with:
                   tag_name: ${{ steps.restored.outputs.tag }}
                   target_commitish: ${{ steps.restored.outputs.commit }}
@@ -1175,6 +1175,9 @@ jobs:
                       ${{ steps.release_vars.outputs.WARNING_TEXT }}
                       ${{ env.MAC_PENDING == 'true' && '> macOS downloads are pending. <!-- macos-pending -->' || '' }}
                       ${{ env.ATTEST_PENDING == 'true' && '> Build attestations are pending. <!-- attestation-pending -->' || '' }}
+
+                      ### ⬆️ Updating from version 1.12 or older
+                      This version does not read the settings of version 1.12 or older. To keep them, first install [version 1.17.3](https://github.com/isthisgitlab/gurushots-auto-vote/releases/tag/v1.17.3) and start it once, then update. If you update straight away, the app starts with default settings, asks you to log in again, and auto-vote stays off until you start it. The [usage guide](https://github.com/isthisgitlab/gurushots-auto-vote/blob/master/docs/usage.md) says how to get the old settings back on a computer. Scenario files exported by those versions may be refused; import them in version 1.17.3 and export them again.
 
                       ### 🖥️ GUI Applications
                       - **Windows**: Portable executable (x64)

@@ -17,18 +17,6 @@ export type UpdateSummaryV3 = {
     isPrerelease: boolean;
 };
 
-type ImportRefV3 = {
-    holder:
-        | { kind: 'rule'; number: number; title?: string }
-        | { kind: 'profile'; name: string }
-        | { kind: 'challenge'; id: string; title?: string };
-    refers: 'profile' | 'scenario';
-    name: string;
-    invalid?: true;
-};
-
-export type ImportReportV3 = { at: string; refsBlocked: (string | ImportRefV3)[]; acknowledged: boolean };
-
 export type LogEntryV3 = {
     seq: number;
     level: 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
@@ -84,17 +72,8 @@ export type ConfigAppV3 = {
     apiRetryBaseDelayMs: number;
 };
 
-type ImportReportV3V3 = { refsBlocked: (string | ImportRefV3)[] };
-
-export type ImportedV3V3 = {
-    at: string;
-    report: ImportReportV3V3;
-    acknowledged: boolean;
-    failure?: { reason: string; detail: string };
-};
-
 export type SettingsRecoveryV3 = {
-    code: 'settings-import-failed' | 'settings-unreadable' | 'settings-corrupt';
+    code: 'settings-unreadable' | 'settings-corrupt';
     path: string;
     blocking: boolean;
     detail?: string;
@@ -147,7 +126,6 @@ type ConfigAuthV3V3 = { token: string; apiHeaders: { [key: string]: string }; la
 
 export type ConfigV2V3 = {
     version: 2;
-    imported?: ImportedV3V3;
     app: ConfigAppV3;
     auth: ConfigAuthV3V3;
     defaults: SettingValuesV3V3;

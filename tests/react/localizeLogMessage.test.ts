@@ -6,7 +6,6 @@ import { formatOversleptMessage } from '../../src/ts/core/scheduling/cadenceChai
 import { formatChosenSkipMessage } from '../../src/ts/core/services/autoFill/chosenPhotos';
 import { formatTagSearchFallbackMessage } from '../../src/ts/core/services/autoFill/candidates';
 import { formatOffThemePickMessage } from '../../src/ts/core/services/autoFill/fillLogging';
-import { START_FRESH_BLOCKED } from '../../src/ts/shells/cli/commands/settingsRecovery';
 
 const slots = /\{(\d+)\}/g;
 const noAutomaticIcon = /^(?:$|\s|[=-]|\p{Extended_Pictographic})/u;
@@ -29,6 +28,12 @@ describe('Latvian log messages', () => {
         expect(Object.keys(latvianLogMessages)).toEqual([...Object.keys(latvianLogMessages)].sort());
     });
 
+    test('every catalog entry with a slot also has letters, so the matcher cannot take any line for it', () => {
+        const letterless = Object.values(englishLogMessages).filter(
+            (english) => english.search(slots) !== -1 && !/[a-z]/i.test(english.replace(slots, '')),
+        );
+        expect(letterless).toEqual([]);
+    });
     test('every catalog entry preserves its values and can be matched', () => {
         const failures: string[] = [];
         expect(Object.keys(englishLogMessages).sort()).toEqual(Object.keys(latvianLogMessages).sort());
@@ -300,7 +305,6 @@ describe('Latvian log messages', () => {
                 formatTagSearchFallbackMessage('autoSubmit', tag, ['stair', 'step'], 'Review the selected photo.'),
                 'saglabājam meklēšanā atrastos foto',
             ] as const,
-            [START_FRESH_BLOCKED, '„sākt no jauna” netiek piedāvāts'] as const,
         ]) {
             // A catalog/emitter drift leaves the line untranslated.
             expect(localizeLogMessage(line)).toContain(fragment);

@@ -3,7 +3,14 @@
 import { makePostRequest, postOnce } from './api-client';
 import { ENDPOINTS, createWebHeaders, makeRequireValue } from './constants';
 import { isInteger } from '../numbers';
-import { emptySnapScoreResult, parseSnapSession, snapScoreResult, snapVoteResult } from '../voting/snapCodec';
+import {
+    SNAP_CAPABILITIES,
+    emptySnapScoreResult,
+    parseSnapSession,
+    snapRoundRequest,
+    snapScoreResult,
+    snapVoteResult,
+} from '../voting/snapCodec';
 
 import type {
     ActionResult,
@@ -17,7 +24,7 @@ import type {
     TurboSelectionResult,
     TurboSession,
 } from '../types/gurushots';
-import type { SnapScoreResponse, SnapScoreResult } from '../types/gurushots/voting';
+import type { SnapRoundAnswer, SnapScoreResponse, SnapScoreResult } from '../types/gurushots/voting';
 
 const TURBO_SELECTION_DELAY_MS = 1200;
 
@@ -85,7 +92,8 @@ const startTurboSession = async (challengeId: string | number, token: string): P
     requireValue(challengeId, 'challengeId');
     requireValue(token, 'token');
     const headers = createWebHeaders(token);
-    const data = `challenge_id=${encodeURIComponent(String(challengeId))}&supports_scores=true`;
+    const flags = Object.entries(SNAP_CAPABILITIES).map(([flag, on]) => `${flag}=${on}`);
+    const data = [`challenge_id=${encodeURIComponent(String(challengeId))}`, ...flags].join('&');
     const response = await makePostRequest<StartTurboSessionResponse>(ENDPOINTS.startTurboSession, headers, data);
     if (!response || response.success !== true) {
         return null;
@@ -124,6 +132,16 @@ const submitSnapVote = async (
     return snapVoteResult(outcome.body);
 };
 
+/** Sends one scored, pair or ranking answer once and maps its reply. */
+const postSnapAnswer = async (url: string, data: string, token: string): Promise<SnapScoreResult> => {
+    const outcome = await postOnce<SnapScoreResponse>(url, createWebHeaders(token), data, true);
+    if (outcome.kind === 'unclear') {
+        return emptySnapScoreResult(true);
+    }
+    if (outcome.kind === 'body') return snapScoreResult(outcome.body, true);
+    return outcome.response ? snapScoreResult(outcome.response, false) : emptySnapScoreResult(false);
+};
+
 /** Answers one scored Snap video. Sent once except for the runner's explicit too-early retry. */
 const submitSnapScore = async (
     sessionId: string,
@@ -135,14 +153,31 @@ const submitSnapScore = async (
     requireValue(imageId, 'imageId');
     requireValue(token, 'token');
     if (!isInteger(score)) throw new Error('turbo: score must be an integer');
-    const headers = createWebHeaders(token);
     const data = `session_id=${encodeURIComponent(sessionId)}&image_id=${encodeURIComponent(imageId)}&score=${score}`;
-    const outcome = await postOnce<SnapScoreResponse>(ENDPOINTS.submitSnapScore, headers, data, true);
-    if (outcome.kind === 'unclear') {
-        return emptySnapScoreResult(true);
-    }
-    if (outcome.kind === 'body') return snapScoreResult(outcome.body, true);
-    return outcome.response ? snapScoreResult(outcome.response, false) : emptySnapScoreResult(false);
+    return postSnapAnswer(ENDPOINTS.submitSnapScore, data, token);
+};
+
+const SNAP_ROUND_URLS = {
+    submit_snap_pair_vote: ENDPOINTS.submitSnapPairVote,
+    submit_snap_pair_score: ENDPOINTS.submitSnapPairScore,
+    submit_snap_ranking: ENDPOINTS.submitSnapRanking,
+} as const;
+
+/** A list is sent with an index per member, in order (`image_ids[0]=…&image_ids[1]=…`), as the website sends it. */
+const formField = ([key, value]: [string, string | number | string[]]): string[] =>
+    Array.isArray(value)
+        ? value.map((member, index) => `${encodeURIComponent(`${key}[${index}]`)}=${encodeURIComponent(member)}`)
+        : [`${key}=${encodeURIComponent(value)}`];
+
+/** Answers one Snap pair or ranked set. Sent once except for the runner's explicit too-early retry. */
+const submitSnapRound = async (sessionId: string, answer: SnapRoundAnswer, token: string): Promise<SnapScoreResult> => {
+    requireValue(sessionId, 'sessionId');
+    requireValue(token, 'token');
+    const { endPoint, body } = snapRoundRequest(answer);
+    const data = Object.entries({ session_id: sessionId, ...body })
+        .flatMap(formField)
+        .join('&');
+    return postSnapAnswer(SNAP_ROUND_URLS[endPoint], data, token);
 };
 
 /**
@@ -173,5 +208,6 @@ export {
     startTurboSession,
     submitSnapVote,
     submitSnapScore,
+    submitSnapRound,
     TURBO_SELECTION_DELAY_MS,
 };

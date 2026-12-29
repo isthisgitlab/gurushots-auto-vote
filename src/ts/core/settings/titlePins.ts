@@ -192,19 +192,10 @@ const mergeTitlePins = (adds: Record<string, string>, removeIds?: readonly strin
 };
 
 /**
- * Put the pins an import found into the cache, as it found them (every read validates what it takes): a pin the cache
- * holds for the same challenge gives way to the one `settings.json` held, which was seen first.
- *
- * @returns false when the store could not be written
- */
-const importTitlePins = (imported: Record<string, string>): boolean =>
-    _change((stored) => ({ ...stored, ...imported }));
-
-/**
  * Forget every pin (a reset of the settings does, as it always has).
  *
  * @returns false when the store could not be written
  */
 const clearTitlePins = (): boolean => _change(() => ({}));
 
-export { clearTitlePins, getTitlePins, importTitlePins, mergeTitlePins, pinnedTitleFor, titlePinStore, MAX_TITLE_PINS };
+export { clearTitlePins, getTitlePins, mergeTitlePins, pinnedTitleFor, titlePinStore, MAX_TITLE_PINS };

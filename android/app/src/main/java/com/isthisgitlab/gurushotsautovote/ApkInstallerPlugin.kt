@@ -172,8 +172,6 @@ class ApkInstallerPlugin : Plugin() {
         val total = body.contentLength()
         if (total > maxApkBytes) throw Rejection("size", "The download is larger than an update may be")
 
-        // An install upgraded from an older build still has its APK at the cache root.
-        File(context.cacheDir, "update.apk").delete()
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         val outFile = File(updatesDir, "update.apk")
         // Drop any stale download so a partial file can never be installed.

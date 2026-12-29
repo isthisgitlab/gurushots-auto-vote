@@ -154,7 +154,7 @@ const createEntryAgeLedger = (store: RawJsonStore, refreshStore?: () => Promise<
         pending: (challengeId: string | number): string | null => read()[String(challengeId)]?.pending ?? null,
 
         isUncertain: (challengeId: string | number, imageId: string | number): boolean =>
-            read()[String(challengeId)]?.uncertain?.includes(String(imageId)) === true,
+            read()[String(challengeId)]?.uncertain.includes(String(imageId)) === true,
 
         markUncertain: (challenge: Challenge, imageId: string | number, now: number) => {
             write((state) => uncertainEdit(state, challenge, String(imageId), now));

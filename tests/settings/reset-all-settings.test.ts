@@ -56,8 +56,6 @@ describe('settings facade — resetAllSettings', () => {
         removeHeadlessStore();
     });
 
-    const imported = { at: '2026-10-15T10:00:00.000Z', report: { refsBlocked: [] }, acknowledged: true };
-
     test('keeps the whole sign-in state and the mock mode, and resets everything else to defaults', () => {
         store.value = JSON.stringify({
             auth: {
@@ -77,7 +75,6 @@ describe('settings facade — resetAllSettings', () => {
             scenarios: { S: { name: 'S' } },
             rules: [{ title: 'Macro', profile: 'P' }],
             challenges: { '7': { values: { exposure: 60 }, suppressRuleProfile: true, pins: { boost: 'e1' } } },
-            imported,
         });
 
         const ok = settings.resetAllSettings();
@@ -101,8 +98,6 @@ describe('settings facade — resetAllSettings', () => {
         expect(after.scenarios).toEqual({});
         expect(after.rules).toEqual([]);
         expect(after.challenges).toEqual({});
-        // The record of the import is no setting: it stays.
-        expect(after.imported).toEqual(imported);
     });
 
     test('forgets the title pins, as it always has', () => {

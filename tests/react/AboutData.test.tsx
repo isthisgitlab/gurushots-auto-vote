@@ -6,19 +6,14 @@
 
 import { act, fireEvent, render, screen, waitFor, within } from './helpers/test-utils';
 import { AboutDataSection } from '@/components/app/AboutDataSection';
-import { useImportReport } from '@/api/useImportReport';
 import { SettingsNavProvider } from '@/contexts/SettingsNavContext';
 import { mockTranslator, defaultTranslate, fillTemplate } from './helpers/setup';
 import { invalid } from '../helpers/invalid';
 import { resetPlatformKind } from '../helpers/platformKind';
 import { markPlatformKind } from '../../src/ts/core/platform/kind';
-import { IMPORT_REF_ENGLISH } from '../../src/ts/core/settings/importRefs';
-import type { ImportRefText } from '../../src/ts/core/settings/importRefs';
 import { about as englishAbout } from '../../src/ts/core/translations/english';
 import { about as latvianAbout } from '../../src/ts/core/translations/latvian';
 
-import type { ReactNode } from 'react';
-import type { ImportReport } from '@/api/useImportReport';
 import type { SettingsNav } from '@/contexts/SettingsNavContext';
 
 const open = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
@@ -36,23 +31,10 @@ const shownNav = (query = '', namesOnly = false): SettingsNav => ({
     reveal: () => undefined,
     reset: () => undefined,
 });
-const renderSection = (query = '', namesOnly = false, report: ImportReport | null = null) =>
+const renderSection = (query = '', namesOnly = false) =>
     render(
         <SettingsNavProvider value={shownNav(query, namesOnly)}>
-            <AboutDataSection report={report} />
-        </SettingsNavProvider>,
-    );
-
-// The import-report tests keep reading the report the way the modal does — over useImportReport —
-// and pass it in: the section takes it as a prop.
-function ReportBridge({ children }: { children: (report: ImportReport | null) => ReactNode }) {
-    const { data: report } = useImportReport();
-    return <>{children(report)}</>;
-}
-const renderWithReport = () =>
-    render(
-        <SettingsNavProvider value={shownNav()}>
-            <ReportBridge>{(report) => <AboutDataSection report={report} />}</ReportBridge>
+            <AboutDataSection />
         </SettingsNavProvider>,
     );
 
@@ -532,147 +514,6 @@ describe('the Android delete failure text', () => {
     });
 });
 
-describe('the import report in About and data', () => {
-    const answer = (result: unknown) => jest.mocked(window.api.getImportReport).mockResolvedValue(invalid(result));
-
-    afterEach(() => {
-        mockTranslator.t.mockImplementation(defaultTranslate);
-    });
-
-    test('words each reference the way the import dialog does, in terms of the app, and an old entry as it is', async () => {
-        mockTranslator.t.mockImplementation((key) =>
-            key.startsWith('notice.importRef') ? IMPORT_REF_ENGLISH[key.slice(7) as keyof ImportRefText] : key,
-        );
-        answer({
-            success: true,
-            report: {
-                at: '2026-10-16T09:00:00.000Z',
-                refsBlocked: [
-                    { holder: { kind: 'rule', number: 1 }, refers: 'scenario', name: 'Plan B', invalid: true },
-                    { holder: { kind: 'challenge', id: '7' }, refers: 'profile', name: 'Night' },
-                    'challenges.123.values.scenario: "Plan B"',
-                ],
-                acknowledged: true,
-            },
-        });
-        renderWithReport();
-
-        await screen.findByRole('heading', { name: 'about.importTitle' });
-        expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-            'Rule 1: the scenario "Plan B" can\'t be used',
-            'Challenge 7: the profile "Night" doesn\'t exist',
-            'challenges.123.values.scenario: "Plan B"',
-        ]);
-    });
-
-    test('lists the references that were kept and still do not apply, read-only, when they were acknowledged too', async () => {
-        answer({
-            success: true,
-            report: {
-                at: '2026-10-16T09:00:00.000Z',
-                refsBlocked: ['rules[2].profile: "Night owl"', 'challenges.123.values.scenario: "Plan B"'],
-                acknowledged: true,
-            },
-        });
-        renderWithReport();
-
-        expect(await screen.findByRole('heading', { name: 'about.importTitle' })).toBeTruthy();
-        expect(screen.getByText('about.importSome')).toBeTruthy();
-        expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-            'rules[2].profile: "Night owl"',
-            'challenges.123.values.scenario: "Plan B"',
-        ]);
-        expect(screen.getByText('about.importAt')).toBeTruthy();
-        expect(screen.queryByText('about.importNone')).toBeNull();
-    });
-
-    test('two entries that read alike are both listed, with no clash of keys', async () => {
-        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-        const same = { holder: { kind: 'rule', number: 1 }, refers: 'profile', name: 'Gone' };
-        answer({
-            success: true,
-            report: {
-                at: '2026-10-16T09:00:00.000Z',
-                refsBlocked: [same, { ...same }, 'rules[0].profile: "Gone"', 'rules[0].profile: "Gone"'],
-                acknowledged: true,
-            },
-        });
-        renderWithReport();
-
-        await screen.findByRole('heading', { name: 'about.importTitle' });
-
-        expect(screen.getAllByRole('listitem')).toHaveLength(4);
-        expect(consoleError.mock.calls.flat().join(' ')).not.toContain('same key');
-        consoleError.mockRestore();
-    });
-
-    test('on Android the date line does not name a settings.json the user never sees', async () => {
-        markPlatformKind('capacitor');
-        answer({ success: true, report: { at: '2026-10-16T12:00:00.000Z', refsBlocked: [], acknowledged: true } });
-        renderWithReport();
-
-        expect(await screen.findByText('about.importAtAndroid')).toBeTruthy();
-        expect(screen.queryByText('about.importAt')).toBeNull();
-        resetPlatformKind();
-    });
-
-    test('says when it ran, in the date format of the page language', async () => {
-        mockTranslator.t.mockImplementation((key, vars) =>
-            fillTemplate(key === 'about.importAt' ? 'On {date}' : key, vars),
-        );
-        answer({ success: true, report: { at: '2026-10-16T12:00:00.000Z', refsBlocked: [], acknowledged: true } });
-        renderWithReport();
-
-        expect(await screen.findByText('On 16/10/2026')).toBeTruthy();
-        mockTranslator.t.mockImplementation(defaultTranslate);
-    });
-
-    test('a date that cannot be read is shown as stored', async () => {
-        mockTranslator.t.mockImplementation((key, vars) =>
-            fillTemplate(key === 'about.importAt' ? 'On {date}' : key, vars),
-        );
-        answer({ success: true, report: { at: 'sometime', refsBlocked: [], acknowledged: true } });
-        renderWithReport();
-
-        expect(await screen.findByText('On sometime')).toBeTruthy();
-        mockTranslator.t.mockImplementation(defaultTranslate);
-    });
-
-    test('says nothing needed attention when the list is empty', async () => {
-        answer({ success: true, report: { at: '2026-10-16T09:00:00.000Z', refsBlocked: [], acknowledged: false } });
-        renderWithReport();
-
-        expect(await screen.findByText('about.importNone')).toBeTruthy();
-        expect(screen.queryByText('about.importSome')).toBeNull();
-        expect(screen.queryAllByRole('listitem')).toHaveLength(0);
-    });
-
-    test.each([
-        ['settings that were not imported', { success: true, report: null }],
-        ['a refused read', { success: false, error: 'x' }],
-        ['no answer', undefined],
-    ])('%s shows no block', async (_name, result) => {
-        answer(result);
-        renderWithReport();
-
-        await waitFor(() => expect(window.api.getImportReport).toHaveBeenCalledTimes(1));
-        expect(screen.queryByText('about.importTitle')).toBeNull();
-    });
-});
-
-describe('the import report texts', () => {
-    test('are in both languages, name no value and do not talk about what the keys used to be', () => {
-        for (const text of [englishAbout, latvianAbout]) {
-            for (const key of ['importTitle', 'importAt', 'importNone', 'importSome'] as const) {
-                expect(text[key].trim()).not.toBe('');
-                expect(text[key]).not.toMatch(/formerly|legacy|renamed|previously called|agrāk|bijušais/i);
-            }
-        }
-        expect(englishAbout.importAt).toContain('{date}');
-        expect(latvianAbout.importAt).toContain('{date}');
-    });
-});
-
 describe('the block in the Application panel', () => {
     // Under the real English words the h5's accessible name is englishAbout.title; under the
     // default identity translator it is the key.
@@ -725,29 +566,13 @@ describe('the block in the Application panel', () => {
         });
     });
 
-    test('the import heading keeps the block visible only when a report is passed', () => {
-        withEnglishWords(() => {
-            const withoutReport = renderSection(englishAbout.importTitle, false, null);
-            expect(aboutBlock(ENGLISH_BLOCK_HEADING).classList.contains('hidden')).toBe(true);
-            withoutReport.unmount();
-
-            renderSection(englishAbout.importTitle, false, {
-                at: '2026-10-16T09:00:00.000Z',
-                refsBlocked: [],
-                acknowledged: true,
-            });
-            expect(aboutBlock(ENGLISH_BLOCK_HEADING).classList.contains('hidden')).toBe(false);
-        });
-    });
-
-    test('the block heading is an h5 over the import-report and danger h6s', () => {
-        renderSection('', false, { at: '2026-10-16T09:00:00.000Z', refsBlocked: [], acknowledged: true });
+    test('the block heading is an h5 over the danger h6', () => {
+        renderSection();
 
         expect(screen.getAllByRole('heading', { level: 5 }).map((heading) => heading.textContent)).toEqual([
             'about.title',
         ]);
         expect(screen.getAllByRole('heading', { level: 6 }).map((heading) => heading.textContent)).toEqual([
-            'about.importTitle',
             'about.dangerTitle',
         ]);
     });

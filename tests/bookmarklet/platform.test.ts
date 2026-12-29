@@ -5,6 +5,7 @@ import { installedPlatform, installPlatform, resetPlatformForTests } from '../..
 import { installBookmarkletPlatform } from '../../src/ts/shells/bookmarklet/run/platform';
 import { createStandaloneRuntime } from '../../src/ts/shells/bookmarklet/run/runtime';
 import type { SiteAngular } from '../../src/ts/shells/bookmarklet/pageAdapter';
+import { DROPPED_SAVES } from '../helpers/droppedSaves';
 
 const slot = Symbol.for('gurushots.bookmarklet.platform');
 
@@ -432,7 +433,7 @@ test('a reopened platform uses the new owner for settings and model access', asy
         );
         const settings = platform.storage.settingsFile(
             { prefKey: 'gurushots-config', filePath: () => '', sweep: 'none' },
-            { rebase: (_base, ours) => ours, dedicatedBridge: false, droppedSaves: null },
+            { rebase: (_base, ours) => ours, droppedSaves: DROPPED_SAVES },
         );
         const original = settings.readRaw();
         if (original === null) throw new Error('Expected initial browser settings');

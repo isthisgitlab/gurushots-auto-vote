@@ -4,7 +4,6 @@
  * so every writer sees every other writer's change.
  */
 
-import type { ImportFailure } from '../legacyImport';
 import type { SettingsRecovery } from './types';
 
 export const state: {
@@ -20,14 +19,6 @@ export const state: {
     // The unparseable text already moved aside, so a store that keeps handing it back (the Android service's) is not
     // moved, and logged, again on every read.
     lastQuarantinedRaw: string | null;
-    // The import that failed, for as long as this process runs: reads answer the defaults and do not try it again (Retry
-    // and the next start do). `importPermanent` says the file itself cannot be imported: the defaults were then stored and
-    // the marker written, so saves work and the notice only tells what happened.
-    importFailure: ImportFailure | null;
-    importPermanent: boolean;
-    // Whether this process has found out that no import is due (the marker says it has run, or a set-aside configuration
-    // says it must not run unasked): a read of the defaults then takes no lock and looks at nothing.
-    importSettled: boolean;
     // Told when a read clears a block that a window was told of (a state that had to wait came through): what
     // getSettingsRecovery answers changed without any write the window would hear of.
     recoveryListener: (() => void) | null;
@@ -39,9 +30,6 @@ export const state: {
     blocked: null,
     corruptBackupPath: null,
     lastQuarantinedRaw: null,
-    importFailure: null,
-    importPermanent: false,
-    importSettled: false,
     recoveryListener: null,
     lastBlockedLog: null,
 };

@@ -469,6 +469,7 @@ describe('the entry-age ledger', () => {
                 pending: 'gone',
                 firstSeen: NOW - 700,
                 observed: true,
+                pinSubmitFailed: null,
             },
         });
         const readRaw = jest.fn(() => raw);
@@ -492,7 +493,21 @@ describe('the entry-age ledger', () => {
 
     test.each([
         ['empty ledger', null],
-        ['invalid pending ID', JSON.stringify({ '7': { closeTime: NOW + 1000, entered: {}, pending: '' } })],
+        [
+            'invalid pending ID',
+            JSON.stringify({
+                '7': {
+                    closeTime: NOW + 1000,
+                    entered: {},
+                    pending: '',
+                    uncertain: [],
+                    exact: [],
+                    observed: true,
+                    firstSeen: 0,
+                    pinSubmitFailed: null,
+                },
+            }),
+        ],
     ])('%s produces empty evidence with one raw read', async (_label, raw) => {
         const { createEntryAgeLedger } =
             require('../../src/ts/core/entryAgeStore') as typeof import('../../src/ts/core/entryAgeStore');

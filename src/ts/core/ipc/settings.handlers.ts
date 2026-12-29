@@ -231,79 +231,13 @@ const buildEnvironmentHandlers = () => ({
     },
 });
 
-// A recovery action of the stored settings (see settings/persistence.ts): what it did is announced to the windows, and a
-// failure answers with its code, `settings-import-failed` unless the action says otherwise (what went wrong is
-// described in the log). The action answers whether it worked, and what else it has to tell, which a success carries.
-const detailedRecoveryAction =
-    <R extends { ok: boolean }, F extends string = 'settings-import-failed'>(
-        broadcastSettingsChange: BroadcastSettingsChange,
-        action: () => R | Promise<R>,
-        label: string,
-        failure: F = 'settings-import-failed' as F,
-    ) =>
-    async () => {
-        try {
-            const { ok, ...details } = await action();
-            if (!ok) return { success: false as const, error: failure };
-            broadcastSettingsChange(toRendererSettings(settings.loadSettings()));
-            return { success: true as const, ...details };
-        } catch (error) {
-            logger.withCategory('settings').error(`Error handling the ${label} request:`, error);
-            return errorResult(error, 'Failed to recover the settings');
-        }
-    };
-
-// A recovery action that has nothing to tell beyond whether it worked.
-const recoveryAction = <F extends string = 'settings-import-failed'>(
-    broadcastSettingsChange: BroadcastSettingsChange,
-    action: () => boolean | Promise<boolean>,
-    label: string,
-    failure?: F,
-) => detailedRecoveryAction(broadcastSettingsChange, async () => ({ ok: await action() }), label, failure);
-
-const buildLocalDataHandlers = ({ afterWipe, broadcastSettingsChange }: WindowActions) => ({
+const buildLocalDataHandlers = ({ afterWipe }: WindowActions) => ({
     // Why the stored settings are not in use or what a start found worth telling (config.json set aside as damaged,
-    // config.json that cannot be read, a settings.json that could not be imported), or else that the window's last
-    // change was not saved; null when none.
+    // config.json that cannot be read), or else that the window's last change was not saved; null when none.
     'get-settings-recovery': async () => ({
         success: true as const,
         recovery: settings.getSettingsRecovery() ?? settings.getSettingsSaveDropped(),
     }),
-
-    // Try the import of settings.json again.
-    // `adopted`: a configuration was in place already, so nothing was imported.
-    'retry-settings-import': detailedRecoveryAction(
-        broadcastSettingsChange,
-        () => settings.retryImportDetailed(),
-        'retry-settings-import',
-    ),
-    // Begin with default settings; `settings.json` is left as it is and is not imported later unasked.
-    // `adopted`: a configuration was in place already, so nothing was reset.
-    'start-fresh-settings': detailedRecoveryAction(
-        broadcastSettingsChange,
-        () => {
-            const { ok, adopted } = settings.startFreshDetailed();
-            return { ok, ...(adopted ? { adopted: true as const } : {}) };
-        },
-        'start-fresh-settings',
-    ),
-
-    // What the import left unresolved (names only), and the window's acknowledgement of it; the report stays
-    // readable afterwards. `report` is null when the configuration was not imported from a settings.json.
-    'get-import-report': async () => {
-        try {
-            return { success: true as const, report: settings.getImportReport() };
-        } catch (error) {
-            logger.withCategory('settings').error('Error reading the import report:', error);
-            return errorResult(error, 'The import report could not be read');
-        }
-    },
-    'acknowledge-import-report': recoveryAction(
-        broadcastSettingsChange,
-        () => settings.acknowledgeImportReport(),
-        'acknowledge-import-report',
-        'import-report-not-saved',
-    ),
 
     'get-third-party-notices': async () => {
         try {

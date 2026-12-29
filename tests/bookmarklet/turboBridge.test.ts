@@ -79,6 +79,7 @@ test('preserves uncertain Snap answers and dispatches each action', async () => 
         startTurboSession: jest.fn(async () => ({ kind: 'snap' })),
         submitSnapVote: jest.fn(async () => ({ unclear: true })),
         submitSnapScore: jest.fn(async () => ({ unclear: true })),
+        submitSnapRound: jest.fn(async () => ({ unclear: true })),
     });
     jest.mocked(preparePageSnapTurbo).mockReturnValue(snap);
     const f = fixture('snap');
@@ -87,7 +88,10 @@ test('preserves uncertain Snap answers and dispatches each action', async () => 
     expect(await transport?.startTurboSession('challenge', '')).toEqual({ kind: 'snap' });
     expect(await transport?.submitSnapVote('session', 'photo', 'yes', '')).toEqual({ unclear: true });
     expect(await transport?.submitSnapScore('session', 'photo', 3, '')).toEqual({ unclear: true });
-    expect(f.actions).toEqual(['start-snap', 'snap-vote', 'snap-score']);
+    const answer = { kind: 'pair', pairId: 'pair', winnerImageId: 'photo', decisionMs: 1 } as const;
+    expect(await transport?.submitSnapRound('session', answer, '')).toEqual({ unclear: true });
+    expect(snap.submitSnapRound).toHaveBeenCalledWith('session', answer, '');
+    expect(f.actions).toEqual(['start-snap', 'snap-vote', 'snap-score', 'snap-round']);
     expect(options?.isCancelled?.()).toBe(false);
     f.setOutcome('uncertain');
     await expect(transport?.submitSnapVote('session', 'photo', 'yes', '')).rejects.toThrow('Action unavailable');

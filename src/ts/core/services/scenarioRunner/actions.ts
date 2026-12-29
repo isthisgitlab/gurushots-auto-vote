@@ -65,7 +65,7 @@ import type { Retry } from './support';
 const MANUAL_PHOTOS_SKIP = 'Manual Only is on';
 
 /** The selectors that read nothing but the entries, the memory and the vote history: a selection they cannot make is a skip. */
-const LEGACY_SELECTORS: ReadonlySet<string> = new Set(['slot', 'memory', 'fastest', ...RANKING_SELECTORS]);
+const ENTRY_SELECTORS: ReadonlySet<string> = new Set(['slot', 'memory', 'fastest', ...RANKING_SELECTORS]);
 
 /**
  * The entry a step's selector picks now, from the evidence the selector reads (loaded fresh), or the outcome of the step
@@ -94,7 +94,7 @@ const pickTarget = async (
         selector,
     );
     if (picked.state === 'known') return { entry: picked.value };
-    if (picked.state === 'unknown' && !LEGACY_SELECTORS.has(selector.by)) {
+    if (picked.state === 'unknown' && !ENTRY_SELECTORS.has(selector.by)) {
         return { outcome: deferred(`the ${what} target cannot be told yet (${picked.reason})`) };
     }
     return { outcome: skipped(none) };

@@ -140,10 +140,9 @@ const receiveData = (ctx: LinkContext, header: FrameHeader, part: Uint8Array): v
 /**
  * A batch event: the same checks as a frame's, made once for the whole event (a batch that is not for
  * us is dropped whole), then each ack and each data part takes the path its own frame would have taken.
- * A link with batching off reads none: it stands in for a link that predates them.
  */
 const handleBatch = (ctx: LinkContext, { header, acks, frames }: Batch): void => {
-    if (!ctx.batching || !isForUs(ctx, { ...header, kind: 'data' })) return;
+    if (!isForUs(ctx, { ...header, kind: 'data' })) return;
     // A batch seen before is dropped whole, before it can admit a peer that has since left.
     const batchKey = `batch|${header.from}|${header.id}`;
     if (ctx.seen.has(batchKey)) return;

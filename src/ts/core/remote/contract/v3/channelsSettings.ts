@@ -11,8 +11,6 @@ import type { ChallengeValuesV3, EntryPinsV3 } from './shapesChallenges';
 import type {
     ChallengeRecordV3V3,
     ConfigAppV3,
-    ImportReportV3,
-    ImportedV3V3,
     RuleMatchChallengeV3,
     SerializableSchemaEntryV3,
     SettingValuesV3V3,
@@ -24,7 +22,6 @@ import type {
 } from './shapesConfig';
 
 export type SettingsChannelsV3 = {
-    'acknowledge-import-report': { args: []; result: { success: false; error: string } | { success: true } };
     'apply-challenge-profile': {
         args: [name: unknown, challengeId: undefined | null | string | number];
         result: boolean;
@@ -91,10 +88,6 @@ export type SettingsChannelsV3 = {
               };
     };
     'get-global-default': { args: [settingKey: string]; result: unknown };
-    'get-import-report': {
-        args: [];
-        result: { success: false; error: string } | { success: true; report: null | ImportReportV3 };
-    };
     'get-setting': { args: [key: string]; result: unknown };
     'get-settings': {
         args: [];
@@ -106,7 +99,6 @@ export type SettingsChannelsV3 = {
             scenarios: { [key: string]: unknown };
             version: 2;
             app: ConfigAppV3;
-            imported?: ImportedV3V3;
             seededProfiles: string[];
             hasToken: boolean;
         };

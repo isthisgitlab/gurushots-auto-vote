@@ -82,7 +82,7 @@ describe('settings facade re-exports the schema module', () => {
 });
 
 describe('settings facade re-exports the storage module', () => {
-    test('initializeAsync hydrates the storage and the stores of the import, and resolves outside Capacitor', async () => {
+    test('initializeAsync hydrates the configuration and the title pins, and resolves outside Capacitor', async () => {
         await expect(settings.initializeAsync()).resolves.toBeUndefined();
         expect(typeof storageModule.initializeAsync).toBe('function');
     });

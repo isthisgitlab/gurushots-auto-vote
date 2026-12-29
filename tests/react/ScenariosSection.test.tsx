@@ -415,6 +415,24 @@ describe('import', () => {
         await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('app.scenarioImportFailed'));
     });
 
+    test('a pasted file with a setting name the app does not have is told so', async () => {
+        jest.mocked(window.api.previewScenarioImport).mockResolvedValueOnce(
+            invalid({
+                success: false,
+                issues: [
+                    {
+                        path: 'phases.main.settings.autoFill',
+                        message:
+                            'The app has no setting named "autoFill". The name may be old or mistyped. Use the current name or remove it.',
+                    },
+                ],
+            }),
+        );
+        await openImport();
+        click('app.scenarioPreview');
+        expect((await screen.findByRole('alert')).textContent).toContain('app.scenarioIssueUnknownSetting');
+    });
+
     test('a rejected bridge call shows the failure instead of leaking the rejection', async () => {
         jest.mocked(window.api.previewScenarioImport).mockRejectedValueOnce(new Error('ipc down'));
         await openImport();

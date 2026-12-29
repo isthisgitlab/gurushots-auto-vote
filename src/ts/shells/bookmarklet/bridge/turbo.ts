@@ -73,6 +73,12 @@ export function prepareBookmarkletTurboGame({
                     () => snap.submitSnapScore(...args),
                     (score) => score.unclear,
                 ),
+            submitSnapRound: (...args) =>
+                guarded(
+                    'snap-round',
+                    () => snap.submitSnapRound(...args),
+                    (answer) => answer.unclear,
+                ),
         },
     };
 }

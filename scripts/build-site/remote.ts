@@ -48,7 +48,7 @@ const copyAppStylesheet = (remoteOut: string, dist: string): void => {
     }
 };
 
-/** Fills `dist-site/remote/` with the current local launcher and v2 page only. */
+/** Fills `dist-site/remote/` with the current local launcher and page only. */
 const buildRemoteSite = (out: string, dist = distDir): void => {
     const remoteOut = path.join(out, 'remote');
     fs.rmSync(remoteOut, { recursive: true, force: true });

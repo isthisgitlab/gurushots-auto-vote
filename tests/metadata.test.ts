@@ -39,7 +39,7 @@ const setNoStoredFile = () => {
     fs.existsSync.mockReturnValue(false);
 };
 
-const isUpdateCheck = isShape<UpdateCheckData>({ lastCheck: nullable(isNumber), skipVersion: nullable(isString) });
+const isUpdateCheck = isShape<UpdateCheckData>({ lastCheck: nullable(isNumber) });
 const isEntry = isShape<ChallengeMetadataEntry>({
     lastVoteTime: optional(isString),
     exposureBump: optional(isNumber),
@@ -67,23 +67,23 @@ describe('loadMetadata', () => {
     test('returns default metadata when file does not exist', () => {
         setNoStoredFile();
         expect(metadata.loadMetadata()).toEqual({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
         });
     });
 
     test('returns valid stored metadata as-is', () => {
         setStoredMetadata({
-            updateCheck: { lastCheck: 123456, skipVersion: '1.2.3' },
+            updateCheck: { lastCheck: 123456 },
             777: { lastVoteTime: '2026-05-09T12:00:00Z', exposureBump: 75 },
         });
         const result = metadata.loadMetadata();
-        expect(result.updateCheck).toEqual({ lastCheck: 123456, skipVersion: '1.2.3' });
+        expect(result.updateCheck).toEqual({ lastCheck: 123456 });
         expect(result['777']).toEqual({ lastVoteTime: '2026-05-09T12:00:00Z', exposureBump: 75 });
     });
 
     test('drops invalid challenge entry and rewrites file', () => {
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             777: { lastVoteTime: 'not a real date', exposureBump: 75 },
             888: { lastVoteTime: '2026-05-09T12:00:00Z', exposureBump: 50 },
         });
@@ -101,13 +101,13 @@ describe('loadMetadata', () => {
         setStoredMetadata([{ lastVoteTime: '2026-05-09T12:00:00Z' }]);
         const writes = captureWrites();
         const result = metadata.loadMetadata();
-        expect(result).toEqual({ updateCheck: { lastCheck: null, skipVersion: null } });
-        expect(writes).toEqual([{ updateCheck: { lastCheck: null, skipVersion: null } }]);
+        expect(result).toEqual({ updateCheck: { lastCheck: null } });
+        expect(writes).toEqual([{ updateCheck: { lastCheck: null } }]);
     });
 
     test('drops negative exposureBump but keeps oversized values (>100% is legitimate)', () => {
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             777: { exposureBump: -5 },
             888: { exposureBump: 150 }, // legitimate when fewer images than expected
         });
@@ -121,23 +121,23 @@ describe('loadMetadata', () => {
         fs.existsSync.mockReturnValue(true);
         fs.readFileSync.mockReturnValue('not json {');
         const result = metadata.loadMetadata();
-        expect(result).toEqual({ updateCheck: { lastCheck: null, skipVersion: null } });
+        expect(result).toEqual({ updateCheck: { lastCheck: null } });
     });
 });
 
 describe('saveMetadata', () => {
     test('writes JSON to the metadata file path', () => {
         const writes = captureWrites();
-        metadata.saveMetadata({ updateCheck: { lastCheck: 999, skipVersion: null } });
+        metadata.saveMetadata({ updateCheck: { lastCheck: 999 } });
         expect(fs.writeFileSync).toHaveBeenCalled();
-        expect(writes[0].updateCheck).toEqual({ lastCheck: 999, skipVersion: null });
+        expect(writes[0].updateCheck).toEqual({ lastCheck: 999 });
     });
 
     test('returns false when fs.writeFileSync throws', () => {
         fs.writeFileSync.mockImplementation(() => {
             throw new Error('disk full');
         });
-        const result = metadata.saveMetadata({ updateCheck: { lastCheck: null, skipVersion: null } });
+        const result = metadata.saveMetadata({ updateCheck: { lastCheck: null } });
         expect(result).toBe(false);
     });
 });
@@ -162,7 +162,7 @@ describe('cleanupStaleMetadata', () => {
 
     test('removes stored entries that are not in active list', () => {
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             'gone-1': { lastVoteTime: '2020-01-01T00:00:00Z', exposureBump: 50 },
             'gone-2': { lastVoteTime: '2020-01-01T00:00:00Z', exposureBump: 50 },
             'still-here': { lastVoteTime: '2020-01-01T00:00:00Z', exposureBump: 50 },
@@ -179,7 +179,7 @@ describe('cleanupStaleMetadata', () => {
     test('preserves stored entry voted within the last hour even if absent from active list', () => {
         const recentVote = new Date(Date.now() - 30 * 60 * 1000).toISOString(); // 30 min ago
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             'recent-but-missing': { lastVoteTime: recentVote, exposureBump: 60 },
         });
         const writes = captureWrites();
@@ -197,7 +197,7 @@ describe('cleanupStaleMetadata', () => {
     test('removes stored entry voted more than an hour ago when absent from active list', () => {
         const oldVote = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(); // 2 hours ago
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             'old-and-missing': { lastVoteTime: oldVote, exposureBump: 60 },
         });
         const writes = captureWrites();
@@ -208,7 +208,7 @@ describe('cleanupStaleMetadata', () => {
 
     test('returns true without writing when nothing real is stale', () => {
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             777: { exposureBump: 50 },
         });
         const writes = captureWrites();
@@ -221,7 +221,7 @@ describe('cleanupStaleMetadata', () => {
 
     test('a prune-unsafe read cleans up nothing and reads nothing', () => {
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             'old-and-missing': { lastVoteTime: '2020-01-01T00:00:00Z', exposureBump: 50 },
         });
         fs.readFileSync.mockClear();
@@ -241,20 +241,20 @@ describe('challenge metadata mutators', () => {
     });
 
     test('setChallengeMetadata rejects invalid timestamp', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: null, skipVersion: null } });
+        setStoredMetadata({ updateCheck: { lastCheck: null } });
         expect(metadata.setChallengeMetadata('777', 'not-a-date', 50)).toBe(false);
     });
 
     test('setChallengeMetadata rejects negative exposure', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: null, skipVersion: null } });
+        setStoredMetadata({ updateCheck: { lastCheck: null } });
         expect(metadata.setChallengeMetadata('777', '2026-05-09T12:00:00Z', -5)).toBe(false);
     });
 });
 
 describe('update-check helpers', () => {
     test('getUpdateCheckData returns stored updateCheck', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: 555, skipVersion: '9.9.9' } });
-        expect(metadata.getUpdateCheckData()).toEqual({ lastCheck: 555, skipVersion: '9.9.9' });
+        setStoredMetadata({ updateCheck: { lastCheck: 555 } });
+        expect(metadata.getUpdateCheckData()).toEqual({ lastCheck: 555 });
     });
 
     test('setLastUpdateCheck rejects non-positive timestamps', () => {
@@ -262,33 +262,11 @@ describe('update-check helpers', () => {
         expect(metadata.setLastUpdateCheck(-1)).toBe(false);
         expect(metadata.setLastUpdateCheck(invalid('123'))).toBe(false);
     });
-
-    test('getLegacySkipVersion reads the metadata-resident skip preference', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: 1, skipVersion: '9.9.9' } });
-        expect(metadata.getLegacySkipVersion()).toBe('9.9.9');
-        setStoredMetadata({ updateCheck: { lastCheck: 1, skipVersion: null } });
-        expect(metadata.getLegacySkipVersion()).toBeNull();
-    });
-
-    test('clearLegacySkipVersion nulls the legacy field and persists', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: 1, skipVersion: '9.9.9' } });
-        const writes = captureWrites();
-        expect(metadata.clearLegacySkipVersion()).toBe(true);
-        expect(writes.at(-1)!.updateCheck.skipVersion).toBeNull();
-        expect(writes.at(-1)!.updateCheck.lastCheck).toBe(1);
-    });
-
-    test('clearLegacySkipVersion is a no-op (no write) when nothing is stored', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: 1, skipVersion: null } });
-        const writes = captureWrites();
-        expect(metadata.clearLegacySkipVersion()).toBe(true);
-        expect(writes).toHaveLength(0);
-    });
 });
 
 describe('entryIds snapshot (voteOnNewEntry)', () => {
     test('round-trips through save and load', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: null, skipVersion: null } });
+        setStoredMetadata({ updateCheck: { lastCheck: null } });
         const writes = captureWrites();
 
         expect(metadata.setChallengeEntryIds('c1', ['a', 'b'])).toBe(true);
@@ -301,7 +279,7 @@ describe('entryIds snapshot (voteOnNewEntry)', () => {
     test('an empty snapshot is preserved and is distinct from an absent one', () => {
         // [] means "seen, and the challenge had no entries" — a valid baseline that
         // must not read as null, or the very next pass would fire on everything.
-        setStoredMetadata({ updateCheck: { lastCheck: null, skipVersion: null } });
+        setStoredMetadata({ updateCheck: { lastCheck: null } });
         const writes = captureWrites();
 
         metadata.setChallengeEntryIds('c1', []);
@@ -314,7 +292,7 @@ describe('entryIds snapshot (voteOnNewEntry)', () => {
 
     test('merges into an existing entry without disturbing vote history', () => {
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             c1: { lastVoteTime: '2026-01-01T00:00:00.000Z', exposureBump: 42 },
         });
         const writes = captureWrites();
@@ -332,7 +310,7 @@ describe('entryIds snapshot (voteOnNewEntry)', () => {
         // The whole file is re-read and re-serialized on every write, so a
         // server-side reorder must not cost any I/O at all.
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             c1: { entryIds: ['a', 'b'] },
         });
         const writes = captureWrites();
@@ -358,7 +336,7 @@ describe('entryIds snapshot (voteOnNewEntry)', () => {
         // exposureBump — so it must never be able to take real voting history down
         // with it the way a malformed internal field does.
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             c1: { lastVoteTime: '2026-01-01T00:00:00.000Z', exposureBump: 42, entryIds },
         });
 
@@ -372,7 +350,7 @@ describe('entryIds snapshot (voteOnNewEntry)', () => {
         // Ordering guard: the pre-existing lastVoteTime/exposureBump checks must
         // short-circuit before the entryIds repair path can rescue the entry.
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             c1: { lastVoteTime: 'not-a-date', entryIds: 'also-bad' },
         });
 
@@ -380,7 +358,7 @@ describe('entryIds snapshot (voteOnNewEntry)', () => {
     });
 
     test('setChallengeEntryIds refuses to store a malformed snapshot', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: null, skipVersion: null } });
+        setStoredMetadata({ updateCheck: { lastCheck: null } });
         const writes = captureWrites();
 
         expect(metadata.setChallengeEntryIds('c1', invalid(['ok', 123]))).toBe(false);
@@ -390,7 +368,7 @@ describe('entryIds snapshot (voteOnNewEntry)', () => {
 
     test('cleanupStaleMetadata removes snapshots along with their challenge', () => {
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             gone: { entryIds: ['a'] },
             live: { entryIds: ['b'] },
         });
@@ -425,7 +403,7 @@ describe('validation of stored metadata', () => {
         ['a non-number exposureBump', { exposureBump: '50' }],
     ])('drops %s and rewrites the file', (_label, entry) => {
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             777: entry,
             888: { exposureBump: 1 },
         });
@@ -443,7 +421,7 @@ describe('validation of stored metadata', () => {
         // JSON.parse makes "__proto__" an own key; an object literal here would set the prototype instead.
         fs.existsSync.mockReturnValue(true);
         fs.readFileSync.mockReturnValue(
-            '{"updateCheck":{"lastCheck":null,"skipVersion":null},"__proto__":{"exposureBump":5},"constructor":{"exposureBump":6},"888":{"exposureBump":1}}',
+            '{"updateCheck":{"lastCheck":null},"__proto__":{"exposureBump":5},"constructor":{"exposureBump":6},"888":{"exposureBump":1}}',
         );
         const writes = captureWrites();
 
@@ -464,7 +442,7 @@ describe('validation of stored metadata', () => {
     test('one reserved key logs its own warning and no summary line', () => {
         fs.existsSync.mockReturnValue(true);
         fs.readFileSync.mockReturnValue(
-            '{"updateCheck":{"lastCheck":null,"skipVersion":null},"constructor":{"exposureBump":6},"888":{"exposureBump":1}}',
+            '{"updateCheck":{"lastCheck":null},"constructor":{"exposureBump":6},"888":{"exposureBump":1}}',
         );
         captureWrites();
 
@@ -477,7 +455,7 @@ describe('validation of stored metadata', () => {
     test('a reserved key and an invalid entry are both counted in the summary', () => {
         fs.existsSync.mockReturnValue(true);
         fs.readFileSync.mockReturnValue(
-            '{"updateCheck":{"lastCheck":null,"skipVersion":null},"__proto__":{"exposureBump":5},"777":null,"888":{"exposureBump":1}}',
+            '{"updateCheck":{"lastCheck":null},"__proto__":{"exposureBump":5},"777":null,"888":{"exposureBump":1}}',
         );
         captureWrites();
 
@@ -494,7 +472,7 @@ describe('validation of stored metadata', () => {
 
     test('logs a summary when more than one entry is removed', () => {
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             1: null,
             2: { exposureBump: -1 },
         });
@@ -512,17 +490,17 @@ describe('validation of stored metadata', () => {
 
         const result = metadata.loadMetadata();
 
-        expect(result.updateCheck).toEqual({ lastCheck: null, skipVersion: null });
+        expect(result.updateCheck).toEqual({ lastCheck: null });
         expect(result['777']).toEqual({ exposureBump: 10 });
         expect(writes).toHaveLength(1);
-        expect(writes[0].updateCheck).toEqual({ lastCheck: null, skipVersion: null });
+        expect(writes[0].updateCheck).toEqual({ lastCheck: null });
     });
 
     test('an updateCheck with undefined fields defaults them to null without a rewrite', () => {
         setStoredMetadata({ updateCheck: {} });
         const writes = captureWrites();
 
-        expect(metadata.loadMetadata().updateCheck).toEqual({ lastCheck: null, skipVersion: null });
+        expect(metadata.loadMetadata().updateCheck).toEqual({ lastCheck: null });
         expect(writes).toHaveLength(0);
     });
 
@@ -531,34 +509,19 @@ describe('validation of stored metadata', () => {
         ['negative', -5, '-5 (must be > 0)'],
         ['a string', 'yesterday', 'yesterday (type: string, expected: number)'],
     ])('removes an invalid lastCheck (%s)', (_label, lastCheck, desc) => {
-        setStoredMetadata({ updateCheck: { lastCheck, skipVersion: '1.0.0' } });
+        setStoredMetadata({ updateCheck: { lastCheck } });
         const writes = captureWrites();
 
         const result = metadata.loadMetadata();
 
-        expect(result.updateCheck).toEqual({ lastCheck: null, skipVersion: '1.0.0' });
+        expect(result.updateCheck).toEqual({ lastCheck: null });
         expect(writes).toHaveLength(1);
         expect(warnings()).toEqual([`Invalid lastCheck timestamp in metadata: ${desc}, removing`]);
         expect(warningCategories()).toEqual(['update']);
     });
 
-    test.each([
-        ['an empty string', '', '"" (empty string)'],
-        ['a number', 7, '7 (type: number, expected: non-empty string)'],
-    ])('removes an invalid skipVersion (%s)', (_label, skipVersion, desc) => {
-        setStoredMetadata({ updateCheck: { lastCheck: 100, skipVersion } });
-        const writes = captureWrites();
-
-        const result = metadata.loadMetadata();
-
-        expect(result.updateCheck).toEqual({ lastCheck: 100, skipVersion: null });
-        expect(writes).toHaveLength(1);
-        expect(warnings()).toEqual([`Invalid skipVersion in metadata: ${desc}, removing`]);
-        expect(warningCategories()).toEqual(['update']);
-    });
-
     test('a stripped entryIds snapshot is logged and triggers a rewrite', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: null, skipVersion: null }, c1: { entryIds: 'bad' } });
+        setStoredMetadata({ updateCheck: { lastCheck: null }, c1: { entryIds: 'bad' } });
         const writes = captureWrites();
 
         metadata.loadMetadata();
@@ -571,7 +534,7 @@ describe('validation of stored metadata', () => {
 
 describe('challenge metadata mutators — write paths', () => {
     test('setChallengeMetadata creates a new entry when none exists', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: null, skipVersion: null } });
+        setStoredMetadata({ updateCheck: { lastCheck: null } });
         const writes = captureWrites();
 
         expect(metadata.setChallengeMetadata('900', '2026-05-09T12:00:00Z', 33)).toBe(true);
@@ -580,7 +543,7 @@ describe('challenge metadata mutators — write paths', () => {
 
     test('setChallengeMetadata merges into an existing entry', () => {
         setStoredMetadata({
-            updateCheck: { lastCheck: null, skipVersion: null },
+            updateCheck: { lastCheck: null },
             777: { lastVoteTime: '2026-01-01T00:00:00Z', exposureBump: 10 },
         });
         const writes = captureWrites();
@@ -590,7 +553,7 @@ describe('challenge metadata mutators — write paths', () => {
     });
 
     test('setChallengeMetadata with neither field writes an empty entry', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: null, skipVersion: null } });
+        setStoredMetadata({ updateCheck: { lastCheck: null } });
         const writes = captureWrites();
 
         expect(invalid<(challengeId: string) => boolean>(metadata.setChallengeMetadata)('901')).toBe(true);
@@ -627,7 +590,7 @@ describe('challenge metadata mutators — write paths', () => {
 
 describe('entryIds snapshot — guards', () => {
     test.each(['__proto__', 'constructor', 'prototype'])('refuses the reserved key %s', (key) => {
-        setStoredMetadata({ updateCheck: { lastCheck: null, skipVersion: null } });
+        setStoredMetadata({ updateCheck: { lastCheck: null } });
         const writes = captureWrites();
 
         expect(metadata.setChallengeEntryIds(key, ['a'])).toBe(false);
@@ -637,7 +600,7 @@ describe('entryIds snapshot — guards', () => {
     });
 
     test('a same-length list with a different member is a change', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: null, skipVersion: null }, c1: { entryIds: ['a', 'b'] } });
+        setStoredMetadata({ updateCheck: { lastCheck: null }, c1: { entryIds: ['a', 'b'] } });
         const writes = captureWrites();
 
         expect(metadata.setChallengeEntryIds('c1', ['a', 'c'])).toBe(true);
@@ -645,7 +608,7 @@ describe('entryIds snapshot — guards', () => {
     });
 
     test('duplicates are compared as sets: ["a","a"] vs ["a","b"] is a change', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: null, skipVersion: null }, c1: { entryIds: ['a', 'b'] } });
+        setStoredMetadata({ updateCheck: { lastCheck: null }, c1: { entryIds: ['a', 'b'] } });
         const writes = captureWrites();
 
         expect(metadata.setChallengeEntryIds('c1', ['a', 'a'])).toBe(true);
@@ -654,7 +617,7 @@ describe('entryIds snapshot — guards', () => {
     });
 
     test('an existing entry without a snapshot gets one written', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: null, skipVersion: null }, c1: { exposureBump: 3 } });
+        setStoredMetadata({ updateCheck: { lastCheck: null }, c1: { exposureBump: 3 } });
         const writes = captureWrites();
 
         expect(metadata.setChallengeEntryIds('c1', [])).toBe(true);
@@ -663,12 +626,12 @@ describe('entryIds snapshot — guards', () => {
 });
 
 describe('utility and update-check write paths', () => {
-    test('setLastUpdateCheck stores a valid timestamp and keeps skipVersion', () => {
-        setStoredMetadata({ updateCheck: { lastCheck: 1, skipVersion: '2.0.0' }, 7: { exposureBump: 1 } });
+    test('setLastUpdateCheck stores a valid timestamp and keeps the challenge entries', () => {
+        setStoredMetadata({ updateCheck: { lastCheck: 1 }, 7: { exposureBump: 1 } });
         const writes = captureWrites();
 
         expect(metadata.setLastUpdateCheck(1_700_000_000_000)).toBe(true);
-        expect(writes.at(-1)!.updateCheck).toEqual({ lastCheck: 1_700_000_000_000, skipVersion: '2.0.0' });
+        expect(writes.at(-1)!.updateCheck).toEqual({ lastCheck: 1_700_000_000_000 });
         expect(writes.at(-1)!['7']).toEqual({ exposureBump: 1 });
     });
 
@@ -677,6 +640,6 @@ describe('utility and update-check write paths', () => {
         const writes = captureWrites();
 
         expect(metadata.setLastUpdateCheck(42)).toBe(true);
-        expect(writes.at(-1)!.updateCheck).toEqual({ lastCheck: 42, skipVersion: null });
+        expect(writes.at(-1)!.updateCheck).toEqual({ lastCheck: 42 });
     });
 });

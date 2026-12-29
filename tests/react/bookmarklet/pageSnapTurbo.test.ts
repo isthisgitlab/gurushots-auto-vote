@@ -76,7 +76,13 @@ test('opens photo Snap with supported flags and sends the current answer', async
     expect(f.request).toHaveBeenCalledWith(
         expect.objectContaining({
             endPoint: 'start_turbo_session',
-            body: { challenge_id: 'challenge', supports_scores: true },
+            body: {
+                challenge_id: 'challenge',
+                supports_pairs: true,
+                supports_scores: true,
+                supports_scored_pairs: true,
+                supports_ranked: true,
+            },
         }),
     );
     f.setResponse({ success: true, completed: true, community_pct: 75 });
@@ -111,7 +117,7 @@ test('does not open a session when browser inference is unavailable', async () =
     expect(f.request).not.toHaveBeenCalled();
 });
 
-test('rejects pair modes and blocks a changed account', async () => {
+test('rejects a pair game without pairs and blocks a changed account', async () => {
     const f = fixture();
     f.setResponse({
         success: true,
@@ -345,4 +351,120 @@ test('blocks an invalid vote without sending it', async () => {
         unclear: true,
     });
     expect(f.request).toHaveBeenCalledTimes(1);
+});
+
+const ids = ['a', 'c', 'd'].map((seed) => seed.repeat(32));
+const item = (id: string) => ({ image_id: id, member_id: memberId });
+const roundSession = (kind: string, extra: Record<string, unknown>) => ({
+    success: true,
+    session_type: '2.0',
+    session_id: 'session',
+    position: 0,
+    caption: 'Question',
+    kind,
+    ...extra,
+});
+const pairs = [
+    { pair_id: 'p0', left: item(ids[0]), right: item(ids[1]) },
+    { pair_id: 'p1', left: item(ids[0]), right: item(ids[2]) },
+];
+const sets = [{ set_id: 's0', media_type: 'image', items: ids.map(item) }];
+const sessions = {
+    pair: roundSession('pair', { pairs }),
+    scored: roundSession('scored_pair', { max_score: 5, pairs }),
+    all: roundSession('ranked', { ranking_mode: 'all', items_per_round: 3, sets }),
+    best: roundSession('ranked', { ranking_mode: 'best', items_per_round: 3, sets }),
+};
+const pairAnswer = { kind: 'pair', pairId: 'p0', winnerImageId: ids[1], decisionMs: 5 } as const;
+const scoredAnswer = { kind: 'scored_pair', pairId: 'p0', leftScore: 1, rightScore: 5, decisionMs: 5 } as const;
+const rankedAnswer = { kind: 'ranked' as const, setId: 's0', imageIds: [ids[2], ids[0], ids[1]], decisionMs: 5 };
+
+async function opened(session: unknown) {
+    const f = fixture();
+    f.setResponse(session);
+    await f.transport.startTurboSession('challenge', '');
+    f.setResponse({ success: true, community_pct: 60 });
+    return f;
+}
+
+test.each([
+    [sessions.pair, pairAnswer, 'submit_snap_pair_vote', { pair_id: 'p0', winner_image_id: ids[1], decision_ms: 5 }],
+    [
+        sessions.scored,
+        scoredAnswer,
+        'submit_snap_pair_score',
+        { pair_id: 'p0', left_score: 1, right_score: 5, decision_ms: 5 },
+    ],
+    [
+        sessions.all,
+        rankedAnswer,
+        'submit_snap_ranking',
+        { set_id: 's0', image_ids: [ids[2], ids[0], ids[1]], decision_ms: 5 },
+    ],
+    [
+        sessions.best,
+        { ...rankedAnswer, imageIds: [ids[2]] },
+        'submit_snap_ranking',
+        { set_id: 's0', image_ids: [ids[2]], decision_ms: 5 },
+    ],
+] as const)('sends a round answer with a plain body %#', async (session, answer, endPoint, body) => {
+    const f = await opened(session);
+    const sent = answer.kind === 'ranked' ? { ...answer, imageIds: [...answer.imageIds] } : answer;
+
+    expect(await f.transport.submitSnapRound('session', sent, '')).toMatchObject({ ok: true, communityPct: 60 });
+    expect(f.request).toHaveBeenLastCalledWith(
+        expect.objectContaining({ endPoint, body: { session_id: 'session', ...body } }),
+    );
+});
+
+test('moves to the next round only after a landed answer', async () => {
+    const f = await opened(sessions.pair);
+    const next = { ...pairAnswer, pairId: 'p1', winnerImageId: ids[2] };
+
+    expect(await f.transport.submitSnapRound('session', next, '')).toMatchObject({ unclear: true });
+    await f.transport.submitSnapRound('session', pairAnswer, '');
+    expect(await f.transport.submitSnapRound('session', next, '')).toMatchObject({ ok: true });
+    // Both rounds are answered: there is no round left to answer.
+    expect(await f.transport.submitSnapRound('session', next, '')).toMatchObject({ unclear: true });
+    expect(f.request).toHaveBeenCalledTimes(3);
+});
+
+test.each([
+    [sessions.pair, { ...pairAnswer, pairId: 'p1' }],
+    [sessions.pair, { ...pairAnswer, winnerImageId: ids[2] }],
+    [sessions.pair, scoredAnswer],
+    [sessions.scored, { ...scoredAnswer, leftScore: 0 }],
+    [sessions.scored, { ...scoredAnswer, rightScore: 6 }],
+    [sessions.scored, { ...scoredAnswer, rightScore: 2.5 }],
+    [sessions.all, { ...rankedAnswer, setId: 's1' }],
+    [sessions.all, { ...rankedAnswer, imageIds: [ids[0]] }],
+    [sessions.all, { ...rankedAnswer, imageIds: [ids[0], ids[0], ids[1]] }],
+    [sessions.all, { ...rankedAnswer, imageIds: [ids[0], ids[1], 'other'] }],
+    [sessions.best, rankedAnswer],
+])('blocks a round answer that does not fit the current round %#', async (session, answer) => {
+    const f = await opened(session);
+
+    expect(await f.transport.submitSnapRound('session', invalid(answer), '')).toMatchObject({ unclear: true });
+    expect(f.request).toHaveBeenCalledTimes(1);
+});
+
+test('blocks a round answer for another session, or for a photo game', async () => {
+    const pair = await opened(sessions.pair);
+    expect(await pair.transport.submitSnapRound('other', pairAnswer, '')).toMatchObject({ unclear: true });
+    expect(pair.request).toHaveBeenCalledTimes(1);
+
+    const photo = fixture();
+    expect(await photo.transport.submitSnapRound('session', pairAnswer, '')).toMatchObject({ unclear: true });
+    await photo.transport.startTurboSession('challenge', '');
+    expect(await photo.transport.submitSnapRound('session', pairAnswer, '')).toMatchObject({ unclear: true });
+    expect(photo.request).toHaveBeenCalledTimes(1);
+});
+
+test('keeps an unanswered round unresolved and sends nothing more', async () => {
+    const f = await opened(sessions.pair);
+    f.setResponse(null);
+
+    expect(await f.transport.submitSnapRound('session', pairAnswer, '')).toMatchObject({ unclear: true });
+    expect(await f.transport.submitSnapRound('session', pairAnswer, '')).toMatchObject({ unclear: true });
+    expect(f.request).toHaveBeenCalledTimes(2);
 });

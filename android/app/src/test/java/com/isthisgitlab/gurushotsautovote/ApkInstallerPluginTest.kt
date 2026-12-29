@@ -201,18 +201,6 @@ class ApkInstallerPluginTest {
     // ---------- the download ----------
 
     @Test
-    fun removesTheLegacyApkLeftAtTheCacheRoot() {
-        val legacy = File(app.cacheDir, "update.apk")
-        legacy.writeText("from an older build")
-        server.enqueue(apk("new".toByteArray()))
-
-        download(RELEASE, sha256("new".toByteArray()))
-
-        assertFalse(legacy.exists())
-        assertEquals("new", apkFile().readText())
-    }
-
-    @Test
     fun downloadsWithProgressChecksTheDigestAndLaunchesInstaller() {
         // A stale partial download must be replaced, never appended to.
         apkFile().parentFile!!.mkdirs()

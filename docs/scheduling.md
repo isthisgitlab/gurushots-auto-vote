@@ -106,12 +106,8 @@ setting via `src/ts/core/scheduling/wallClock.ts`, **not** device-local time)
 and one-shot seconds-before-close offsets (`scheduledFillBeforeEnd`) —
 e.g. `[14400, 36000]` fills at 4h and 10h before the end. Every entry
 opens its own window sharing `scheduledFillWindowMinutes`; entries are
-deduped and capped at 6 per list (canonical-sorted on load; a hand-edited
-oversized array is additionally sliced defensively on every hot path).
-Pre-list scalar values (including inside challenge profiles) migrate to
-one-element arrays automatically; an explicit `''`/`0` opt-out override
-migrates to an explicit `[]`, never deleted, so it keeps shadowing a
-configured global default.
+unique and capped at 6 per list (the schema refuses a list that breaks either, and every hot path also slices a
+list to 6). An explicit `[]` override shadows a configured global default.
 
 The decision side lives in `getScheduledFillState`
 (`src/ts/core/services/decisions/triggerWindows.ts`): during a window
@@ -149,7 +145,7 @@ Deliberate semantics and caveats:
   `scheduledFillTime` edit. An empty or unknown `timezone` means UTC everywhere —
   scheduling, close-time rules and end-time display (a missing one,
   Europe/Riga).
-- **Fail-soft**: corrupt persisted values (hand-edited settings.json)
+- **Fail-soft**: corrupt persisted values (hand-edited config.json)
   degrade that one challenge's scheduled fill to "off" — the string key is
   type-guarded, numeric corruption coerces to `NaN`-false, an unknown
   timezone reads as UTC (`effectiveTimezone`, with a guard inside `wallClock.ts`), and

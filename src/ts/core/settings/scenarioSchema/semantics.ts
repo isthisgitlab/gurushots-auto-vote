@@ -33,20 +33,25 @@ const SETTING_PAIRS = [
     ['finalWindowExposure', 'finalWindowExposureTarget'],
 ];
 
+/** What a setting name the app does not know is told, wherever a document writes or reads it. */
+const unknownSetting = (key: string): string =>
+    `The app has no setting named "${key}". The name may be old or mistyped. Use the current name or remove it.`;
+
 /**
  * Why a phase may not overlay a key, or undefined when it may (its capability allows a challenge write). A phase
  * overlay sits above every layer, the per-challenge override included, so a phase setting `manualPhotosOnly: false`
  * would turn automatic photo entry back on against the user's own switch: a per-challenge key a phase may not write
- * is refused with the reason its capability states. Any other key, an unknown one included, is not a per-challenge
- * setting.
+ * is refused with the reason its capability states. A name that is no configuration key is refused as unknown, in
+ * either scope; any other key is not a per-challenge setting.
  */
 const phaseRefusal = (key: string, scope: ScenarioScope = 'challenge'): string | undefined => {
     const capability = scenarioCapability(key);
-    if (capability?.phaseWrite.includes(scope)) return undefined;
+    if (!capability) return unknownSetting(key);
+    if (capability.phaseWrite.includes(scope)) return undefined;
     if (scope === 'installation') {
-        return capability?.restriction ?? 'Not a setting an installation scenario can change';
+        return capability.restriction ?? 'Not a setting an installation scenario can change';
     }
-    return (schemaEntry(key)?.perChallenge ? capability?.restriction : undefined) ?? 'Not a per-challenge setting';
+    return (schemaEntry(key)?.perChallenge ? capability.restriction : undefined) ?? 'Not a per-challenge setting';
 };
 
 /**
@@ -153,12 +158,12 @@ const collectConditionReads = (conditions: readonly ScenarioCondition[], into: S
 };
 
 /**
- * What a setting key reads as in an expression: its type, or why it cannot be read (it is no configuration key, only a
+ * What a setting key reads as in an expression: its type, or why it cannot be read (the name is unknown, only a
  * restricted projection of it can be observed, or its value has no expression form).
  */
 const settingExprType: SettingTypeLookup = (key) => {
     const capability = scenarioCapability(key);
-    if (!capability) return `"${key}" is not a configuration setting`;
+    if (!capability) return unknownSetting(key);
     if (capability.read !== 'value') return `"${key}" cannot be read in an expression`;
     return exprTypeOfDescriptor(capability.value) ?? `"${key}" has no value an expression can use`;
 };

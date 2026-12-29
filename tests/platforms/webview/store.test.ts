@@ -35,6 +35,7 @@ jest.mock(
 );
 
 import { createWebviewStorage } from '../../../src/ts/platforms/webview/store';
+import { DROPPED_SAVES } from '../../helpers/droppedSaves';
 
 import type { CasAnswer } from '../../../src/ts/core/types/stores';
 import type { SettingsStoreRef, SettingsFileWiring } from '../../../src/ts/core/platform/port';
@@ -47,8 +48,7 @@ const ref = (prefKey: string, file = `/data/${prefKey}.json`): SettingsStoreRef 
 const FLAGS = { strict: false, shared: false };
 const WIRING: SettingsFileWiring = {
     rebase: (_base: string | null, ours: string, _theirs: string | null) => ours,
-    dedicatedBridge: false,
-    droppedSaves: null,
+    droppedSaves: DROPPED_SAVES,
 };
 
 afterEach(() => {
@@ -187,19 +187,12 @@ describe('the priority Stop fence and the control inbox keys', () => {
 });
 
 describe('the settingsFile transport', () => {
-    test('write stages the cache and queues the save; writeIfAbsent stages the import', async () => {
+    test('write stages the cache and queues the save', async () => {
         const file = createWebviewStorage(null).settingsFile(ref('gurushots-config'), WIRING);
-        const write = file.write('{"a":1}');
-        expect(write.ok).toBe(true);
+        expect(file.write('{"a":1}')).toEqual({ ok: true });
         expect(file.readRaw()).toBe('{"a":1}');
-        await write.landed;
+        await file.flush();
         expect(mockPrefSet).toHaveBeenCalledWith({ key: 'gurushots-config', value: '{"a":1}' });
-        const import_ = file.writeIfAbsent('{"b":2}');
-        expect(import_.outcome).toBe('saved');
-        if (import_.outcome !== 'saved') throw new Error('the import did not save');
-        await import_.landed;
-        // The import's write declines on a stored value: what is stored stays.
-        expect(mockPrefSet).toHaveBeenLastCalledWith({ key: 'gurushots-config', value: '{"a":1}' });
     });
 
     test('the queued write saves through the compare-and-write the shell passes', async () => {
@@ -207,8 +200,8 @@ describe('the settingsFile transport', () => {
             (_key, expected, data) => Promise.resolve({ saved: true, current: data }),
         );
         const file = createWebviewStorage(compareAndWrite).settingsFile(ref('gurushots-config'), WIRING);
-        const write = file.write('{"a":1}');
-        await write.landed;
+        file.write('{"a":1}');
+        await file.flush();
         expect(compareAndWrite).toHaveBeenCalledWith('gurushots-config', null, '{"a":1}');
         expect(mockPrefSet).not.toHaveBeenCalled();
         expect(file.readRaw()).toBe('{"a":1}');
@@ -220,8 +213,8 @@ describe('the settingsFile transport', () => {
             Promise.resolve({ saved: false, current: null }),
         );
         const file = createWebviewStorage(compareAndWrite).settingsFile(ref('gurushots-config'), WIRING);
-        const write = file.write('{"a":1}');
-        await expect(write.landed).resolves.toBe('failed');
+        file.write('{"a":1}');
+        await file.flush();
         expect(file.readRaw()).toBeNull();
         expect(file.isPersisted()).toBe(true);
         expect(error).toHaveBeenCalledWith('Capacitor preferences write failed:', expect.anything());
@@ -245,14 +238,6 @@ describe('the settingsFile transport', () => {
         expect(file.isPersisted()).toBe(false);
         await file.flush();
         expect(file.isPersisted()).toBe(true);
-    });
-
-    test('a stored value found under a backup key at hydration is reported by hasQuarantined', async () => {
-        mockPrefKeys.mockResolvedValue({ keys: ['gurushots-config_corrupt-2026-01-01T00-00-00-000Z'] });
-        const file = createWebviewStorage(null).settingsFile(ref('gurushots-config'), WIRING);
-        expect(file.hasQuarantined()).toBe(false);
-        await file.hydrate();
-        expect(file.hasQuarantined()).toBe(true);
     });
 
     test('quarantineRaw copies the value to a backup key of its own, removes it, and empties the cache', async () => {
@@ -282,7 +267,6 @@ describe('the settingsFile transport', () => {
         if (!result.ok) throw new Error('the move was refused');
         await expect(result.moved).resolves.toBe(false);
         expect(file.readRaw()).toBe('{broken');
-        expect(file.hasQuarantined()).toBe(false);
         expect(error).toHaveBeenCalledWith('Capacitor preferences backup write failed:', expect.any(Error));
         expect(mockPrefRemove).not.toHaveBeenCalled();
     });

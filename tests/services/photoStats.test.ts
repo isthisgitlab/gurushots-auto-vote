@@ -215,7 +215,9 @@ describe('photoStats.enrichCandidates', () => {
         const fetchedAt = Date.now() - STATS_TTL_MS - 1000;
         storeData = JSON.stringify({
             version: 1,
-            photos: { portfolio: { votes: 373147, views: 12000, achievementCount: 10, fetchedAt } },
+            photos: {
+                portfolio: { votes: 373147, views: 12000, achievementCount: 10, fetchedAt, likes: 0, guruPicks: 0 },
+            },
         });
         const unknown = Array.from({ length: MAX_ENRICH_PER_FILL }, (_, i) => photo(`new${i}`));
         const getImageData = jest.fn().mockResolvedValue(payload(29000, 100));
@@ -234,7 +236,9 @@ describe('photoStats.enrichCandidates', () => {
         const fetchedAt = Date.now() - STATS_TTL_MS - 1000;
         storeData = JSON.stringify({
             version: 1,
-            photos: { portfolio: { votes: 100000, views: 10000, achievementCount: 5, fetchedAt } },
+            photos: {
+                portfolio: { votes: 100000, views: 10000, achievementCount: 5, fetchedAt, likes: 0, guruPicks: 0 },
+            },
         });
         const getImageData = jest.fn().mockResolvedValue(null);
         const input = [photo('portfolio'), photo('unknown1'), photo('unknown2')];
@@ -480,7 +484,7 @@ describe('photoStats.enrichCandidates', () => {
         const now = Date.now();
         const photos: Record<string, unknown> = {};
         for (let i = 0; i < MAX_CACHE_ENTRIES + 10; i++) {
-            photos[`p${i}`] = { votes: i, views: 0, achievementCount: 0, fetchedAt: now - i };
+            photos[`p${i}`] = { votes: i, views: 0, achievementCount: 0, fetchedAt: now - i, likes: 0, guruPicks: 0 };
         }
         storeData = JSON.stringify({ version: 1, photos });
         photoStats.__resetForTests();
@@ -559,17 +563,18 @@ describe('photoStats.loadCache and the display pair', () => {
 
     const payload = (votes: number, views: number) => ({ votes, views, achievements: [] });
 
-    test('an entry without likes keeps them absent and still ranks as fresh', async () => {
+    test.each([
+        ['likes', { guruPicks: 1 }],
+        ['guruPicks', { likes: 1 }],
+    ])('an entry without %s is skipped and fetched again', async (_missing, present) => {
         storeData = JSON.stringify({
             version: 1,
-            photos: { old: { votes: 1, views: 2, achievementCount: 0, fetchedAt: Date.now() } },
+            photos: { old: { votes: 1, views: 2, achievementCount: 0, fetchedAt: Date.now(), ...present } },
         });
-        const getImageData = jest.fn().mockResolvedValue(payload(1, 1));
+        const getImageData = jest.fn().mockResolvedValue({ ...payload(3, 4), likes: 5, guru_picks: 6 });
         const out = await enrichCandidates([photo('old')], 'tok', { getImageData });
-        expect(getImageData).not.toHaveBeenCalled();
-        expect(out[0]).toEqual(expect.objectContaining({ votes: 1, statsKnown: true }));
-        expect(out[0].likes).toBeUndefined();
-        expect(out[0].guruPicks).toBeUndefined();
+        expect(getImageData).toHaveBeenCalledWith('old', 'tok');
+        expect(out[0]).toEqual(expect.objectContaining({ votes: 3, likes: 5, guruPicks: 6, statsKnown: true }));
     });
 
     test.each([
@@ -607,25 +612,6 @@ describe('photoStats.enrichCandidates options', () => {
         expect(getImageData).toHaveBeenCalledTimes(3);
     });
 
-    test('needDisplay fetches a fresh entry without the pair, and not one that has it', async () => {
-        storeData = JSON.stringify({
-            version: 1,
-            photos: {
-                bare: { votes: 1, views: 2, achievementCount: 0, fetchedAt: Date.now() },
-                full: { votes: 3, views: 4, achievementCount: 0, fetchedAt: Date.now(), likes: 5, guruPicks: 6 },
-            },
-        });
-        const getImageData = jest.fn().mockResolvedValue({ ...payload(9, 9), likes: 8, guru_picks: 7 });
-        // Without needDisplay a fresh entry costs nothing.
-        await enrichCandidates([photo('bare')], 'tok', { getImageData });
-        expect(getImageData).not.toHaveBeenCalled();
-        // With it, the pair-less entry is fetched and the complete one is not.
-        const out = await enrichCandidates([photo('bare'), photo('full')], 'tok', { getImageData, needDisplay: true });
-        expect(getImageData).toHaveBeenCalledTimes(1);
-        expect(getImageData).toHaveBeenCalledWith('bare', 'tok');
-        expect(out[0]).toEqual(expect.objectContaining({ likes: 8, guruPicks: 7, statsKnown: true }));
-    });
-
     test('persist:false answers a landed lookup without ever writing the store', async () => {
         const getImageData = jest.fn().mockResolvedValue({ ...payload(4, 5), likes: 6, guru_picks: 7 });
         const out = await enrichCandidates([photo('pp')], 'tok', { getImageData, persist: false });
@@ -661,7 +647,7 @@ describe('photoStats.persistCache trims in place', () => {
         const now = Date.now();
         const photos: Record<string, unknown> = {};
         for (let i = 0; i < MAX_CACHE_ENTRIES + 10; i++) {
-            photos[`p${i}`] = { votes: i, views: 0, achievementCount: 0, fetchedAt: now - i };
+            photos[`p${i}`] = { votes: i, views: 0, achievementCount: 0, fetchedAt: now - i, likes: 0, guruPicks: 0 };
         }
         storeData = JSON.stringify({ version: 1, photos });
         photoStats.__resetForTests();

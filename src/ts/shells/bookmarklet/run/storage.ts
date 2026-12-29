@@ -172,18 +172,9 @@ export function createBrowserStorage(
                     return { ok: false };
                 }
             },
-            writeIfAbsent: () => {
-                try {
-                    const current = read();
-                    return current === null ? { outcome: 'failed' } : { outcome: 'exists', current };
-                } catch {
-                    return { outcome: 'failed' };
-                }
-            },
             location: () => 'browser storage',
             isLoaded: () => true,
             isPersisted: () => true,
-            hasQuarantined: () => false,
             quarantineRaw: () => ({ ok: false, error: 'Invalid settings' }),
             hydrate: async () => {},
             flush: async () => {},

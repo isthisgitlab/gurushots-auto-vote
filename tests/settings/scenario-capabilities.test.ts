@@ -15,6 +15,9 @@ import type {
 const settings = require('../../src/ts/core/settings') as typeof settingsModule;
 const { validateScenario } = require('../../src/ts/core/settings/scenarioSchema') as typeof scenarioSchemaModule;
 
+const unknownSetting = (name: string) =>
+    `The app has no setting named "${name}". The name may be old or mistyped. Use the current name or remove it.`;
+
 const { getScenarioCapabilities, scenarioCapability, getDefaultSettings, SETTINGS_SCHEMA } = settings;
 
 const projection = getScenarioCapabilities();
@@ -299,19 +302,15 @@ describe('phase overlay gate', () => {
         expect(scenarioCapability('manualPhotosOnly')?.restriction).toBe('A phase cannot change Manual Only');
     });
 
-    test('refuses any other key a phase cannot write, and any unknown key, as not per-challenge', () => {
-        for (const key of [
-            'apiTimeout',
-            'currencyReserveSwaps',
-            'stayLoggedIn',
-            'autovoteRunning',
-            'windowBounds',
-            'nonsense',
-        ]) {
+    test('refuses any other key a phase cannot write as not per-challenge, and an unknown name by name', () => {
+        for (const key of ['apiTimeout', 'currencyReserveSwaps', 'stayLoggedIn', 'autovoteRunning', 'windowBounds']) {
             expect(issuesFor({ [key]: 1 })).toEqual([
                 { path: `phases.main.settings.${key}`, message: 'Not a per-challenge setting' },
             ]);
         }
+        expect(issuesFor({ nonsense: 1 })).toEqual([
+            { path: 'phases.main.settings.nonsense', message: unknownSetting('nonsense') },
+        ]);
     });
 
     test('accepts a key whose capability allows a challenge write', () => {

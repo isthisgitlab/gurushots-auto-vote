@@ -602,32 +602,27 @@ class AutoVoteServiceTest {
     }
 
     @Test
-    fun theImportMarkerAndTheTitlePinsAreChangedByCompareAndSetOnly() {
+    fun theTitlePinsAreChangedByCompareAndSetOnly() {
         val store = newService().HeadlessStore()
         ShadowLog.clear()
         // Both contexts change them, so each change rests on what its writer read, and a plain write is refused.
-        assertNull(store.readKey("gs_v2_import"))
-        assertTrue(store.compareAndWriteKey("gs_v2_import", null, """{"importedAt":"2026-10-16T00:00:00.000Z"}"""))
-        assertEquals("""{"importedAt":"2026-10-16T00:00:00.000Z"}""", store.readKey("gs_v2_import"))
+        assertNull(store.readKey("gs_title_pins"))
         assertTrue(store.compareAndWriteKey("gs_title_pins", null, """{"7":"Sunsets"}"""))
         assertEquals("""{"7":"Sunsets"}""", store.readKey("gs_title_pins"))
-        assertFalse(store.writeKey("gs_v2_import", """{"importedAt":"2026-10-17T00:00:00.000Z"}"""))
         assertFalse(store.writeKey("gs_title_pins", """{"7":"Other"}"""))
         // A change made on what another context has since replaced is refused, and what is stored stays.
         assertFalse(store.compareAndWriteKey("gs_title_pins", """{"7":"Stale"}""", """{"7":"Other"}"""))
         assertTrue(store.compareAndWriteKey("gs_title_pins", """{"7":"Sunsets"}""", """{"7":"Sunsets","8":"Dusk"}"""))
-        // Both are held to the shape and the side stores' cap.
-        assertFalse(store.compareAndWriteKey("gs_v2_import", """{"importedAt":"2026-10-16T00:00:00.000Z"}""", "invalid JSON"))
+        // They are held to the shape and the side stores' cap.
+        assertFalse(store.compareAndWriteKey("gs_title_pins", """{"7":"Sunsets","8":"Dusk"}""", "invalid JSON"))
         assertFalse(
             store.compareAndWriteKey("gs_title_pins", """{"7":"Sunsets","8":"Dusk"}""", """{"7":"${"x".repeat(SideStores.MAX_BYTES)}"}""")
         )
-        assertEquals("""{"importedAt":"2026-10-16T00:00:00.000Z"}""", store.readKey("gs_v2_import"))
         assertEquals("""{"7":"Sunsets","8":"Dusk"}""", store.readKey("gs_title_pins"))
         assertEquals(
             listOf(
-                "Refusing a plain write of import marker blob: it is changed by compare-and-set only",
                 "Refusing a plain write of title pins blob: it is changed by compare-and-set only",
-                "Refusing to persist non-JSON import marker blob",
+                "Refusing to persist non-JSON title pins blob",
                 "Refusing to persist oversized title pins blob"
             ),
             ShadowLog.getLogsForTag(AutoVoteService.TAG).map { it.msg }
@@ -673,37 +668,13 @@ class AutoVoteServiceTest {
     }
 
     @Test
-    fun theSettingsJsonBlobIsReachableThroughTheKeyedCallsByCompareAndSetOnly() {
-        val store = newService().HeadlessStore()
-        ShadowLog.clear()
-        TestSupport.writeLegacySettings(app, """{"token":"t","language":"lv"}""")
-        assertEquals("""{"token":"t","language":"lv"}""", store.readKey("gurushots-settings"))
-        // A plain write would replace what the window mirrored (or the import read).
-        assertFalse(store.writeKey("gurushots-settings", """{"language":"lv"}"""))
-        assertEquals("""{"token":"t","language":"lv"}""", TestSupport.readLegacySettings(app))
-        assertEquals(
-            listOf("Refusing a plain write of settings blob: it is changed by compare-and-set only"),
-            ShadowLog.getLogsForTag(AutoVoteService.TAG).map { it.msg }
-        )
-        // The mirror of the configuration is a change of what was read.
-        assertFalse(store.compareAndWriteKey("gurushots-settings", """{"token":"other"}""", """{"token":"","language":"lv"}"""))
-        assertTrue(store.compareAndWriteKey("gurushots-settings", """{"token":"t","language":"lv"}""", """{"token":"","language":"lv"}"""))
-        assertEquals("""{"token":"","language":"lv"}""", TestSupport.readLegacySettings(app))
-        assertNull(TestSupport.readConfig(app))
-        // It keeps the settings cap.
-        val past = """{"k":"${"x".repeat(SideStores.MAX_BYTES * 4)}"}"""
-        assertTrue(store.compareAndWriteKey("gurushots-settings", """{"token":"","language":"lv"}""", past))
-        val over = """{"k":"${"x".repeat(SideStores.MAX_SETTINGS_BYTES)}"}"""
-        assertEquals(SideStores.Outcome.TOO_LARGE, SideStores.compareAndSet(app, "gurushots-settings", past, over).outcome)
-        assertEquals(past, TestSupport.readLegacySettings(app))
-    }
-
-    @Test
-    fun theSetAsideCopiesOfAnUnusableConfigurationAreNotKeysTheBridgeTakes() {
-        // They are written and removed by the app window through Preferences itself, and the service never reads them.
+    fun theOneXKeysAndTheSetAsideCopiesAreNotKeysTheBridgeTakes() {
+        // Only the app window touches them, through Preferences itself; the service never reads them.
         val store = newService().HeadlessStore()
         val prefs = app.getSharedPreferences(SideStores.PREFS_FILE, Context.MODE_PRIVATE)
         for (key in listOf(
+            "gurushots-settings",
+            "gs_v2_import",
             "gurushots-config_corrupt-2026-10-16T08-00-00-000Z",
             "gurushots-settings_corrupt-2026-10-16T08-00-00-000Z",
             "gurushots-settings_unimportable-2026-10-16T08-00-00-000Z",

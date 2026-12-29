@@ -56,9 +56,9 @@ export const errors = {
     snapNeedsModel:
         'Snap was not played: it needs the vision model, which this version does not include. Turn on "Play Snap without the vision model" in Turbo settings, play it on GuruShots, or use a version with the model.',
     snapNotOffered:
-        'Snap was not played. GuruShots no longer offers it for this challenge. Refresh the list to see the current Turbo.',
+        'Snap was not played. GuruShots gave the app the classic Turbo game instead. Try Snap on the GuruShots website.',
     snapUnanswerable:
-        'Snap was not finished. The app could not answer its question about the photo. Try again later, or play it on GuruShots.',
+        'Snap was not finished. The app could not answer its question. Try again later, or play it on GuruShots.',
     snapInterrupted:
         'Snap was not finished. The game was interrupted, or GuruShots did not confirm an answer. Try again later; it continues where it stopped.',
     challengeNoLongerActive:
@@ -327,7 +327,7 @@ export const app = {
     autoTurboDesc: 'Play the Turbo mini-game automatically to earn the bonus',
     snapYesWithoutModel: 'Play Snap without the vision model',
     snapYesWithoutModelDesc:
-        'In a version without the vision model, answer Yes to photo questions and give scored videos the highest rating. With the model, the model answers. Off by default.',
+        'In a version without the vision model, answer every Snap game in a fixed way: Yes, the left photo, the highest rating or the order shown. With the model, the model answers. Off by default.',
     useTurbo: 'Auto-Apply Turbo',
     useTurboDesc: 'Automatically apply an earned Turbo to one of your entries',
     turboTime: 'Turbo Apply Time',
@@ -2070,6 +2070,8 @@ export const app = {
     scenarioIssuePhaseScenario: 'A phase cannot change which scenario is assigned.',
     scenarioIssuePhaseManualPhotos: 'A phase cannot change Manual Only.',
     scenarioIssueNotPerChallenge: 'This setting cannot be set for a single challenge.',
+    scenarioIssueUnknownSetting:
+        'The app has no setting named "{name}". The name may be old or mistyped. Use the current name or remove it.',
     scenarioIssueSetTogether: 'Set {fields} together.',
     scenarioIssueConflictDefaults: 'These values conflict with the global defaults they work together with.',
     scenarioIssueNoPhase: 'There is no phase named "{name}".',
@@ -2255,72 +2257,9 @@ export const notice = {
         "The app could not read its stored settings. The device's storage may be busy or full.",
     recoveryUnreadableNextAndroid:
         'Restart the app. Nothing was overwritten, and saving stays off until the settings can be read. If it keeps happening, use "Delete all local data" under Application Settings → About and data to start with defaults.',
-    recoveryImportWhat:
-        'Your settings in settings.json could not be imported, so saving settings is turned off and the app uses default settings.',
-    recoveryImportWhatAndroid:
-        'Your stored settings could not be imported, so saving settings is turned off and the app uses default settings.',
-    recoveryImportWhy:
-        'The file settings.json at {path} could not be read just now (another program may be using it, or a save did not go through).',
-    recoveryImportNext:
-        'Nothing was overwritten. The app tries again the next time it starts. Choose Retry to try now, or Start fresh to begin with default settings; settings.json is then left as it is.',
-    recoveryImportWhyAndroid: 'The stored settings could not be read just now.',
-    recoveryImportNextAndroid:
-        'Choose Retry to try again, or Start fresh to begin with default settings. Nothing was overwritten, and saving settings stays off until one of them is done.',
-    recoveryImportSettledWhat:
-        'Your settings in settings.json could not be imported, so the app saved default settings in their place.',
-    recoveryImportSettledWhatAndroid:
-        'Your stored settings could not be imported, so the app saved default settings in their place.',
-    recoveryImportWhyCorrupt:
-        'The file is not a readable settings file. It was left as it is, and the import is not tried again by itself.',
-    recoveryImportWhyMigration:
-        'The settings in it cannot be converted to the current settings format. The file was left as it is, and the import is not tried again by itself.',
-    recoveryImportSettledNext:
-        'To import your settings after you fix settings.json, quit the app. In the folder that holds settings.json ({path}), delete config.json and v2-import.json. Move any config.json.corrupt-… copies out of that folder too. Keep settings.json there. Start the app again. On the next start, the app imports the fixed file once. The imported settings replace the settings in use until then, including any changes since the defaults were written and your current sign-in.',
-    recoveryImportSettledNextAndroid:
-        'The default settings are in use. Set your settings again; you can save new settings as usual.',
     recoverySignInKept:
         'The damaged copy may still hold the sign-in it had, even after you log out. Delete it once you no longer need it.',
     recoverySignInKeptAndroid: 'The damaged copy may still hold the sign-in it had, even after you log out.',
-    recoveryRetry: 'Retry',
-    recoveryStartFresh: 'Start fresh',
-    recoveryWorking: 'Working…',
-    recoveryStartFreshTitle: 'Start with default settings?',
-    recoveryStartFreshBody:
-        'The app begins with default settings. settings.json is not imported and is left as it is, and is not imported later unasked.',
-    recoveryStartFreshBodyAndroid:
-        'The app begins with default settings. The stored settings are not imported and are left as they are, and are not imported later unasked.',
-    recoveryRetryDone: 'Your settings were imported from settings.json. Saving settings works again.',
-    recoveryRetryDoneAndroid: 'Your settings were imported from the stored settings. Saving settings works again.',
-    recoveryRetryDoneAdopted:
-        'Nothing was imported. Your settings were already in place (saved while you chose this), and the app is using them. Saving settings works.',
-    recoveryStartFreshDoneAdopted:
-        'Nothing was reset. Settings were saved while you chose this, and the app is using them. Saving works.',
-    recoveryRetryFailed:
-        'The import did not work: settings.json could not be read or converted, or the settings could not be saved. Nothing was changed. Fix settings.json and Retry, or Start fresh. The log has details.',
-    recoveryRetryFailedAndroid:
-        'The import did not work: the stored settings could not be read or converted, or the settings could not be saved. Nothing was changed. Retry, or Start fresh. The log has details.',
-    recoveryStartFreshDone: 'The app now uses default settings and saving works. settings.json was left as it is.',
-    recoveryStartFreshDoneAndroid:
-        'The app now uses default settings and saving works. The stored settings were left as they are.',
-    recoveryStartFreshFailed:
-        'Starting with default settings did not work: the new settings could not be saved. Nothing was changed. Try again; if it keeps failing, check that the app can write its storage. The log has details.',
-    importReportTitle: 'Settings imported',
-    importReportIntro:
-        'Your settings were imported from settings.json. These references to profiles and scenarios were kept and still do not apply, as before; create or fix the profile or scenario each one names.',
-    importReportIntroAndroid:
-        'Your stored settings were imported. These references to profiles and scenarios were kept and still do not apply, as before; create or fix the profile or scenario each one names.',
-    importReportFailed:
-        'The app could not save that this was seen. It will show again at the next start. Check that the app can write to its storage.',
-    importRefLine: '{where}: {problem}',
-    importRefRule: 'Rule {number}',
-    importRefRuleTitled: 'Rule {number} ({title})',
-    importRefProfile: 'Profile "{name}"',
-    importRefChallenge: 'Challenge {id}',
-    importRefChallengeTitled: 'Challenge "{title}" ({id})',
-    importRefProfileMissing: 'the profile "{name}" doesn\'t exist',
-    importRefProfileInvalid: 'the profile "{name}" can\'t be used',
-    importRefScenarioMissing: 'the scenario "{name}" doesn\'t exist',
-    importRefScenarioInvalid: 'the scenario "{name}" can\'t be used',
     recoveryDroppedWhat: 'A change to your settings could not be saved.',
     recoveryDroppedWhyConflict: 'The background service changed the settings at the same time.',
     recoveryDroppedWhyTooLarge: 'The settings are too large to save.',
@@ -2375,12 +2314,6 @@ export const about = {
     deleteDone: 'All local data was deleted. The app restarts now; if it does not, close it and open it again.',
     deleteDoneWeb:
         'All local data was deleted. The web server has stopped. Start pnpm web again and open the URL it prints.',
-    importTitle: 'Settings import',
-    importAt: 'Your settings were imported from settings.json on {date}.',
-    importAtAndroid: 'Your stored settings were imported on {date}.',
-    importNone: 'Nothing needed attention.',
-    importSome:
-        'These references to profiles and scenarios were kept and still do not apply, as before the import. Create or fix the profile or scenario each one names:',
 };
 export const bookmarkletControl = {
     title: 'Remote access',

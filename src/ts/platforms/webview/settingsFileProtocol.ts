@@ -2,7 +2,7 @@
  * The per-file state of a settings file (the webview family's storage makes one per `settingsFile` call) and the only
  * module its write protocol may be changed from: every assignment to `writeSerial`, `writeGeneration`, `cachedJson`
  * and `persistedJson` happens here, as one of the named transitions below, each doc comment stating the invariant it
- * maintains (two settings files exist, so none of the state may sit at module level). The consumers — the webview
+ * maintains (a state belongs to one `settingsFile` call, so none of it may sit at module level). The consumers — the webview
  * family's store.ts — read the fields and change them only by calling a transition. The module is computation only:
  * no IO, no imports at all (in particular not settings/storage), so a test's `jest.mock('settings/storage')` keeps
  * ruling over every consumer.
@@ -17,8 +17,6 @@ export type SettingsFileState = {
     capacitorInitialized: boolean;
     /** The text sync reads answer on Capacitor; also what the next compare-and-write is made from until it lands. */
     cachedJson: string | null;
-    /** Whether a quarantined copy of this file exists in Preferences (the app window learns it when it hydrates). */
-    hasBackupKey: boolean;
     /** What the app window knows Preferences to hold for the key: what it read, or saved last. */
     persistedJson: string | null;
     /**
@@ -81,15 +79,10 @@ export const hydrate = (state: SettingsFileState, value: string | null): void =>
 };
 
 /**
- * An unusable stored value is moved aside: the cache stops showing it at once, and the backup is recorded so the
- * window knows a copy exists. Answers whether one did before, for the caller to put back if the move fails
- * (`undoQuarantine`).
+ * An unusable stored value is moved aside: the cache stops showing it at once.
  */
-export const beginQuarantine = (state: SettingsFileState): boolean => {
+export const beginQuarantine = (state: SettingsFileState): void => {
     state.cachedJson = null;
-    const hadBackupKey = state.hasBackupKey;
-    state.hasBackupKey = true;
-    return hadBackupKey;
 };
 
 /**
@@ -103,11 +96,10 @@ export const noteMovedAside = (state: SettingsFileState): void => {
 /**
  * The move to the backup key failed — the value was not moved: Preferences still holds it, so the cache shows what
  * is stored again (a write queued meanwhile, a restore, cannot change what is stored over the damaged value, and
- * must not be shown in place of it), and the copy is not recorded.
+ * must not be shown in place of it).
  */
-export const undoQuarantine = (state: SettingsFileState, hadBackupKey: boolean): void => {
+export const undoQuarantine = (state: SettingsFileState): void => {
     state.cachedJson = state.persistedJson;
-    state.hasBackupKey = hadBackupKey;
 };
 
 /**
@@ -118,5 +110,4 @@ export const discard = (state: SettingsFileState): void => {
     state.writeGeneration += 1;
     state.cachedJson = null;
     state.persistedJson = null;
-    state.hasBackupKey = false;
 };

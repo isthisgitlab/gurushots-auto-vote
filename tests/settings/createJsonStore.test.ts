@@ -295,7 +295,7 @@ describe('createJsonStore', () => {
             expect(warnings).toEqual([]);
         });
 
-        test('the file lives next to settings.json under the userData dir', () => {
+        test('the file lives next to config.json under the userData dir', () => {
             expect(store.getFilePath().endsWith('metadata.json')).toBe(true);
         });
     });
@@ -626,7 +626,7 @@ describe('createJsonStore', () => {
                 installTestPlatform();
                 fs.existsSync.mockReturnValue(true);
                 const { createJsonStore } = require('../../src/ts/core/settings/storage') as typeof storageModule;
-                const file = createJsonStore({ fileName: 'v2-import.json', prefKey: 'gs_v2_import' });
+                const file = createJsonStore({ fileName: 'titlePins.json', prefKey: 'gs_title_pins' });
                 // Read (A), made from, read again before the write (B: changed), then the change is made on B and B holds.
                 fs.readFileSync
                     .mockReturnValueOnce('A')
@@ -649,7 +649,7 @@ describe('createJsonStore', () => {
                 installTestPlatform();
                 fs.existsSync.mockReturnValue(true);
                 const { createJsonStore } = require('../../src/ts/core/settings/storage') as typeof storageModule;
-                const file = createJsonStore({ fileName: 'v2-import.json', prefKey: 'gs_v2_import' });
+                const file = createJsonStore({ fileName: 'titlePins.json', prefKey: 'gs_title_pins' });
                 let reads = 0;
                 fs.readFileSync.mockImplementation(() => `v${reads++}`);
 

@@ -1,7 +1,7 @@
 /**
  * The link version 3 contract (src/ts/core/remote/contract/v3/): the living types and registries are held inside
  * what was frozen when link version 3 was cut, so an older page and a newer desktop (or the reverse) still
- * understand each other. Everything here applies only while LINK_VERSION is 2; a bump comes with a new
+ * understand each other. Everything here applies only while LINK_VERSION is 3; a bump comes with a new
  * `contract/v<N>/` and its own test.
  *
  * Compile-time checks run under `pnpm typecheck`:
@@ -90,10 +90,8 @@ const mockLogger = {
     writeDebug: jest.fn(),
 };
 const mockMetadata = {
-    getUpdateCheckData: jest.fn(() => ({ lastCheck: null, skipVersion: null })),
+    getUpdateCheckData: jest.fn(() => ({ lastCheck: null })),
     setLastUpdateCheck: jest.fn(),
-    getLegacySkipVersion: jest.fn(() => null),
-    clearLegacySkipVersion: jest.fn(() => true),
 };
 const mockSettings = {
     getSetting: jest.fn(),
@@ -139,7 +137,7 @@ type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ?
 type IsAssignable<From, To> = [From] extends [To] ? true : false;
 /** Fails to compile unless `T` is `true`. */
 type Holds<T extends true> = T;
-/** The checks apply only while the link version is 2 (a bump brings its own contract and test). */
+/** The checks apply only while the link version is 3 (a bump brings its own contract and test). */
 type WhileV3<T> = typeof LINK_VERSION extends 3 ? T : true;
 
 type KebabToCamel<S extends string> = S extends `${infer Head}-${infer Tail}`
@@ -274,7 +272,6 @@ export type Checks = [
 
 /** Every channel the contract freezes (the keys of ChannelsV3). */
 const FROZEN_CHANNELS = [
-    'acknowledge-import-report',
     'apply-boost-to-entry',
     'apply-challenge-profile',
     'apply-turbo-to-entry',
@@ -309,7 +306,6 @@ const FROZEN_CHANNELS = [
     'get-entry-pins',
     'get-environment-info',
     'get-global-default',
-    'get-import-report',
     'get-installation-scenario',
     'get-library-photos',
     'get-log-backlog',

@@ -16,7 +16,6 @@ import {
     isShape,
     isString,
     nullable,
-    optional,
     parseJsonAs,
 } from '../helpers/parseJson';
 const { createEntryAgeLedger, createMemoryEntryAgeLedger } =
@@ -28,18 +27,29 @@ const isEntryAgeRecord = isShape<EntryAgeRecord>({
     closeTime: isNumber,
     entered: isRecordOf(isNumber),
     pending: nullable(isString),
-    uncertain: optional(isArrayOf(isString)),
+    uncertain: isArrayOf(isString),
     exact: isArrayOf(isString),
     observed: isBoolean,
     firstSeen: isNumber,
-    pinSubmitFailed: optional(
-        nullable(
-            isShape<{ imageId: string; boostDeadline: number }>({
-                imageId: isString,
-                boostDeadline: isNumber,
-            }),
-        ),
+    pinSubmitFailed: nullable(
+        isShape<{ imageId: string; boostDeadline: number }>({
+            imageId: isString,
+            boostDeadline: isNumber,
+        }),
     ),
+});
+
+// A stored record of the current shape; a case overrides the fields it is about.
+const storedRecord = (fields: Record<string, unknown> = {}): Record<string, unknown> => ({
+    closeTime: NOW + 3600,
+    entered: {},
+    pending: null,
+    uncertain: [],
+    exact: [],
+    observed: true,
+    firstSeen: 0,
+    pinSubmitFailed: null,
+    ...fields,
 });
 
 const rawStore = (initial: string | null) => {
@@ -190,17 +200,14 @@ describe('entry-age ledger', () => {
         const ledger = createEntryAgeLedger(
             rawStore(
                 JSON.stringify({
-                    1: {
-                        closeTime: NOW + 3600,
-                        entered: {},
-                        pending: null,
+                    1: storedRecord({
                         uncertain: [
                             123,
                             'safe',
                             ...Array.from({ length: 63 }, (_, index) => `id-${index}`),
                             'beyond-cap',
                         ],
-                    },
+                    }),
                 }),
             ),
         );
@@ -239,11 +246,11 @@ describe('entry-age ledger', () => {
         const malformed = createEntryAgeLedger(
             rawStore(
                 JSON.stringify({
-                    1: { closeTime: 'soon', entered: {} },
-                    2: { closeTime: NOW + 60, entered: [] },
-                    3: { closeTime: NOW + 60, entered: null },
+                    1: storedRecord({ closeTime: 'soon', entered: { a: NOW } }),
+                    2: storedRecord({ entered: [] }),
+                    3: storedRecord({ entered: null }),
                     4: null,
-                    5: { closeTime: NOW + 60, entered: { a: NOW }, pending: 'a' },
+                    5: storedRecord({ entered: { a: NOW }, pending: 'a' }),
                 }),
             ),
         );
@@ -253,15 +260,48 @@ describe('entry-age ledger', () => {
         expect(malformed.pending(5)).toBe('a');
     });
 
+    test.each(Object.keys(storedRecord()))('a record that lacks %s is not read', (field) => {
+        const record = storedRecord({ entered: { a: NOW }, pending: 'a' });
+        delete record[field];
+        const ledger = createEntryAgeLedger(rawStore(JSON.stringify({ 1: record })));
+        expect(ledger.enteredAt(1, 'a')).toBeNull();
+        expect(ledger.pending(1)).toBeNull();
+    });
+
+    test('a record a submit made before any fetch keeps its pending photo through a round trip', () => {
+        const store = rawStore(null);
+        createEntryAgeLedger(store).markPending(listing(1, []), 'p', NOW);
+        const written = store.peek()['1'];
+        expect(written).toMatchObject({ observed: false, firstSeen: 0, pending: 'p', pinSubmitFailed: null });
+
+        const reread = createEntryAgeLedger(store);
+        expect(reread.pending(1)).toBe('p');
+        expect(reread.enteredAt(1, 'p')).toBe(NOW);
+        // A write to another challenge carries the record as it was read.
+        reread.markSubmitted(2, ['q'], NOW + 1);
+        expect(store.peek()['1']).toEqual(written);
+    });
+
+    test('an id list that is not a list reads as empty, and the record stays', () => {
+        const store = rawStore(
+            JSON.stringify({ 1: storedRecord({ entered: { a: NOW }, pending: 'a', uncertain: 'a', exact: null }) }),
+        );
+        const ledger = createEntryAgeLedger(store);
+        expect(ledger.isUncertain(1, 'a')).toBe(false);
+        expect(ledger.pending(1)).toBe('a');
+        ledger.markSubmitted(2, ['q'], NOW);
+        expect(store.peek()['1']).toMatchObject({ uncertain: [], exact: [], pending: 'a' });
+    });
+
     test('a pending id that is not a non-empty string reads as none', () => {
         const stored = (pending: unknown) =>
             createEntryAgeLedger(
-                rawStore(JSON.stringify({ 1: { closeTime: NOW + 60, entered: { a: NOW }, pending } })),
+                rawStore(JSON.stringify({ 1: storedRecord({ entered: { a: NOW }, pending }) })),
             ).pending(1);
         expect(stored(12)).toBeNull();
         expect(stored('')).toBeNull();
         expect(stored(['a'])).toBeNull();
-        expect(stored(undefined)).toBeNull();
+        expect(stored(null)).toBeNull();
         expect(stored('a')).toBe('a');
     });
 
@@ -309,9 +349,7 @@ describe('the Boost-pinned-submit failure latch', () => {
 
     test('a stored latch that is not an object with a non-empty string id and a finite deadline reads as none, and the next write drops it', () => {
         const stored = (pinSubmitFailed: unknown) =>
-            JSON.stringify({
-                1: { closeTime: NOW + 3600, entered: { a: NOW }, pending: null, pinSubmitFailed },
-            });
+            JSON.stringify({ 1: storedRecord({ entered: { a: NOW }, pinSubmitFailed }) });
         const reads = (pinSubmitFailed: unknown, imageId: string, deadline: number) =>
             createEntryAgeLedger(rawStore(stored(pinSubmitFailed))).pinSubmitFailed(1, imageId, deadline);
         expect(reads('nope', 'nope', NOW + 600)).toBe(false);
@@ -439,30 +477,6 @@ describe('entry times: exact and approximate', () => {
         expect(ledger.enteredAt(1, 'a')).toBe(0);
     });
 
-    test('a stored field the shape no longer holds loads without a notice and is gone from the next write', () => {
-        // A file written by a build that still kept the entries' account: the record reads as it
-        // would have without the field, and the next write stores it without it.
-        const store = rawStore(
-            JSON.stringify({
-                1: {
-                    closeTime: NOW + 3600,
-                    entered: { a: NOW },
-                    pending: null,
-                    exact: [],
-                    memberId: 'me',
-                    observed: true,
-                    firstSeen: NOW,
-                },
-            }),
-        );
-        const ledger = createEntryAgeLedger(store);
-        expect(ledger.enteredAt(1, 'a')).toBe(NOW);
-        ledger.markUncertain(listing(1, ['a']), 'u', NOW + 60);
-        const record = store.peek()['1'];
-        expect(record).not.toHaveProperty('memberId');
-        expect(record.uncertain).toEqual(['u']);
-    });
-
     test('an exact photo missing from a lagging listing keeps its time and flag for the grace, then goes', () => {
         const ledger = createMemoryEntryAgeLedger();
         ledger.observe(listing(1, ['a']), NOW);
@@ -522,73 +536,13 @@ describe('entry times: exact and approximate', () => {
         });
     });
 
-    test('a file from before the exact times reads with the fields it lacks', () => {
-        const store = rawStore(
-            JSON.stringify({ 1: { closeTime: NOW + 3600, entered: { a: NOW }, pending: null, uncertain: ['a'] } }),
-        );
+    test('an observed record with no first sighting takes the next fetch, not a time one of its entries holds', () => {
+        const store = rawStore(JSON.stringify({ 1: storedRecord({ entered: { a: 0, b: NOW - 500 } }) }));
         const ledger = createEntryAgeLedger(store);
-        expect(ledger.observeAll([listing(1, ['a'])], NOW + 60)).toEqual({ '1': { a: { at: NOW, exact: false } } });
-        // Its entries were there by this fetch: the record takes it as the first sighting, once.
-        expect(store.writeRaw).toHaveBeenCalledTimes(1);
-        expect(store.peek()['1'].firstSeen).toBe(NOW + 60);
-        ledger.observeAll([listing(1, ['a'])], NOW + 120);
-        expect(store.writeRaw).toHaveBeenCalledTimes(1);
-        expect(store.peek()['1'].firstSeen).toBe(NOW + 60);
-    });
-
-    test('an old record gets the smallest fetch sighting it holds as its first fetch: the unknown-age entries were there before it', () => {
-        const store = rawStore(
-            JSON.stringify({
-                1: { closeTime: NOW + 3600, entered: { a: 0, b: NOW - 500, c: NOW - 200 }, pending: null },
-            }),
-        );
-        const ledger = createEntryAgeLedger(store);
-        expect(ledger.observeAll([listing(1, ['a', 'b', 'c'])], NOW)).toEqual({
-            '1': {
-                a: { at: NOW - 500, exact: false },
-                b: { at: NOW - 500, exact: false },
-                c: { at: NOW - 200, exact: false },
-            },
+        expect(ledger.observeAll([listing(1, ['a', 'b'])], NOW)).toEqual({
+            '1': { a: { at: NOW, exact: false }, b: { at: NOW - 500, exact: false } },
         });
-        expect(store.peek()['1'].firstSeen).toBe(NOW - 500);
-        expect(ledger.enteredAt(1, 'a')).toBe(0);
-    });
-
-    test('the earliest stamp of an old record is taken even when it belongs to an entry the fetch no longer lists', () => {
-        const store = rawStore(
-            JSON.stringify({
-                1: { closeTime: NOW + 3600, entered: { a: 0, gone: NOW - 900, c: NOW - 200 }, pending: null },
-            }),
-        );
-        const ledger = createEntryAgeLedger(store);
-        expect(ledger.observeAll([listing(1, ['a', 'c'])], NOW)).toEqual({
-            '1': { a: { at: NOW - 900, exact: false }, c: { at: NOW - 200, exact: false } },
-        });
-        expect(store.peek()['1'].firstSeen).toBe(NOW - 900);
-    });
-
-    test('an old record whose positive times are all app submits (exact or uncertain) falls back to the fetch time', () => {
-        const store = rawStore(
-            JSON.stringify({
-                1: {
-                    closeTime: NOW + 3600,
-                    entered: { a: 0, x: NOW - 500, u: NOW - 400 },
-                    pending: null,
-                    exact: ['x'],
-                    uncertain: ['u'],
-                },
-            }),
-        );
-        const ledger = createEntryAgeLedger(store);
-        expect(ledger.observeAll([listing(1, ['a', 'x', 'u'])], NOW + 60)).toMatchObject({
-            '1': { a: { at: NOW + 60, exact: false }, x: { at: NOW - 500, exact: true } },
-        });
-        expect(store.peek()['1'].firstSeen).toBe(NOW + 60);
-        // A record with nothing positive at all too.
-        const empty = createEntryAgeLedger(
-            rawStore(JSON.stringify({ 1: { closeTime: NOW + 3600, entered: { a: 0, b: 'soon' }, pending: null } })),
-        );
-        expect(empty.observeAll([listing(1, ['a'])], NOW + 60)).toEqual({ '1': { a: { at: NOW + 60, exact: false } } });
+        expect(store.peek()['1'].firstSeen).toBe(NOW);
     });
 
     test.each<[string, unknown, number]>([
@@ -597,11 +551,8 @@ describe('entry times: exact and approximate', () => {
         ['a negative number', -5, 0],
         ['NaN (stored as null)', Number.NaN, 0],
         ['null', null, 0],
-        ['a missing value', undefined, 0],
     ])('a stored firstSeen that is %s reads as the clamped value', (_label, stored, expected) => {
-        const store = rawStore(
-            JSON.stringify({ 1: { closeTime: NOW + 3600, entered: { a: 0 }, pending: null, firstSeen: stored } }),
-        );
+        const store = rawStore(JSON.stringify({ 1: storedRecord({ entered: { a: 0 }, firstSeen: stored }) }));
         // A write that does not observe carries the field on as it was read.
         createEntryAgeLedger(store).markSubmitted(1, ['x'], NOW);
         expect(store.peek()['1'].firstSeen).toBe(expected);
@@ -613,12 +564,9 @@ describe('entry times: exact and approximate', () => {
         ['a negative number', -5, NOW + 60],
         ['NaN (stored as null)', Number.NaN, NOW + 60],
         ['null', null, NOW + 60],
-        ['a missing value', undefined, NOW + 60],
         ['zero', 0, NOW + 60],
     ])('a stored firstSeen that is %s is kept only when it is a positive number', (_label, stored, expected) => {
-        const store = rawStore(
-            JSON.stringify({ 1: { closeTime: NOW + 3600, entered: { a: 0 }, pending: null, firstSeen: stored } }),
-        );
+        const store = rawStore(JSON.stringify({ 1: storedRecord({ entered: { a: 0 }, firstSeen: stored }) }));
         // A second entry makes the observation a change, so the record is written out.
         createEntryAgeLedger(store).observe(listing(1, ['a', 'b']), NOW + 60);
         expect(store.peek()['1'].firstSeen).toBe(expected);
@@ -640,13 +588,11 @@ describe('entry times: exact and approximate', () => {
         const ids = Array.from({ length: 70 }, (_, index) => `id-${index}`);
         const store = rawStore(
             JSON.stringify({
-                1: {
-                    closeTime: NOW + 3600,
+                1: storedRecord({
                     entered: Object.fromEntries(ids.map((id) => [id, NOW])),
-                    pending: null,
                     exact: [7, ...ids],
                     observed: 'yes',
-                },
+                }),
             }),
         );
         const ledger = createEntryAgeLedger(store);
@@ -790,14 +736,7 @@ describe('entry-age ledger on the Android app window', () => {
         // The service saved a record of its own before either landed.
         store.serviceWrote(
             JSON.stringify({
-                2: {
-                    closeTime: NOW + 3600,
-                    entered: { s: NOW },
-                    pending: null,
-                    exact: ['s'],
-                    memberId: null,
-                    observed: false,
-                },
+                2: storedRecord({ entered: { s: NOW }, exact: ['s'], observed: false }),
             }),
         );
         expect(ledger.enteredAt(2, 's')).toBe(NOW);
@@ -854,14 +793,7 @@ describe('entry-age ledger on the Android app window', () => {
         // The service saved a record of its own while the window's writes were failing.
         store.serviceWrote(
             JSON.stringify({
-                9: {
-                    closeTime: NOW + 3600,
-                    entered: { s: 0 },
-                    pending: null,
-                    exact: [],
-                    memberId: null,
-                    observed: true,
-                },
+                9: storedRecord({ entered: { s: 0 } }),
             }),
         );
 

@@ -1,9 +1,10 @@
 import { createBrowserStorage, removeBookmarkletAccountData } from '../../src/ts/shells/bookmarklet/run/storage';
 import { createFullBookmarkletSettings } from '../../src/ts/shells/bookmarklet/run/fullSettings';
+import { DROPPED_SAVES } from '../helpers/droppedSaves';
 import { z } from 'zod';
 
 const ref = { prefKey: 'gurushots-config', filePath: () => '', sweep: 'none' as const };
-const wiring = { rebase: (_base: string | null, ours: string) => ours, dedicatedBridge: false, droppedSaves: null };
+const wiring = { rebase: (_base: string | null, ours: string) => ours, droppedSaves: DROPPED_SAVES };
 const hash = 'a'.repeat(43);
 const challengeHash = 'b'.repeat(43);
 const values = z.record(z.string(), z.union([z.number(), z.boolean(), z.null()]));
@@ -147,7 +148,6 @@ test('reports inaccessible settings storage without claiming a write', () => {
     );
     expect(() => transport.readRaw()).toThrow('denied');
     expect(transport.write('{}')).toEqual({ ok: false });
-    expect(transport.writeIfAbsent('{}')).toEqual({ outcome: 'failed' });
 });
 
 test('isolates ephemeral stores by account and supports updates and discard', async () => {
@@ -289,7 +289,6 @@ test('full settings reject credentials, invalid schema values and writes without
     input.defaults.exposure = 50;
     owned = false;
     expect(full.write(JSON.stringify(input))).toEqual({ ok: false });
-    expect(full.writeIfAbsent('{}')).toEqual({ outcome: 'failed' });
     expect(() => full.readRaw()).toThrow('Account ownership required');
     expect([...data.values()]).toEqual(before);
 });
@@ -335,9 +334,7 @@ test('full settings refuse to replace a valid record with invalid account or cha
         ok: false,
     });
     expect(data.get(dataKey)).toBe(before);
-    expect(full.writeIfAbsent('{}')).toEqual({ outcome: 'exists', current: raw });
     expect(full.location()).toBe('browser storage');
-    expect(full.hasQuarantined()).toBe(false);
     expect(full.quarantineRaw(raw)).toEqual({ ok: false, error: 'Invalid settings' });
     await full.hydrate();
     await full.flush();
@@ -404,7 +401,6 @@ test('full settings are isolated by account and initialization refuses unavailab
     account = 'd'.repeat(43);
     const denied = createBrowserStorage(unavailable, scope, () => true).settingsFile(ref, wiring);
     expect(() => denied.readRaw()).toThrow('denied');
-    expect(denied.writeIfAbsent('{}')).toEqual({ outcome: 'failed' });
 });
 
 test('full settings preserve both null target sentinels', () => {
@@ -499,10 +495,8 @@ test('rejects a default that invalidates an undiscovered override', () => {
 
 test('reports settings transport capabilities and refuses unsupported stores', async () => {
     const { storage, transport } = fixture();
-    expect(transport.writeIfAbsent('{}').outcome).toBe('exists');
     expect(transport.location()).toBe('browser storage');
     expect(transport.isPersisted()).toBe(true);
-    expect(transport.hasQuarantined()).toBe(false);
     await transport.hydrate();
     await transport.flush();
     await transport.discard();
@@ -510,7 +504,7 @@ test('reports settings transport capabilities and refuses unsupported stores', a
     const browser = createBrowserStorage(storage, () => ({ account: hash, challenges: new Map() }));
     expect(browser.loaded('fixture')).toBe(true);
     const other = browser.settingsFile({ ...ref, prefKey: 'other' }, wiring);
+    expect(other.isLoaded()).toBe(true);
     expect(other.readRaw()).toBeNull();
     expect(other.write('{}')).toEqual({ ok: false });
-    expect(other.writeIfAbsent('{}')).toEqual({ outcome: 'failed' });
 });

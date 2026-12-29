@@ -61,7 +61,7 @@ export const turboSettings = {
         label: 'app.turboNewSubmitOnConflict',
         description: 'app.turboNewSubmitOnConflictDesc',
     },
-    // Global only: without the vision model, answer photo questions Yes and give scored videos the highest rating.
+    // Global only: without the vision model, give every Snap round its fixed answer (see strategies/real/snapGame.ts).
     snapYesWithoutModel: {
         type: 'boolean',
         default: false,

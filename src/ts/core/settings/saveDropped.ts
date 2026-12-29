@@ -42,12 +42,10 @@ export const causeOf = (err: unknown): SaveDroppedCause => {
     return code === 'too-large' || code === 'conflict' ? code : 'storage';
 };
 
-// A change of the user's that is given up is a notice of its own, even when it repeats the cause of the one reported: the
-// window shows it again (`again`). A write the app issues itself (the import's, which a load with no configuration
-// makes) reports a repeat once, or a store that refuses every write would make the window read, try and report in
-// a loop.
-export const setSaveDropped = (dropped: boolean, cause: SaveDroppedCause = 'storage', again = false): void => {
-    if (saveDropped === dropped && (!dropped || (droppedCause === cause && !again))) return;
+// A change that is given up is a notice of its own, even when it repeats the cause of the one reported: the window shows
+// it again.
+export const setSaveDropped = (dropped: boolean, cause: SaveDroppedCause = 'storage'): void => {
+    if (!dropped && !saveDropped) return;
     if (dropped) droppedSerial++;
     saveDropped = dropped;
     droppedCause = cause;
@@ -91,8 +89,7 @@ export const resetSaveDropped = (): void => {
 
 /**
  * What a Capacitor write needs from this module to report a given-up save; passed to the write helpers in the
- * WebView settings-file transport (platforms/webview/settingsFileTransport.ts) by `createSettingsFile` (files whose
- * saves are not reported get `null`).
+ * WebView settings-file transport (platforms/webview/settingsFileTransport.ts) by `createSettingsFile`.
  */
 export type DroppedSaveOps = {
     getAfter: typeof getDroppedAfter;

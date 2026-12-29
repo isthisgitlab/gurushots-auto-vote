@@ -23,7 +23,6 @@ export type RemoteChannelClass = RemoteRefusal | RemoteHostAnswered | RemoteAllo
 
 /** The manifest channels a remote peer may invoke, exactly as they are allowed. */
 export const ALLOWED = [
-    'acknowledge-import-report',
     'apply-boost-to-entry',
     'apply-challenge-profile',
     'apply-turbo-to-entry',
@@ -57,7 +56,6 @@ export const ALLOWED = [
     'get-entry-pins',
     'get-environment-info',
     'get-global-default',
-    'get-import-report',
     'get-installation-scenario',
     'get-library-photos',
     'get-log-backlog',
@@ -192,8 +190,6 @@ export const REFUSED: Record<string, string> = {
     // Destructive resets and imports: a leaked link must not be able to wipe the configuration
     // with no undo.
     'reset-all-settings': 'Settings are reset on the computer.',
-    'start-fresh-settings': 'Settings are reset on the computer.',
-    'retry-settings-import': 'The settings import is retried on the computer.',
     'reset-all-global-defaults': 'Global defaults are reset on the computer.',
     'reset-all-scenario-state': 'Scenario state is reset on the computer.',
     'import-scenario': 'Scenarios are imported on the computer.',
@@ -270,7 +266,6 @@ export const READ_REMOTE_CHANNELS: ReadonlySet<string> = new Set([
     'get-entry-pins',
     'get-environment-info',
     'get-global-default',
-    'get-import-report',
     'get-installation-scenario',
     'get-library-photos',
     'get-log-backlog',

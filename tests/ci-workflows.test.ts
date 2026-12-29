@@ -7,8 +7,10 @@
 
 import { parse } from 'yaml';
 import { isPlainObject } from '../src/ts/core/plainObject';
+import { LINK_VERSION } from '../src/ts/core/remote/protocol';
 
 const { execFileSync, spawnSync } = jest.requireActual<typeof import('node:child_process')>('node:child_process');
+const { createHash } = jest.requireActual<typeof import('node:crypto')>('node:crypto');
 const fs = jest.requireActual<typeof import('node:fs')>('node:fs');
 const os = jest.requireActual<typeof import('node:os')>('node:os');
 const path = jest.requireActual<typeof import('node:path')>('node:path');
@@ -1177,7 +1179,7 @@ describe('Pages', () => {
         expect(checkout.with?.['persist-credentials']).toBe(false);
     });
 
-    test('the build site, tag, checkout, install, build, loader guard and publish steps run in that order', () => {
+    test('the site build, remote page, older pages, page guard and upload steps run in that order', () => {
         const job = pages.jobs.build;
         const order = [
             'Build site',
@@ -1187,6 +1189,9 @@ describe('Pages', () => {
             'Build the remote page',
             'Require the remote page loader',
             'Publish the remote page from the release',
+            'Add the older phone pages',
+            'Require every phone page',
+            'Upload Pages artifact',
         ].map((name) => indexOfStep(job, name));
         expect(order).toEqual([...order].sort((a, b) => a - b));
     });
@@ -1223,6 +1228,106 @@ describe('Pages', () => {
             '${{ secrets.GITHUB_TOKEN }}',
         );
         expect(stepNamed(pages.jobs.build, 'Install the remote page dependencies').env?.GITHUB_TOKEN).toBeUndefined();
+    });
+
+    describe('the phone pages of every link version', () => {
+        const FILES = ['index.html', 'remote-bundle.js', 'styles.css'];
+        const add = stepNamed(pages.jobs.build, 'Add the older phone pages');
+        const guard = stepNamed(pages.jobs.build, 'Require every phone page');
+        let directory: string;
+
+        beforeEach(() => {
+            directory = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-pages-'));
+        });
+        afterEach(() => fs.rmSync(directory, { recursive: true, force: true }));
+
+        const writePage = (folder: string) => {
+            fs.mkdirSync(folder, { recursive: true });
+            for (const file of FILES) fs.writeFileSync(path.join(folder, file), `content of ${file}`);
+        };
+        const pageFolder = (version: number) => path.join(directory, 'dist-site/remote', `v${version}`);
+
+        const run = (step: Step, env: Record<string, string> = {}) =>
+            spawnSync('bash', ['-c', step.run ?? ''], {
+                cwd: directory,
+                encoding: 'utf8',
+                env: { PATH: process.env.PATH ?? '', ...env },
+            });
+
+        // `gh release download v1.16.5 …` copies a zip built here to the path after
+        // --output; any other command, tag or asset fails like a missing release.
+        const addPages = ({ sha256, download = 'ok' }: { sha256?: string; download?: string } = {}) => {
+            const bin = path.join(directory, 'bin');
+            fs.mkdirSync(bin);
+            fs.writeFileSync(
+                path.join(bin, 'gh'),
+                [
+                    '#!/bin/sh',
+                    '[ "$STUB_DOWNLOAD" = ok ] || { echo "release not found" >&2; exit 1; }',
+                    '[ "$1 $2 $3 $4 $5 $6 $7 $8" = "release download v1.16.5 --repo owner/repo --pattern remote-page-v2.zip --output" ] || exit 64',
+                    'cp "$STUB_ZIP" "$9"',
+                ].join('\n'),
+                { mode: 0o755 },
+            );
+            const source = path.join(directory, 'source');
+            writePage(source);
+            const zip = path.join(directory, 'page.zip');
+            execFileSync('zip', ['-q', zip, ...FILES], { cwd: source });
+            fs.mkdirSync(path.join(directory, 'dist-site/remote'), { recursive: true });
+            return run(add, {
+                PATH: `${bin}:${process.env.PATH ?? ''}`,
+                RUNNER_TEMP: directory,
+                REPO: 'owner/repo',
+                V2_SHA256: sha256 ?? createHash('sha256').update(fs.readFileSync(zip)).digest('hex'),
+                STUB_ZIP: zip,
+                STUB_DOWNLOAD: download,
+            });
+        };
+
+        test('the version 2 page is unpacked from its release', () => {
+            expect(addPages().status).toBe(0);
+            expect(fs.readdirSync(pageFolder(2)).sort()).toEqual(FILES);
+        });
+
+        test('a page with another checksum stops the job and is not unpacked', () => {
+            const result = addPages({ sha256: '0'.repeat(64) });
+            expect(result.status).toBe(1);
+            expect(result.stdout).toContain('does not match its expected checksum');
+            expect(fs.existsSync(pageFolder(2))).toBe(false);
+        });
+
+        test('a failed download stops the job', () => {
+            const result = addPages({ download: 'fail' });
+            expect(result.status).not.toBe(0);
+            expect(result.stderr).toContain('release not found');
+            expect(fs.existsSync(pageFolder(2))).toBe(false);
+        });
+
+        test('the checksum is fixed in the workflow and the scripts hold no expression', () => {
+            expect(add.env?.V2_SHA256).toMatch(/^[0-9a-f]{64}$/);
+            expect(add.env?.GH_TOKEN).toBe('${{ secrets.GITHUB_TOKEN }}');
+            expect(add.env?.REPO).toBe('${{ github.repository }}');
+            expect(`${add.run}${guard.run}`).not.toContain('${{');
+        });
+
+        // Link version 1 has no page of its own: no released build opens /remote/v1/.
+        const versions = Array.from({ length: LINK_VERSION - 1 }, (_, index) => index + 2);
+
+        test('the guard passes when every page is complete', () => {
+            for (const version of versions) writePage(pageFolder(version));
+            expect(run(guard).status).toBe(0);
+        });
+
+        test.each(versions.flatMap((version) => FILES.map((file) => ({ version, file }))))(
+            'the guard stops the job when v$version has no $file',
+            ({ version, file }) => {
+                for (const other of versions) writePage(pageFolder(other));
+                fs.rmSync(path.join(pageFolder(version), file));
+                const result = run(guard);
+                expect(result.status).toBe(1);
+                expect(result.stdout).toContain(`dist-site/remote/v${version}/${file} is missing or empty`);
+            },
+        );
     });
 
     describe('the released tag script runs', () => {

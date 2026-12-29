@@ -213,14 +213,11 @@ Domain terms used throughout, in reader's terms:
   manual override; the join pass resolves un-joined candidates off their own payload
   (`resolveRuleSetting`).
 - **Default order: a title beats a class.** `sortRulesByDefaultOrder` ranks rules naming a title first
-  (exact 3 > starts 2 > contains 1, +1 per class condition, then the longer pattern — the specificity ranking title rules were written against), then title-less rules
+  (exact 3 > starts 2 > contains 1, +1 per class condition, then the longer pattern, so the most specific title comes first), then title-less rules
   by condition count, then photo count > runtime > close time > type > tag — so "4 photos + 7 days" > "4 photos" >
   "7 days". A close-time-only rule has no title and one condition, so sorting demotes it below every title rule,
   every title-less rule with more conditions, and any one-condition rule with a photo count or a runtime —
   where a rule with `autoJoin: true` wins over its skip; the editor warns next to the Sort button. The user can reorder freely in the editor or reset to this order; saving keeps the order given.
-  The one-time `_challengeRulesOrderedV1` migration applies this order to saved rules and appends the saved
-  `categoryRules` below them; because the cascade lets a lower rule fill keys a higher one leaves unset, it
-  logs a warning for every possibly-overlapping pair where that could newly switch `autoJoin`/`autoSubmit` on.
   Rules de-duplicate on the whole condition (last wins, at the first one's position), so `abc`/exact and
   `abc`/contains coexist.
 - **A title-less rule may switch joining or auto-submit ON** for everything it matches; the editor warns
@@ -263,17 +260,33 @@ Domain terms used throughout, in reader's terms:
   read overlaid in `strategies/real/activeChallenges.ts`; a turbo without a mode is unknown and is never played,
   nor is its WON trusted (`isKnownTurboMode`, `voting/turboMode.ts`). `runTurboGame` (`strategies/real/index.ts`)
   dispatches on the mode: classic runs the battle loop over `get_challenge_turbo` exactly as before, Snap
-  (`strategies/real/snapGame.ts`) opens `start_turbo_session` and answers each photo with `submit_snap_vote`,
-  yes or no by the local vision model (`judgeSnapImage`), paced at 3–6 s a photo; the tenth answer wins, and a
-  reopened session resumes at the server's `position`. A Snap is **never** played as classic —
-  `get_challenge_turbo` on a Snap challenge makes the server swap a classic game in — and an answer is sent
-  once, an unclear one never resent. The automatic pass plays one Snap game per pass (a game that landed an
-  answer, or may have, takes the slot), and none in the Android headless service (its cycle is capped at
-  120 s). A Snap that turns out not playable — withdrawn, an unreadable question, a dead session, an answer the
-  server refused, or three transient failures in a row — is remembered in-process (`markSnapUnavailable`, `services/turboRunLock.ts`), and
-  `shouldPlayAutoTurbo` leaves that challenge's turbo alone in any mode; a manual run ignores the marker. Without
-  the vision model Snap stops `no-model` before any request and marks nothing, unless `snapYesWithoutModel` is on: then
-  every photo is answered yes (no judging, and the question need not parse), at the same pace.
+  (`strategies/real/snapGame.ts`) opens `start_turbo_session` with the capability flags the website sends
+  (`SNAP_CAPABILITIES`, `voting/snapCodec.ts`); without them GuruShots answers with the classic game. The server picks
+  the kind, and each round has its own answer call:
+
+    | Kind          | Round      | Answer call              | Local answer                                            |
+    | ------------- | ---------- | ------------------------ | ------------------------------------------------------- |
+    | (none)        | photo      | `submit_snap_vote`       | yes or no (`judgeSnapImage`)                            |
+    | `score`       | video      | `submit_snap_score`      | 1 to `max_score` quality (`judgeSnapQuality`)           |
+    | `pair`        | two sides  | `submit_snap_pair_vote`  | the side that fits the question better (`judgeSnapFit`) |
+    | `scored_pair` | two sides  | `submit_snap_pair_score` | quality of each side (`judgeSnapQuality`)               |
+    | `ranked`      | set of 3–5 | `submit_snap_ranking`    | best first by fit, or only the best (`ranking_mode`)    |
+
+    The last three share one request mapping (`snapRoundRequest`) with the bookmarklet; a ranking is sent as
+    `image_ids[0]=…&image_ids[1]=…`. A round is paced at 3–6 s plus the length of its clips; the last answer wins, and a
+    reopened session resumes at the server's `position`. A Snap is **never** played as classic —
+    `get_challenge_turbo` on a Snap challenge makes the server swap a classic game in — and an answer is sent
+    once, resent only after an explicit `too_early` refusal (not for a yes/no vote), an unclear one never. The automatic pass plays one Snap game per pass (a game that landed an
+    answer, or may have, takes the slot), and none in the Android headless service (its cycle is capped at
+    120 s). A Snap that turns out not playable — withdrawn, an unreadable question, or a yes/no
+    vote the server refused — is remembered in-process (`markSnapUnavailable`, `services/turboRunLock.ts`), and
+    `shouldPlayAutoTurbo` leaves that challenge's turbo alone in any mode; a manual run ignores the marker. A dead
+    session, a failed judgment or request, and a refused answer of the other kinds are transient: three runs in a row
+    without an answer start a 15-minute automatic cooldown. An unclear answer only stops the run. Without
+    the vision model Snap stops `no-model` before any request and marks nothing, unless `snapYesWithoutModel` is on: then
+    every round gets a fixed answer — yes, the maximum score, the left side or the given order (no judging, and the
+    question need not parse) — at the same pace.
+
 - Every POST goes through `api/api-client.ts`. `makePostRequest<T>()`, used by every request but a spend, has this
   **contract: it returns the response body as `T` on success and `null` on ultimate failure or when the body is
   not a JSON object — it never throws.** Every caller branches on `null`, not on a catch. Only the object check
@@ -655,7 +668,7 @@ repeated six times is one that gets forgotten at one of them.
 - **Don't hand-roll `fs`.** `createJsonStore({fileName, prefKey})` (`settings/jsonStore.ts`, imported through
   `settings/storage.ts`) is the reusable JSON store. It is a core wrapper (the refuse-writes checks, the discard
   listeners, the public surface) over a **transport the platform builds**: `platform().storage.jsonStore(…)`
-  (and `platform().storage.settingsFile(…)` for the two settings files), so core never tests which family it
+  (and `platform().storage.settingsFile(…)` for the configuration), so core never tests which family it
   runs on. The transports live in the platform families: sync fs at `userData/<fileName>` (mode `0o600`, atomic
   writes) in `platforms/node/` (`store.ts`, `settingsFileNode.ts`, `atomicWrite.ts`, `ownerOnlyWrite.ts`) for Electron,
   the CLI and the web server; a hydrate-once cache with an ordered async write-behind to `@capacitor/preferences`
@@ -673,11 +686,9 @@ repeated six times is one that gets forgotten at one of them.
   Android) is the app's settings blob and the only source of truth.** It holds `app` (preferences and app-state
   flags), `auth` (token, API headers, last user name), `defaults` (the global per-challenge
   values), `profiles`, `seededProfiles`, `scenarios`, `rules`, `challenges` (per challenge id: its `values`, a
-  `suppressRuleProfile` flag and its `pins`) and, once an import ran, `imported` (when, the unresolved references as
-  structured entries — the rule number from 1 and its title, the profile name, or the challenge id and title where the
-  import knew it, and the profile or scenario they name — or as the text an earlier build stored; whether the report
-  was seen). Title pins stay in their own cache store. A load validates it and fills what it lacks
-  over the defaults (`loadValidation.ts`); `persistence.ts` owns load and save, `storage.ts` the bytes through the platform's transport.
+  `suppressRuleProfile` flag and its `pins`). Title pins stay in their own cache store. A load validates it and fills
+  what it lacks over the defaults (`loadValidation.ts`); `persistence.ts` owns load and save, `storage.ts` the bytes
+  through the platform's transport.
   One exception: the paired remote phone page keeps its view preferences — theme, language, `compactCards` (the global
   default and per-challenge own overrides) and `compactCardActions` — on the device itself, in `localStorage` under
   `gs-remote-view-prefs`, while `config.json` stays the source of truth for everything else.
@@ -685,64 +696,30 @@ repeated six times is one that gets forgotten at one of them.
   a window receives and answers only `hasToken`, derived from the stored token; `withoutRendererHiddenKeys` drops
   `auth`, `token`, `hasToken` and `apiHeaders` from a renderer's write, and `lastUsername`
   (which a renderer may read one at a time) as well. Only the main process writes the sign-in state.
-- **`settings.json` is read once, for the import.** It is the settings blob of a 1.x install (`gurushots-settings`
-  on Android), read as text by the one-time import (`settings/legacyImport.ts`) and never written by the app: no
-  mirror keeps it current, and nothing is restored from it — a configuration that is lost or damaged is the user's
-  to recover, and an older release a user goes back to uses whatever it finds. Files older builds left
-  (`settings.json.original`, `settings.json.unimportable-<time>`, and their Android keys) are only wiped with the
-  rest ("Delete all local data").
-- **Import and recovery (`settings/legacyImport.ts`, `persistence.ts` + its `persistence/importFlow.ts`).** With no
-  `config.json`, the first load
-  imports `settings.json` once, under the import lock (Android has none: the native compare-and-write of the
-  configuration decides which context is first) and writes the marker (`v2-import.json`, kept outside
-  `config.json`, so deleting or setting the configuration aside never makes the next start import unasked). The
-  marker is the one fact — `importedAt` (or a `mirrorStartedAt` an older build wrote; one that cannot be read
-  counts as done) — written fresh, so fields an older build kept there do not stay; a change of it that cannot be
-  made yet (the settings lock held, the write refused) is kept and made again with the next save while the
-  app runs (`changeMarker`, said in the log once). An import reads a `timezone` of exactly `''` as Europe/Riga, the
-  meaning it had in format 1 (`withImportedTimezone`). The load order, in `loadSettings`:
-    1. `config.json` reads and parses: it is used, validated and filled over the defaults (`loadValidation.ts`).
+- **Loading and recovery (`persistence.ts`).** The load order, in `loadSettings`:
+    1. `config.json` reads and parses: it is used, validated and filled over the defaults (`loadValidation.ts`). A
+       top-level key the app does not know stays in the file.
     2. The read fails: `settings-unreadable`, blocking — the defaults answer and saves are refused; every read
        tries again.
     3. Damaged (the text is not a JSON object): it is set aside once (`config.json.corrupt-<time>`;
        `gurushots-config_corrupt-<time>` on Android), the defaults apply, saves work, and the notice says where the
        copy is (`settings-corrupt`; the state stays for the rest of the process). Where it cannot be set aside it
        is left as it is and saves are refused, and the next read tries the move again.
-    4. Missing, the marker not done, and `settings.json` there: imported once. A failure that may pass by itself
-       (the import lock held, a read that failed — the transient `EBUSY`, `EAGAIN`, `EINTR`, `EMFILE`, `ENFILE`,
-       `ETIMEDOUT`, `EIO` or an error with no code, `inaccessible`: no permission and the like — or a write that
-       did not land) blocks saves (`settings-import-failed`, `blocking`) until the import is retried: on Retry, or
-       at the next start — never on each setting read (`importFailure`). A failure that cannot pass (`corrupt`,
-       `migration-failed`) is settled: the defaults are written with the failure in their `imported` record
-       (`failure: { reason, detail }`) — under the import lock, and only while nothing is stored, so a
-       configuration another process saved meanwhile is loaded instead — the marker is written, the file is left as
-       it is, and a non-blocking `settings-import-failed` notice names the reason (`detail`). Where even the defaults
-       cannot be written nothing is settled, and the next start tries the import again.
-    5. Missing otherwise (the marker done, a configuration set aside, or nothing to import): defaults, silently.
-    6. On Android, stores not read yet (`not-loaded`): the defaults answer, nothing is blocked or logged as an
-       error, and a save is refused until the stores are read.
+    4. Missing: the defaults, silently, and a block an earlier read had put up is lifted.
+    5. On Android, stores not read yet: the defaults answer, nothing is blocked, unblocked or logged as an error,
+       and a save is refused until the stores are read.
        A load answers a recovery state, which a window shows as a notice and the CLI prints (`getSettingsRecovery`):
-       `settings-unreadable`, `settings-corrupt` and `settings-import-failed`, and, instead of a recovery,
-       `settings-save-dropped` (below). A damaged `config.json.corrupt-<time>` does not parse, so no sign-out can touch
-       it: the notice that names it says it may still hold the sign-in and advises deleting it. An import whose write
-       ends after a read answered already is a late failure (`_importFailedLater`): it puts the failure up as any
-       failed import does. On Android a configuration the window only holds in its cache until the queued write lands
-       (`storage.isPersisted` false) is no proof that anything works: the block and
-       the failure stand until it is stored, and once a read finds it stored they are cleared — except a settled
-       failure, whose notice stands for the rest of the process. The window is told (`onSettingsRecoveryChange`,
-       broadcast by the handlers) when a block ends or the state changes, so an open notice refetches and shows what
-       stands now. The notice is a named region only while it has something in it; a dismissed outcome returns focus to
-       the button that ran the action, else the notice's heading, else the element the page gives it (`returnFocusTo`:
-       the Login heading, the App `main`, named by what it holds; the page makes it focusable), never an empty element.
+       `settings-unreadable` and `settings-corrupt`, and, instead of a recovery, `settings-save-dropped` (below). A
+       damaged `config.json.corrupt-<time>` does not parse, so no sign-out can touch it: the notice that names it says
+       it may still hold the sign-in and advises deleting it. On Android a configuration the window only holds in its
+       cache until the queued write lands (`storage.isPersisted` false) is no proof that anything works: the block
+       stands until it is stored, and once a read finds it stored it is cleared. The window is told
+       (`onSettingsRecoveryChange`, broadcast by the handlers) when a block ends or the state changes, so an open
+       notice refetches and shows what stands now. The notice is a named region only while it has something in it;
+       it offers no action but Dismiss.
        A session that is stored while the Login page shows, without a login made there, moves on to the app as a login
        does: the page asks the shell for it (`window.api.login()`, which Electron's main process answers by swapping the
        windows and the web shell and Capacitor by mounting the app) when the settings change and say a session is kept.
-       `retryImport` and `startFresh` are the explicit ways out (`settings-recovery` in the CLI). Retry imports
-       `settings.json` again as the explicit import it is; a configuration another process saved meanwhile is adopted,
-       not imported over (`retryImportDetailed`: `adopted`). Start fresh writes the defaults and the marker, and leaves
-       `settings.json` as it is — nothing imports it again unasked once the marker says the import ran. The CLI refuses
-       `start-fresh` while the import may pass by itself (the blocking `settings-import-failed`), unless `--force` is
-       added.
        A sign-out is the shared `logout` (services/auth.ts) over the durable-write core `clearAuthToken`:
        `setSetting('token', '')`, with `setSetting('mock', settings.getEnvironmentInfo().defaultMock)` queued in the
        same write (the token-only `clearAuthToken` — the stay-logged-in quit path and auth-failure cleanup — never
@@ -754,15 +731,8 @@ repeated six times is one that gets forgotten at one of them.
        the settings refused it or something else failed, and that auto-vote is stopped and to start it again; the
        Electron dialog says the same, and when the main window went away meanwhile it is opened again, not the login
        form, since the sign-in was not changed). The settings files an older build left (a `settings.json`, its kept
-       copy, a set-aside copy) are not touched by a logout; "Delete all local data" removes them.
-- **The importer is frozen (`settings/importV1/`).** The format 1 load pipeline lives there as a copy (schema,
-  merge over the defaults, the eight one-time migrations, load validation, prune, key renames, conversion to a
-  configuration), so a later change to the live settings cannot change what an older file imports as; it runs in
-  memory and writes nothing. It keeps every key the live schema defines (the file holds what this app wrote). Proofs,
-  all under `tests/settings/`: the oracle (`tests/helpers/v1Oracle`, a frozen copy of the format 1 resolver) and the
-  equivalence harness (`v2/equivalence.test.ts`) ask the oracle and the live code the same questions for every fixture
-  and seeded random file, with `v2/golden.test.ts` pinning the oracle's own answers (`__golden__/oracle.json`); the
-  import itself is covered by `importV1/` and `config-import.test.ts`.
+       copy, a set-aside copy) are not read, changed or moved by the app, and a logout does not touch them; "Delete
+       all local data" removes them.
 - **The remote-access pairing store (`remote-access.json`, `gs_remote_access` on Android) sits beside the
   configuration, not in it.** A `createJsonStore` file the desktop's pairing channels answer from
   (`shells/electron/remote/pairing.ts`): `{enabled, key}`, where `key` is 32 random bytes in base64url — the
@@ -770,13 +740,13 @@ repeated six times is one that gets forgotten at one of them.
   or switch it; a remote peer is refused all three pairing channels, so the key never travels over the pairing
   connection. The QR code is drawn in the main process (`qrcode-generator`, exact-pinned) as a `data:image/svg+xml`
   URL; the key and the link are never logged.
-- **The title pins and the import marker are shared stores (`createJsonStore({ shared: true })`).** The Android
-  service writes them too, so every change is made against what is stored when the write is made — never the app
-  window's cache written whole: `updateThrough` (the window) re-reads and saves by the native compare-and-write, made
-  again on what the service saved meanwhile, and the service's `headlessUpdate` does the same through the bridge
-  (`updateNow` where the write is made at once, `peekStored` for a read of what Preferences holds). The native
-  `SideStores` takes both keys by compare-and-set only, like the configuration. `mergeTitlePins` and `importTitlePins`
-  answer once the write is made where that is at once, and once it is queued in the window (a failure there is logged).
+- **The title pins are a shared store (`createJsonStore({ shared: true })`).** The Android service writes them too,
+  so every change is made against what is stored when the write is made — never the app window's cache written whole:
+  `updateThrough` (the window) re-reads and saves by the native compare-and-write, made again on what the service
+  saved meanwhile, and the service's `headlessUpdate` does the same through the bridge (`updateNow` where the write
+  is made at once, `peekStored` for a read of what Preferences holds). The native `SideStores` takes the key by
+  compare-and-set only, like the configuration. `mergeTitlePins` answers once the write is made where that is at
+  once, and once it is queued in the window (a failure there is logged).
 - **The Android configuration blob has two writers and is changed by compare-and-set.** The app window (through the
   plugin's `compareAndWrite`, behind its cache) and the background service (`HeadlessStore.write`) both go through
   the one synchronized `SideStores.compareAndSet` on the `gurushots-config` key, which takes one JSON object of at
@@ -789,17 +759,16 @@ repeated six times is one that gets forgotten at one of them.
   the writer's text is not a change the writer made. A blob that cannot be read is
   never overwritten, and a save that is not made is logged and leaves the window cache showing what is stored.
   A window save given up (5 conflicting attempts, a refused save, or a plugin error) is not silent: the window's
-  `get-settings-recovery` answers the recovery of the stored settings first (`{ code, path, blocking, detail }`; one
-  of the four codes in the import-and-recovery bullet above) and else `{ code: 'settings-save-dropped', path, cause }`
+  `get-settings-recovery` answers the recovery of the stored settings first (`{ code, path, blocking }`;
+  `settings-unreadable` or `settings-corrupt`, from the loading-and-recovery bullet above) and else `{ code: 'settings-save-dropped', path, cause }`
   (`getSettingsSaveDropped`), the same `settings-changed` signal a write sends is emitted so
   `SettingsRecoveryNotice` re-reads, and it tells the user in what / why / next terms that the change was not saved
   and the setting shows its stored value again. `cause` is why the save was given up and words the _why_:
   `conflict` (the background service kept changing the settings), `too-large` (the blob is past the size the native
   store takes; the next step is to remove per-challenge overrides and scenarios) or `storage` (the store refused or
-  failed the write); a cause the notice has no wording for reads neutrally. `serial` counts the saves given up: a change of the user's that
-  is given up is a notice of its own even when it repeats the cause of the one shown (the window shows a dismissed notice
-  again for a new `serial`, and for another code or place), while the restore of the configuration, which a read tries
-  again at once, reports a repeat of the same cause once. It clears when a write issued after the dropped one lands. On Android the damaged copy of a corrupt blob is kept under a `<key>_corrupt-<time>` preference key,
+  failed the write); a cause the notice has no wording for reads neutrally. `serial` counts the saves given up: each one is a notice of its
+  own even when it repeats the cause of the one shown (the window shows a dismissed notice again for a new `serial`,
+  and for another code or place). It clears when a write issued after the dropped one lands. On Android the damaged copy of a corrupt blob is kept under a `<key>_corrupt-<time>` preference key,
   which the user cannot open, so that notice says the app kept the copy and the settings were reset rather than
   naming a path (`usePlatformCapabilities().settingsFile` is false there).
   `setSetting` hands `saveSettings` only the changed key, so the service's own load-and-save has no stale whole blob
@@ -835,10 +804,9 @@ repeated six times is one that gets forgotten at one of them.
   the wait is refused too. A saved "auto-vote running" flag is only a wish to resume at the next start and does not
   block. The delete modal words each code with its own next step (stop the CLI session in its terminal / quit the
   desktop app / stop the web server / stop auto-vote); any other failure reads as the generic "not everything was
-  deleted". The wipe deletes the legacy settings files existing installs still have (`settings.json`, `settings.json.original`,
-  `v2-import.json`) before `config.json`, and keeps `config.json` when one of them cannot be removed, so a file left
-  behind cannot bring an import of it back (the marker goes with them); a removal that fails on a busy file is
-  retried. On
+  deleted". The wipe also deletes the old files existing installs still have (`settings.json`, `settings.json.original`,
+  `v2-import.json`, their Android keys and the set-aside copies of them); the settings ones can hold a sign-in. A
+  removal that fails on a busy file is retried. On
   Electron it clears the storage and cache of the app's windows and of Electron's default session (its files sit at
   the user-data root) through the port's `wipe.clearSession`, which the Electron platform module
   (`shells/electron/platform.ts`) supplies and `ElectronPlatform` requires; on Android the plugin-backed
@@ -1249,14 +1217,22 @@ served while at least one phone wants it.
   That is within what the link's holder may see; the pairing key itself, the link and invoke arguments are never
   logged. The host writes its own activity at INFO (peer connect, leave and refusal, each invoke's channel name,
   each auto-vote command), so it shows in a packaged build's log files.
-- **The phone page is current link version 2, not an app-version archive.** `LINK_VERSION`
-  (`core/remote/protocol.ts`) is 2 and names the phone ⇄ desktop contract. Desktop links are
-  `/remote/v2/index.html#k=<key>`. The root `/remote/` page validates its fragment and launches that current page;
-  it does not open a transport or select another version. The v2 page validates its own fragment before creating a
-  transport. A non-current desktop stops the attempted session and shows the existing update notice in place.
-  `PROTOCOL_VERSION` remains 1 on the wire. Current-v2 release artifact packaging is separate from site publication.
-  Site publication contains only the locally built current v2 page, current root launcher, styles, and notices; it
-  never selects or unpacks released archives or emits v1 output.
+- **The phone page is current link version 3, not an app-version archive.** `LINK_VERSION`
+  (`core/remote/protocol.ts`) is 3 and names the phone ⇄ desktop contract. Desktop links are
+  `/remote/v3/index.html#k=<key>`. The root `/remote/` page validates its fragment and launches that current page;
+  it does not open a transport or select another version. The v3 page validates its own fragment before creating a
+  transport. A desktop with another link version stops the attempted session and shows the update notice in place.
+  `PROTOCOL_VERSION` is 1 on the wire. Release artifact packaging of the v3 page is separate from site publication.
+  The site build (`scripts/build-site/remote.ts`) stages only the v3 page, the root launcher, styles, and notices.
+  The Pages workflow then adds the v2 page, which desktop versions 1.16.0 to 1.16.5 open: it unpacks
+  `remote-page-v2.zip` of release v1.16.5 after a check against a fixed checksum. That release must stay published.
+- **A link version only adds.** New channels, new optional fields and a channel moving from refused to allowed stay
+  in the same number. The one exception: a channel, an optional field or an error code that only the host sends may be
+  removed when every page released for that version reads its absence, or its refusal, as "nothing to show". A new
+  link version must not be released until the site serves its page, and the
+  page of every link version that a released build opens must stay on the site. Before the number changes, add the
+  last page of the old version to the steps "Add the older phone pages" and "Require every phone page" in
+  `pages.yml`. The second step stops the publication when a page is missing or incomplete.
 - **The phone's view preferences are kept in the page origin's `localStorage`.** The `gs-remote-view-prefs` key holds
   only display values — theme, language, the compact flags and the challenge ids they name — on the device itself, as
   the one exception to `config.json` being the only stored settings file. Other pages on the site's origin can read and
@@ -1268,12 +1244,13 @@ served while at least one phone wants it.
   still draining on the relay cannot overwrite a newer one that went over WebRTC; a new `hostRun` (the desktop
   restarted or reloaded) is always applied and starts the comparison again. A state without the pair is dropped.
 - **The link contract is a type-level freeze.** The active current freeze is
-  `core/remote/contract/v2/` with `tests/remote/contractV2.test.ts`: concrete, type-only copies of every served
+  `core/remote/contract/v3/` with `tests/remote/contractV3.test.ts`: concrete, type-only copies of every served
   channel's arguments and results, event payload, auto-vote state, message envelope and closed union, and every
-  setting value at the v2 cut, including `autoSubmitTime` and `autoSubmitWindowMinutes`. Its compile-time tuple
-  proves that the channel and setting registries are complete and preserves the add-only rules within v2; its runtime
-  suite verifies the manifest, service class, spend class, schema, and an unknown result reason. Each check has a
-  deliberately broken fixture so a vacuous check fails.
+  setting value at the v3 cut, including `autoSubmitTime` and `autoSubmitWindowMinutes`. Its compile-time tuple
+  proves that the channel and setting registries are complete and preserves the add-only rules within v3; its runtime
+  suite verifies the manifest, the channel classes (served, refused, host-answered, read, effect and spend), the
+  schema, the update event bodies, and what the message parser drops, such as an unknown result reason. Deliberately
+  broken fixtures make a vacuous type check or registry check fail.
 - **The root launcher is not a phone.** It sends no `hello` and opens no transport. A fourth full phone is still
   turned away with `bye` carrying `reason: 'full'`, which the phone reads as "too many phones are connected", not
   as an offline computer.
@@ -1283,10 +1260,10 @@ served while at least one phone wants it.
   reset that did not happen.
 - **The Android app's remote mode** (`shells/capacitor/remoteMode.ts`, `shells/remote/phoneMode.ts`): the login
   screen and Settings → Application Settings offer "Control my computer", with a paste field for the pairing link.
-  It accepts only canonical current-v2 links before stopping `AutoVoteService`, changing settings, writing
+  It accepts only canonical v3 links before stopping `AutoVoteService`, changing settings, writing
   Preferences, or navigating. A valid link stops the service, flushes `autovoteRunning=false`, stores the canonical
   `2:<key>` value in the existing `gs_remote_access` Preferences entry (which remains in `LOCAL_DATA_STORES`), then
-  opens the bundled `/remote/v2/index.html#k=<key>` page. Other stored values are invalid and leave the app in normal
+  opens the bundled `/remote/v3/index.html#k=<key>` page. Other stored values are invalid and leave the app in normal
   mode with the existing diagnostic. **Disconnect** clears the same Preferences entry and returns to normal mode with
   local voting off.
 - On a lost connection an in-flight invoke on a spend channel (`core/remote/allowlist.ts`, the `postOnce`
@@ -1353,7 +1330,8 @@ caps (dependency-free, renderer-safe), and `scenarios/templates.ts` holds editab
   bounded non-reserved names, resolvable `start` / `goto` / memory slots, and phase settings limited to
   per-challenge keys validated like profile values — with paired keys (`exposure`/`exposureTarget`,
   final-window trigger/target) set together, because `getEffectiveSetting` does not re-validate combined
-  values. Rename and delete cascade to every assignment.
+  values. A name that is no configuration key is refused by that name, wherever a document writes or reads it.
+  Rename and delete cascade to every assignment.
 - **Assignment** is the `challengeOnly` setting `scenario` (per challenge, challenge rule inline key, or
   profile). An unknown name runs nothing and is logged.
 - **Overlay precedence**: while a challenge is in a phase, that phase's `settings` sit **above** every other

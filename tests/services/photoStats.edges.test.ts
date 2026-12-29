@@ -94,11 +94,18 @@ describe('loading the persisted cache', () => {
             JSON.stringify({
                 version: 1,
                 photos: {
-                    good: { votes: 7, views: 3, achievementCount: 1, fetchedAt: now },
+                    good: { votes: 7, views: 3, achievementCount: 1, fetchedAt: now, likes: 0, guruPicks: 0 },
                     scalar: 5,
-                    '': { votes: 1, fetchedAt: now },
-                    ['x'.repeat(129)]: { votes: 1, fetchedAt: now },
-                    undated: { votes: 9, views: 9, achievementCount: 0, fetchedAt: 'yesterday' },
+                    '': { votes: 1, fetchedAt: now, likes: 0, guruPicks: 0 },
+                    ['x'.repeat(129)]: { votes: 1, fetchedAt: now, likes: 0, guruPicks: 0 },
+                    undated: {
+                        votes: 9,
+                        views: 9,
+                        achievementCount: 0,
+                        fetchedAt: 'yesterday',
+                        likes: 0,
+                        guruPicks: 0,
+                    },
                 },
             });
         const getImageData = jest
@@ -160,7 +167,9 @@ describe('fetch ordering', () => {
         store.read = () =>
             JSON.stringify({
                 version: 1,
-                photos: { stale: { votes: 1, views: 1, achievementCount: 0, fetchedAt: stale } },
+                photos: {
+                    stale: { votes: 1, views: 1, achievementCount: 0, fetchedAt: stale, likes: 0, guruPicks: 0 },
+                },
             });
     };
 

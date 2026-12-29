@@ -10,6 +10,9 @@ import type * as defaultsModule from '../../src/ts/core/settings/defaults';
 const { validateScenario } = require('../../src/ts/core/settings/scenarioSchema') as typeof scenarioSchemaModule;
 const { schemaDefaults } = require('../../src/ts/core/settings/defaults') as typeof defaultsModule;
 
+const unknownSetting = (name: string) =>
+    `The app has no setting named "${name}". The name may be old or mistyped. Use the current name or remove it.`;
+
 const globalDefaults = schemaDefaults();
 
 type Refused = Extract<ReturnType<typeof validateScenario>, { ok: false }>;
@@ -422,7 +425,7 @@ describe('the remaining actions', () => {
                 'phases.main.rules[0].do[0].key',
             );
             refuses(activeRule({ type: 'setSetting', key: 'manualPhotosOnly', value: false }), 'Manual Only');
-            refuses(activeRule({ type: 'setSetting', key: 'nonsense', value: 1 }), 'Not a per-challenge setting');
+            refuses(activeRule({ type: 'setSetting', key: 'nonsense', value: 1 }), unknownSetting('nonsense'));
         });
 
         test('a key whose value has no literal or expression form cannot be set by an action', () => {

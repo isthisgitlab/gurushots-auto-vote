@@ -78,9 +78,7 @@ export const autoSubmitSettings = {
         label: 'app.protectUncertainAutoSubmits',
         description: 'app.protectUncertainAutoSubmitsDesc',
     },
-    // A stored single autoFillIntervalMinutes value is migrated into this list
-    // in settings/importV1/migrations.ts (`_autoFillScheduleMigratedV1`). Default: 2 @ 30m,
-    // 3 @ 20m, 4 @ 10m before close.
+    // Default: 2 @ 30m, 3 @ 20m, 4 @ 10m before close.
     autoSubmitSchedule: {
         type: 'schedule',
         default: [
@@ -96,8 +94,7 @@ export const autoSubmitSettings = {
         description: 'app.autoSubmitScheduleDesc',
     },
     // Daily wall-clock windows complement the relative schedule. An empty list
-    // is the off sentinel, so existing schedules and remote-v1 values retain
-    // their exact shape.
+    // is the off sentinel.
     autoSubmitTime: {
         type: 'timeOfDayList',
         default: [],

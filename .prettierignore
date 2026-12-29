@@ -14,4 +14,7 @@ pnpm-lock.yaml
 # minified. Generated output must not be formatted.
 src/assets/semantic-vectors.json
 scripts/lexicon-embeddings.json
-tests/settings/v2/__golden__/oracle.json
+
+# One case on a line, so a diff names the cases that changed; formatting would split them.
+tests/settings/precedence/cases.json
+tests/settings/precedence/golden.json

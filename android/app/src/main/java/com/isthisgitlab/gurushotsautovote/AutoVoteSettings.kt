@@ -16,16 +16,13 @@ import org.json.JSONObject
  * file named "CapacitorStorage" by default, where each key maps to a
  * String value. The configuration is stored under the single key
  * "gurushots-config" (see CONFIG_KEY in src/ts/core/settings/storage.ts), the two
- * values read here in its `app` object. Until the app window has imported
- * settings.json into it (the first start after an upgrade), the same two values
- * are read from the top level of the settings.json blob under "gurushots-settings".
+ * values read here in its `app` object.
  */
 object AutoVoteSettings {
 
     private const val TAG = "AutoVoteSettings"
     private const val PREFS_FILE = "CapacitorStorage"
     private const val CONFIG_KEY = "gurushots-config"
-    private const val LEGACY_SETTINGS_KEY = "gurushots-settings"
     private const val DEFAULT_CHECK_FREQUENCY_MIN = 3
     private const val DEFAULT_LANGUAGE = "en"
     private val LANGUAGES = setOf("en", "lv")
@@ -39,18 +36,16 @@ object AutoVoteSettings {
     fun read(context: Context): Snapshot {
         val prefs = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
         val config = prefs.getString(CONFIG_KEY, null)
-        if (!config.isNullOrEmpty()) return parse(config) { it.optJSONObject("app") }
-        val legacy = prefs.getString(LEGACY_SETTINGS_KEY, null)
-        if (legacy.isNullOrEmpty()) {
+        if (config.isNullOrEmpty()) {
             Log.w(TAG, "No persisted settings found; using empty defaults")
             return empty()
         }
-        return parse(legacy) { it }
+        return parse(config)
     }
 
-    /** The values of the object [section] picks out of [raw]; the defaults when there is none or [raw] is not JSON. */
-    private fun parse(raw: String, section: (JSONObject) -> JSONObject?): Snapshot = try {
-        val values = section(JSONObject(raw))
+    /** The values of the `app` object of [raw]; the defaults when there is none or [raw] is not JSON. */
+    private fun parse(raw: String): Snapshot = try {
+        val values = JSONObject(raw).optJSONObject("app")
         if (values == null) {
             empty()
         } else {

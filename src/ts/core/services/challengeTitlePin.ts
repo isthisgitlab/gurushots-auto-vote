@@ -84,12 +84,7 @@ const pinChallengeTitles = (
         const incoming = raw;
         const hasIncoming = incoming.trim() !== '';
         const storedPin = Object.prototype.hasOwnProperty.call(pins, id) ? pins[id] : null;
-        // A boundary-length pin may have been truncated by an older release.
-        // Reject it defensively even if a custom settings adapter surfaces it.
-        const pinned =
-            typeof storedPin === 'string' && storedPin.trim() !== '' && storedPin.length < MAX_TITLE_LENGTH
-                ? storedPin
-                : null;
+        const pinned = typeof storedPin === 'string' && storedPin.trim() !== '' ? storedPin : null;
 
         if (pinned === null) {
             // First occurrence wins even within a single batch — a malformed

@@ -46,7 +46,6 @@ for (const [key, source] of Object.entries(englishLogMessages)) {
             exact.set(template, key);
             continue;
         }
-        if (!/[a-z]/i.test(template.replace(placeholders, ''))) continue;
 
         let expression = '^';
         let cursor = 0;

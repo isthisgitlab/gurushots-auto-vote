@@ -70,8 +70,6 @@ export type RelayLinkOptions = {
     topic: string;
     selfId: string;
     role: LinkRole;
-    /** Whether the link sends batch events to peers that read them and says so in its presence; default true. Off, it is the link as it was before batches. */
-    batching?: boolean;
     now?: () => number;
     random?: (length: number) => Uint8Array;
 };
@@ -160,7 +158,6 @@ const buildContext = (options: RelayLinkOptions, onPeersChanged: () => void): Li
     const random = options.random ?? cryptoRandom;
     const ctx: LinkContext = {
         ...options,
-        batching: options.batching ?? true,
         now,
         random,
         epoch: toHex(random(16)),

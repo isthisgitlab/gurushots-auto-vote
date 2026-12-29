@@ -679,6 +679,14 @@ describe('installPeerBridge (the phone bridge)', () => {
             expect(remoteConnectionState()).toBe('update');
         });
 
+        test('a desktop that speaks link version 2 gets the computer-update notice from this page', async () => {
+            phone.emitJoin('host');
+            phone.receiveFromPeer({ ...hostHello, linkVersion: 2 }, 'host');
+            await flushAsync();
+            expect(phone.left).toBe(true);
+            expect(remoteConnectionState()).toBe('update');
+        });
+
         test('a newer desktop stops the attempted session with the app-update notice', async () => {
             phone.emitJoin('host');
             phone.receiveFromPeer({ ...hostHello, linkVersion: LINK_VERSION + 1 }, 'host');
@@ -1270,7 +1278,7 @@ describe('installPeerBridge: which peer counts', () => {
             void api.pauseScenario('c1');
             void api.pauseScenario('c1');
             void api.getInstallationScenario();
-            void api.acknowledgeImportReport();
+            void api.setSetting('theme', 'dark');
             const sent = invokes();
             expect(sent.map((message) => message.requestId)).toEqual([
                 expect.stringMatching(ID),

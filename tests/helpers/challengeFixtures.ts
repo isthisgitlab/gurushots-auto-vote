@@ -11,9 +11,6 @@
  * Suites keep their own per-file defaults (ids, titles, time bases) as tiny
  * local wrappers around this builder.
  *
- * `buildSettingsFixture(overrides)` is the persisted-settings-file shape the
- * settings migration/sanitizer suites feed through loadSettings.
- *
  * NOTE: this directory is not picked up as a test suite — the Jest testMatch
  * patterns only match *(spec|test).js(x) filenames.
  */
@@ -64,12 +61,4 @@ const buildChallenge = (overrides: Plain = {}): Challenge =>
         ),
     );
 
-const buildSettingsFixture = (overrides: Plain = {}) => ({
-    challengeSettings: {
-        globalDefaults: {},
-        perChallenge: {},
-        ...overrides,
-    },
-});
-
-export { buildChallenge, buildSettingsFixture };
+export { buildChallenge };

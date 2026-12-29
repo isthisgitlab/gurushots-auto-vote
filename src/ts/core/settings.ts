@@ -3,11 +3,9 @@
  * surface of the internal ./settings/* modules:
  *
  *   schema.ts             keys, defaults, validation, groups/tiers (entries in schema/)
- *   storage.ts            persistence transport (config.json, and settings.json) + runtime/environment detection
+ *   storage.ts            persistence transport (config.json) + runtime/environment detection
  *   defaults.ts           default configuration and shared challenge-value helpers
- *   persistence.ts        load (fill + validate, the one-time import of settings.json) / save,
- *                         app and auth keys, window bounds, recovery actions
- *   legacyImport.ts       the import of settings.json (the conversion is importV1/)
+ *   persistence.ts        load (fill + validate) / save, app and auth keys, window bounds, recovery states
  *   challengeOverrides.ts global defaults, per-challenge overrides, effective values
  *   challengeFacts.ts     process-local cache of the active challenges' titles/facts
  *   titleRuleSanitize.ts  write-side validation of challenge rules
@@ -46,7 +44,6 @@ import * as challengeOverrides from './settings/challengeOverrides';
 import * as staleChallengeCleanup from './settings/staleChallengeCleanup';
 import * as openChallenges from './settings/openChallenges';
 import { rememberChallengeTitles } from './settings/challengeFacts';
-import { importMarkerStore } from './settings/importMarker';
 import { TITLE_RULE_INLINE_KEYS, MAX_TITLE_LENGTH } from './settings/titleRuleSanitize';
 import * as titleRules from './settings/titleRules';
 import * as profiles from './settings/profiles';
@@ -59,15 +56,11 @@ import * as scenarioCapabilities from './settings/scenarioCapabilities';
 import * as reset from './settings/reset';
 
 /**
- * Hydrates every store the settings read on Capacitor (the configuration, `settings.json`, the import marker and the
- * title pins) before the window mounts. No-op elsewhere.
+ * Hydrates every store the settings read on Capacitor (the configuration and the title pins) before the window mounts.
+ * No-op elsewhere.
  */
 const initializeAsync = async (): Promise<void> => {
-    await Promise.all([
-        initializeStorageAsync(),
-        importMarkerStore.initializeAsync(),
-        titlePins.titlePinStore.initializeAsync(),
-    ]);
+    await Promise.all([initializeStorageAsync(), titlePins.titlePinStore.initializeAsync()]);
 };
 
 export const loadSettings = persistence.loadSettings;
@@ -76,14 +69,6 @@ export const saveAppSettings = persistence.saveAppSettings;
 export const getSetting = persistence.getSetting;
 export const setSetting = persistence.setSetting;
 export const getSettingsRecovery = persistence.getSettingsRecovery;
-// Recovery of a configuration that could not be imported or read (see persistence.ts)
-export const retryImport = persistence.retryImport;
-export const retryImportDetailed = persistence.retryImportDetailed;
-export const startFresh = persistence.startFresh;
-export const startFreshDetailed = persistence.startFreshDetailed;
-// What the import left unresolved
-export const getImportReport = persistence.getImportReport;
-export const acknowledgeImportReport = persistence.acknowledgeImportReport;
 export type SettingsRecovery = persistence.SettingsRecovery;
 export const getSettingsSaveDropped = persistence.getSettingsSaveDropped;
 export const onSettingsSaveDroppedChange = persistence.onSettingsSaveDroppedChange;

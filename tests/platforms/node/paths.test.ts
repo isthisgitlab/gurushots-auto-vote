@@ -6,9 +6,7 @@
  * Platform-specific inputs (process.platform, process.versions, the electron /
  * node:sea modules) are faked per test and every module load that depends on
  * them goes through isolateModules — a lazy require inside the callback still
- * resolves there. The one-shot legacy dev-dir notice fires through
- * getSettingsPath in the settings tests (tests/settings/storage-coverage.test.ts),
- * its trigger point.
+ * resolves there.
  */
 
 import { createNodePaths, UserDataUnavailableError } from '../../../src/ts/platforms/node/paths';

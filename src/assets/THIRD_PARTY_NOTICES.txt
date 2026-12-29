@@ -26,7 +26,7 @@ The desktop app is built on Electron. Electron's license (MIT) and the license l
 Chromium components it contains ship with the app as LICENSE.electron.txt and
 LICENSES.chromium.html in its resources directory.
 
-3. npm packages (124)
+3. npm packages (123)
 ---------------------
 
 Shipped in the desktop app, the CLI binaries and the Android app, or compiled into their bundles.
@@ -55,11 +55,11 @@ Shipped in the desktop app, the CLI binaries and the Android app, or compiled in
   License: MIT
   Copyright (c) 2023 Hugging Face
 
-@huggingface/tokenizers 0.2.0
+@huggingface/tokenizers 0.3.0
   License: Apache-2.0
   Copyright Hugging Face
 
-@huggingface/transformers 4.3.2
+@huggingface/transformers 4.4.0
   License: Apache-2.0
   Copyright Hugging Face
 
@@ -473,19 +473,15 @@ object-keys 1.1.1
   License: MIT
   Copyright (C) 2013 Jordan Harband
 
-onnxruntime-common 1.30.0
+onnxruntime-common 1.31.1
   License: MIT
   Copyright (c) Microsoft Corporation
 
-onnxruntime-common 1.31.0-dev.20260911-2a43ec07e
+onnxruntime-node 1.31.1
   License: MIT
   Copyright (c) Microsoft Corporation
 
-onnxruntime-node 1.30.0
-  License: MIT
-  Copyright (c) Microsoft Corporation
-
-onnxruntime-web 1.31.0-dev.20260914-8d85527a0
+onnxruntime-web 1.31.1
   License: MIT
   Copyright (c) Microsoft Corporation
 
@@ -534,7 +530,7 @@ tailwindcss 4.3.5
   License: MIT
   Copyright (c) Tailwind Labs, Inc.
 
-tar 8.1.12
+tar 8.2.3
   License: BlueOak-1.0.0
   Copyright Isaac Z. Schlueter
 
@@ -3602,10 +3598,10 @@ MACOSX_DEPLOYMENT_TARGET=11.0.
 
 5.3 ONNX Runtime
 
-The local photo check runs on ONNX Runtime (onnxruntime-node 1.30.0 in the desktop app and the CLI,
-a development build of the onnxruntime-web 1.31 line as WebAssembly in the Android app),
+The local photo check runs on ONNX Runtime (onnxruntime-node 1.31.1 in the desktop app and the CLI,
+the onnxruntime-web 1.31 line as WebAssembly in the Android app),
 Copyright (c) Microsoft Corporation, under the MIT license. The LICENSE and ThirdPartyNotices of
-ONNX Runtime 1.30.0 follow.
+ONNX Runtime 1.31.1 follow.
 
 ======== ONNX Runtime LICENSE ========
 

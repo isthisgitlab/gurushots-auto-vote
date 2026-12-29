@@ -3,8 +3,7 @@
  * strict { count, seconds } rows — count an integer 2..4 (unique across the
  * array; GuruShots challenges allow at most 4 images and entry 1 always
  * exists), seconds an integer 0..MAX_SCHEDULE_SECONDS (30 days). Mirrors the
- * tag-list-validation suite so the zod boundary itself is pinned, not just
- * the migration output that happens to pass it.
+ * tag-list-validation suite so the zod boundary itself is pinned.
  */
 
 import type * as schemaModule from '../../src/ts/core/settings/schema';

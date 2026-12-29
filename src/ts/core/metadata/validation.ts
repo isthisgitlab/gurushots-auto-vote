@@ -128,7 +128,7 @@ const validateMetadataEntry = (
 };
 
 /**
- * The two optional updateCheck fields: a present value that fails `isValid` is
+ * The optional updateCheck fields: a present value that fails `isValid` is
  * reset to null (and logged via `describe`); an absent one stays null.
  */
 const UPDATE_CHECK_FIELDS: Array<{
@@ -144,15 +144,6 @@ const UPDATE_CHECK_FIELDS: Array<{
         describe: (value) =>
             typeof value === 'number' ? `${value} (must be > 0)` : `${value} (type: ${typeof value}, expected: number)`,
     },
-    {
-        key: 'skipVersion',
-        label: 'skipVersion',
-        isValid: (value) => typeof value === 'string' && value.length > 0,
-        describe: (value) =>
-            typeof value === 'string'
-                ? `"${value}" (empty string)`
-                : `${value} (type: ${typeof value}, expected: non-empty string)`,
-    },
 ];
 
 /**
@@ -162,7 +153,7 @@ const UPDATE_CHECK_FIELDS: Array<{
 const validateUpdateCheck = (updateCheck: unknown): { updateCheck: UpdateCheckData; changed: boolean } => {
     if (!updateCheck) {
         // Add missing updateCheck structure
-        return { updateCheck: { lastCheck: null, skipVersion: null }, changed: true };
+        return { updateCheck: { lastCheck: null }, changed: true };
     }
     const stored = updateCheck as Record<string, unknown>;
     // Each field is set below — to null or to a value its isValid accepted.

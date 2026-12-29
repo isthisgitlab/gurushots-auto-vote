@@ -25,9 +25,7 @@
  *
  * A second caller shares this cache: the picker's Show stats display, which
  * reads the same endpoint for the likes and Guru-picks counts shown on a
- * photo's tile. A display entry therefore carries five numbers, and one
- * without the display pair still counts as measured for ranking while a
- * display read fetches it again.
+ * photo's tile.
  *
  * A failed or deferred refresh keeps the last measured counts available for
  * ranking. Only a photo never measured is stats-unknown; the picker ranks it
@@ -153,8 +151,6 @@ type EnrichDeps = Pick<RankDeps, 'getImageData' | 'statsBudget'> & {
     logger?: FillLogger;
     /** Most photos newly fetched this call (default MAX_ENRICH_PER_FILL). */
     maxFetch?: number;
-    /** An entry whose likes/guruPicks are missing needs a fetch too (display reads; default false). */
-    needDisplay?: boolean;
     /**
      * Land lookups in the shared store and mark it dirty (default true). With
      * false a landed lookup lives only in this call's answer: mock mode reads
@@ -206,7 +202,6 @@ const splitByCache = (
     photos: PickerPhoto[],
     store: Map<string, PhotoStatsEntry>,
     now: number,
-    needDisplay: boolean,
 ): { resolved: Map<string, PhotoStatsEntry>; needFetch: FetchQueueItem[] } => {
     const resolved: Map<string, PhotoStatsEntry> = new Map();
     const needFetch: FetchQueueItem[] = [];
@@ -222,11 +217,7 @@ const splitByCache = (
         if (entry) {
             resolved.set(id, entry);
         }
-        // Ranking reads an entry as done whatever it holds; a display read
-        // re-fetches one that predates the display pair.
-        const displayIncomplete =
-            needDisplay && entry !== undefined && (entry.likes === undefined || entry.guruPicks === undefined);
-        if (!isFresh(entry, now) || displayIncomplete) {
+        if (!isFresh(entry, now)) {
             needFetch.push({ photo, everMeasured: entry !== undefined });
         }
     }
@@ -283,12 +274,6 @@ const lookupOne = async (photo: PickerPhoto, ctx: FetchContext): Promise<null> =
     }
     ctx.budget.consecutiveFailures = 0;
     const stats = { ...toStats(payload), fetchedAt: ctx.now };
-    // A successful read without the field means none of them: 0
-    // completes the entry for display, so it is not refetched. An entry
-    // loaded from an older cache file keeps its absent pair — that is
-    // the upgrade path (loadCache leaves absent fields absent).
-    if (stats.likes === undefined) stats.likes = 0;
-    if (stats.guruPicks === undefined) stats.guruPicks = 0;
     // Always usable for THIS call; persisted only when persisting was
     // asked for and the id is a safe cache key (see MAX_PHOTO_ID_LENGTH).
     ctx.resolved.set(id, stats);
@@ -329,15 +314,15 @@ const applyResolved = (photos: PickerPhoto[], resolved: Map<string, PhotoStatsEn
             votes: stats.votes,
             views: stats.views,
             achievementCount: stats.achievementCount,
-            ...(stats.likes === undefined ? null : { likes: stats.likes }),
-            ...(stats.guruPicks === undefined ? null : { guruPicks: stats.guruPicks }),
+            likes: stats.likes,
+            guruPicks: stats.guruPicks,
             statsKnown: true,
         };
     });
 
 /**
- * Enrich candidate photos with their real votes/views/achievement count, and
- * — when the entry has them — the likes/Guru-picks display pair.
+ * Enrich candidate photos with their real votes/views/achievement count and
+ * the likes/Guru-picks display pair.
  *
  * Returns a NEW array the same length and order as `photos`. Enriched entries
  * are shallow copies carrying `statsKnown: true`; everything else is returned
@@ -350,7 +335,6 @@ const enrichCandidates = async (photos: PickerPhoto[], token: string, deps: Enri
     const log = (deps && deps.logger) || logger;
     const budget = deps?.statsBudget ?? passBudget;
     const maxFetch = deps?.maxFetch ?? MAX_ENRICH_PER_FILL;
-    const needDisplay = deps?.needDisplay === true;
     const persist = deps?.persist !== false;
     if (!Array.isArray(photos) || photos.length === 0) return [];
     const getImageData = deps && deps.getImageData;
@@ -360,7 +344,7 @@ const enrichCandidates = async (photos: PickerPhoto[], token: string, deps: Enri
 
     const now = Date.now();
     const store = loadCache();
-    const { resolved, needFetch } = splitByCache(photos, store, now, needDisplay);
+    const { resolved, needFetch } = splitByCache(photos, store, now);
     await fetchQueued(needFetch, { token, getImageData, budget, resolved, store, persist, log, now }, maxFetch);
     return applyResolved(photos, resolved);
 };

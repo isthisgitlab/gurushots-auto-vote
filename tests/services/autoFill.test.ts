@@ -4771,8 +4771,10 @@ describe('photo-stats enrichment in the fill pipeline', () => {
                     views: 12000,
                     achievementCount: 10,
                     fetchedAt: Date.now() - photoStats.STATS_TTL_MS - 1000,
+                    likes: 0,
+                    guruPicks: 0,
                 },
-                mud: { votes: 29000, views: 12587, achievementCount: 7, fetchedAt: Date.now() },
+                mud: { votes: 29000, views: 12587, achievementCount: 7, fetchedAt: Date.now(), likes: 0, guruPicks: 0 },
             },
         });
         const candidates = [

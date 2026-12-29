@@ -18,7 +18,7 @@ const KNOWN_ERRORS: Record<string, string> = {
     'Turbo mode unknown; try again later': 'errors.turboModeUnknown',
     'Snap needs the vision model, which this build does not include; turn on snapYesWithoutModel to play it':
         'errors.snapNeedsModel',
-    'Snap is no longer offered for this challenge': 'errors.snapNotOffered',
+    'GuruShots returned the classic game instead of Snap': 'errors.snapNotOffered',
     'Snap question could not be answered': 'errors.snapUnanswerable',
     'Snap was interrupted; try again later': 'errors.snapInterrupted',
     'Challenge no longer active': 'errors.challengeNoLongerActive',

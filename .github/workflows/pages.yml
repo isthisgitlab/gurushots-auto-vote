@@ -3,9 +3,10 @@ name: Pages
 # Builds the README (+ linked docs) into a branded static site and publishes it
 # to GitHub Pages from the branch it is dispatched on: build.yml dispatches it on
 # the branch that was just released (master or develop). The docs come from that
-# branch's checkout, and the /remote/ tree (the loader, one phone page per link
-# version as /remote/v<N>/) from that branch's newest
-# release tag. Requires one-time repo settings:
+# branch's checkout. The /remote/ tree (the loader and the current phone page,
+# /remote/v<N>/) comes from that branch's newest release tag, and the phone pages
+# of older link versions from the release that last shipped them.
+# Requires one-time repo settings:
 # Settings → Pages → Build and deployment → Source = "GitHub Actions", and
 # master and develop in the github-pages environment's allowed deployment branches.
 on:
@@ -119,6 +120,38 @@ jobs:
               run: |
                   rm -rf dist-site/remote
                   cp -R remote-src/dist-site/remote dist-site/remote
+
+            # Desktop versions 1.16.0 to 1.16.5 open /remote/v2/. Its last page is
+            # an asset of release v1.16.5, which must stay published. The checksum
+            # is fixed because no new page is released for that link version.
+            - name: Add the older phone pages
+              run: |
+                  set -euo pipefail
+                  zip="$RUNNER_TEMP/remote-page-v2.zip"
+                  gh release download v1.16.5 --repo "$REPO" --pattern remote-page-v2.zip --output "$zip" --clobber
+                  if [[ "$(sha256sum "$zip" | cut -d ' ' -f1)" != "$V2_SHA256" ]]; then
+                      echo "::error::remote-page-v2.zip of release v1.16.5 does not match its expected checksum — the site is not published."
+                      exit 1
+                  fi
+                  unzip -q "$zip" -d dist-site/remote/v2
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  REPO: ${{ github.repository }}
+                  V2_SHA256: 6f39f670abe5a3fe00ac1d568e0d813034ec8339ffaaffd4ddbf181495a483ef
+
+            # A released desktop app must never open a missing page: list every
+            # link version that a released build opens.
+            - name: Require every phone page
+              run: |
+                  set -euo pipefail
+                  for version in 2 3; do
+                      for file in index.html remote-bundle.js styles.css; do
+                          if [[ ! -s "dist-site/remote/v$version/$file" ]]; then
+                              echo "::error::dist-site/remote/v$version/$file is missing or empty — released apps open this page, so the site is not published."
+                              exit 1
+                          fi
+                      done
+                  done
 
             - name: Stage the published master bookmarklet
               uses: ./.github/actions/stage-pages-bookmarklet

@@ -49,8 +49,8 @@ const resetAllGlobalDefaults = (): boolean => {
 };
 
 /**
- * Reset all settings to their default values (preserves only essential user data: the whole sign-in state, the mock
- * mode, and the record of the settings.json import), and forget the title pins
+ * Reset all settings to their default values (preserves only essential user data: the whole sign-in state and the mock
+ * mode), and forget the title pins
  */
 const resetAllSettings = (): boolean => {
     const currentSettings = loadSettings();
@@ -60,7 +60,6 @@ const resetAllSettings = (): boolean => {
     const newSettings = getDefaultSettings();
     newSettings.auth = currentSettings.auth;
     newSettings.app.mock = currentSettings.app.mock;
-    if (currentSettings.imported) newSettings.imported = currentSettings.imported;
 
     if (!saveSettings(newSettings)) return false;
     // The pins the cache holds go with the rest, as `titlePins` of settings format 1 did. The configuration is reset

@@ -24,17 +24,14 @@ import { createJsonStore } from '../../settings/storage';
 import { isPlainObject } from '../../plainObject';
 import { errorMessage } from '../../errorMessage';
 
-/**
- * One photo's cached ranking signals, plus — when a display read landed them —
- * the likes and Guru-picks counts the tile shows.
- */
+/** One photo's cached ranking signals, plus the likes and Guru-picks counts the tile shows. */
 type PhotoStatsEntry = {
     votes: number;
     views: number;
     achievementCount: number;
     fetchedAt: number;
-    likes?: number;
-    guruPicks?: number;
+    likes: number;
+    guruPicks: number;
 };
 
 /** The persisted stats cache file. */
@@ -85,8 +82,7 @@ const nonNegInt = (value: unknown): number => {
 /**
  * Extract the ranking signals and the display pair from an untrusted
  * get_image_data payload. Numbers only: no member_id, title or other server
- * text is ever retained. A display count the payload lacks stays absent, so a
- * display read can still tell the entry needs one.
+ * text is ever retained. A successful read without a count means none of them: 0.
  */
 const toStats = (
     payload:
@@ -107,8 +103,8 @@ const toStats = (
         MAX_ACHIEVEMENT_COUNT,
     ),
     fetchedAt: 0,
-    ...(payload?.likes === undefined ? null : { likes: nonNegInt(payload.likes) }),
-    ...(payload?.guru_picks === undefined ? null : { guruPicks: nonNegInt(payload.guru_picks) }),
+    likes: nonNegInt(payload?.likes),
+    guruPicks: nonNegInt(payload?.guru_picks),
 });
 
 const isFresh = (entry: PhotoStatsEntry | undefined, now: number) =>
@@ -138,17 +134,16 @@ const loadCache = (): Map<string, PhotoStatsEntry> => {
         // is immune to that on write, but Object.keys keeps the read honest too.
         for (const id of Object.keys(photos)) {
             const entry = photos[id];
-            if (!isPlainObject(entry)) continue;
+            // An entry without the display pair is not an entry: the photo is fetched again.
+            if (!isPlainObject(entry) || entry.likes === undefined || entry.guruPicks === undefined) continue;
             if (cacheKeyFor(id) === null) continue;
             cache.set(id, {
                 votes: nonNegInt(entry.votes),
                 views: nonNegInt(entry.views),
                 achievementCount: Math.min(nonNegInt(entry.achievementCount), MAX_ACHIEVEMENT_COUNT),
                 fetchedAt: Number.isFinite(entry.fetchedAt) ? (entry.fetchedAt as number) : 0,
-                // A display pair an older entry lacks stays absent; a present one still goes
-                // through the same number-only read as the ranking fields.
-                ...(entry.likes === undefined ? null : { likes: nonNegInt(entry.likes) }),
-                ...(entry.guruPicks === undefined ? null : { guruPicks: nonNegInt(entry.guruPicks) }),
+                likes: nonNegInt(entry.likes),
+                guruPicks: nonNegInt(entry.guruPicks),
             });
         }
     } catch (error) {

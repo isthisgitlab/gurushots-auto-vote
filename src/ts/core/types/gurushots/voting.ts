@@ -71,7 +71,7 @@ export interface TurboSelectionResult {
     raw: TurboSelectionResponse | null;
 }
 
-/** start_turbo_session: '2.0' is a Snap session, '1.0' the classic game. */
+/** start_turbo_session: '2.0' is a Snap session, '1.0' the classic game. Kind 'pair', 'scored_pair' and 'ranked' carry rounds. */
 export interface StartTurboSessionResponse {
     success?: boolean;
     session_type?: string;
@@ -84,6 +84,12 @@ export interface StartTurboSessionResponse {
     max_score?: number;
     /** Untrusted elements: narrowed to well-formed photos by startTurboSession. */
     images?: unknown[];
+    /** Untrusted rounds of a 'pair' or 'scored_pair' session. */
+    pairs?: unknown[];
+    /** Untrusted rounds of a 'ranked' session. */
+    sets?: unknown[];
+    ranking_mode?: string;
+    items_per_round?: number;
 }
 
 /** submit_snap_vote. */
@@ -96,12 +102,13 @@ export interface SnapVoteResponse {
     message?: string | null;
 }
 
-/** submit_snap_score. */
+/** submit_snap_score, and the pair, pair-score and ranking answers. */
 export interface SnapScoreResponse {
     success?: boolean;
     /** True on the last answer of the session. */
     completed?: boolean;
     community_avg?: number | null;
+    community_pct?: number | null;
     too_early?: boolean;
     retry_after_ms?: number;
     session_ended?: boolean;
@@ -122,6 +129,30 @@ export interface SnapScoreVideo {
     mediaUrl: string;
 }
 
+/** One photo or video shown inside a pair or a ranked set. */
+export type SnapMedia = SnapImage | SnapScoreVideo;
+
+/** One pair (items are left, then right) or one ranked set of a Snap session. */
+export interface SnapRound {
+    roundId: string;
+    items: SnapMedia[];
+    /** '' when the round carries none. */
+    promptDescription: string;
+}
+
+interface SnapRoundSession {
+    sessionId: string;
+    position: number;
+    caption: string;
+    rounds: SnapRound[];
+}
+
+/** The answer to one pair or ranked set. `imageIds` is best first. */
+export type SnapRoundAnswer =
+    | { kind: 'pair'; pairId: string; winnerImageId: string; decisionMs: number }
+    | { kind: 'scored_pair'; pairId: string; leftScore: number; rightScore: number; decisionMs: number }
+    | { kind: 'ranked'; setId: string; imageIds: string[]; decisionMs: number };
+
 /** A started turbo session, normalized from start_turbo_session. */
 export type TurboSession =
     | { kind: 'classic' }
@@ -133,7 +164,10 @@ export type TurboSession =
           caption: string;
           maxScore: number;
           images: SnapScoreVideo[];
-      };
+      }
+    | ({ kind: 'pair' } & SnapRoundSession)
+    | ({ kind: 'scored_pair'; maxScore: number } & SnapRoundSession)
+    | ({ kind: 'ranked'; rankingMode: 'all' | 'best' } & SnapRoundSession);
 
 /** The outcome of one Snap answer; `unclear` means it was sent and may have been processed. */
 export interface SnapVoteResult {
@@ -146,11 +180,13 @@ export interface SnapVoteResult {
     serverAnswered: boolean;
 }
 
-/** The outcome of one scored Snap answer. */
+/** The outcome of one scored, pair or ranking Snap answer. */
 export interface SnapScoreResult {
     ok: boolean;
     completed: boolean;
     communityAvg: number | null;
+    /** Sent for pairs. */
+    communityPct: number | null;
     tooEarly: boolean;
     retryAfterMs: number | null;
     sessionEnded: boolean;

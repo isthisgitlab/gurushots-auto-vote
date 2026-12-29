@@ -72,7 +72,8 @@ const {
     descriptionLead,
     snapPrompts,
     judgeSnapImage,
-    judgeSnapVideoFrames,
+    judgeSnapQuality,
+    judgeSnapFit,
     __resetForTests,
 } = require('../../src/ts/core/services/visionVerifier') as typeof visionVerifierModule;
 
@@ -1192,29 +1193,39 @@ describe('a stop signal', () => {
         );
     });
 
-    test('judgeSnapVideoFrames stops between frames, without a log, once aborted', async () => {
+    test('judgeSnapQuality stops between frames, without a log, once aborted', async () => {
         const controller = new AbortController();
         mockClassifier.mockImplementation(async (_image: Blob, labels: string[]) => {
             controller.abort();
             return labels.map((label) => ({ label, score: 0.5 }));
         });
 
-        expect(await judgeSnapVideoFrames('Rate it.', [jpeg, jpeg, jpeg], 7, controller.signal)).toBeNull();
+        expect(await judgeSnapQuality('Rate it.', [jpeg, jpeg, jpeg], 7, controller.signal)).toBeNull();
         expect(mockClassifier).toHaveBeenCalledTimes(1);
         expect(mockLog.warning).not.toHaveBeenCalled();
     });
 
-    test('judgeSnapVideoFrames scores all frames while the signal stays quiet', async () => {
+    test('judgeSnapQuality scores all frames while the signal stays quiet', async () => {
         mockClassifier.mockImplementation(async (_image: Blob, labels: string[]) =>
             labels.map((label, index) => ({ label, score: index === 3 ? 0.9 : 0.1 })),
         );
 
-        expect(await judgeSnapVideoFrames('Rate it.', [jpeg, jpeg, jpeg], 7, new AbortController().signal)).toBe(4);
+        expect(await judgeSnapQuality('Rate it.', [jpeg, jpeg, jpeg], 7, new AbortController().signal)).toBe(4);
         expect(mockClassifier).toHaveBeenCalledTimes(3);
     });
 });
 
-describe('judgeSnapVideoFrames', () => {
+describe('judgeSnapQuality', () => {
+    test('cuts a very long question before it reaches the model', async () => {
+        mockClassifier.mockImplementation(async (_image: Blob, prompts: string[]) =>
+            prompts.map((label) => ({ label, score: 0.5 })),
+        );
+        const jpeg = 'data:image/jpeg;base64,/9j/2Q==';
+        expect(await judgeSnapQuality('x'.repeat(5000), [jpeg, jpeg, jpeg], 7)).toBe(1);
+        const [, prompts] = mockClassifier.mock.calls[0] as [Blob, string[]];
+        expect(prompts.every((prompt) => prompt.endsWith(`: ${'x'.repeat(400)}`))).toBe(true);
+    });
+
     test('uses the highest category per frame, keeps a lower tie, then maps and rounds the mean', async () => {
         const winners = [0, 3, 6];
         let frame = 0;
@@ -1227,7 +1238,7 @@ describe('judgeSnapVideoFrames', () => {
         });
 
         const jpeg = 'data:image/jpeg;base64,/9j/2Q==';
-        expect(await judgeSnapVideoFrames('Rate overall picture quality.', [jpeg, jpeg, jpeg], 7)).toBe(4);
+        expect(await judgeSnapQuality('Rate overall picture quality.', [jpeg, jpeg, jpeg], 7)).toBe(4);
         expect(mockClassifier).toHaveBeenCalledTimes(3);
         const classifierCalls = mockClassifier.mock.calls as Array<[Blob, string[]]>;
         for (const [image, prompts] of classifierCalls) {
@@ -1248,13 +1259,13 @@ describe('judgeSnapVideoFrames', () => {
 
         const jpeg = 'data:image/jpeg;base64,/9j/2Q==';
         // ratings 1, 10.5 and 20 on a 20-step scale: the mean 10.5 rounds to 11
-        expect(await judgeSnapVideoFrames('Rate it.', [jpeg, jpeg, jpeg], 20)).toBe(11);
+        expect(await judgeSnapQuality('Rate it.', [jpeg, jpeg, jpeg], 20)).toBe(11);
     });
 
     test('rejects a missing or non-finite model score', async () => {
         mockClassifier.mockResolvedValue([{ label: 'unusable picture. Server caption: Rate it.', score: Number.NaN }]);
         const jpeg = 'data:image/jpeg;base64,/9j/2Q==';
-        expect(await judgeSnapVideoFrames('Rate it.', [jpeg, jpeg, jpeg], 7)).toBeNull();
+        expect(await judgeSnapQuality('Rate it.', [jpeg, jpeg, jpeg], 7)).toBeNull();
     });
 
     test.each([
@@ -1269,30 +1280,119 @@ describe('judgeSnapVideoFrames', () => {
         ],
         ['an invalid frame count', ['data:image/jpeg;base64,/9j/2Q==']],
     ])('rejects %s before classifier inference', async (_name, frames) => {
-        expect(await judgeSnapVideoFrames('Rate it.', frames, 7)).toBeNull();
+        expect(await judgeSnapQuality('Rate it.', frames, 7)).toBeNull();
         expect(mockClassifier).not.toHaveBeenCalled();
     });
 
     test.each([1, 0, 2.5])('rejects invalid score scale %p', async (maxScore) => {
         const jpeg = 'data:image/jpeg;base64,/9j/2Q==';
-        expect(await judgeSnapVideoFrames('Rate it.', [jpeg, jpeg, jpeg], maxScore)).toBeNull();
+        expect(await judgeSnapQuality('Rate it.', [jpeg, jpeg, jpeg], maxScore)).toBeNull();
         expect(mockClassifier).not.toHaveBeenCalled();
     });
 
     test('rejects a model-free build and classifier exceptions', async () => {
         const jpeg = 'data:image/jpeg;base64,/9j/2Q==';
         fs.existsSync.mockReturnValue(false);
-        expect(await judgeSnapVideoFrames('Rate it.', [jpeg, jpeg, jpeg], 7)).toBeNull();
+        expect(await judgeSnapQuality('Rate it.', [jpeg, jpeg, jpeg], 7)).toBeNull();
         expect(mockClassifier).not.toHaveBeenCalled();
 
         fs.existsSync.mockReturnValue(true);
         __resetForTests();
         mockClassifier.mockRejectedValueOnce(new Error('inference failed'));
-        expect(await judgeSnapVideoFrames('Rate it.', [jpeg, jpeg, jpeg], 7)).toBeNull();
+        expect(await judgeSnapQuality('Rate it.', [jpeg, jpeg, jpeg], 7)).toBeNull();
         expect(mockLog.warning).toHaveBeenCalledWith('Snap video judgment unavailable: inference failed', null);
         __resetForTests();
         mockClassifier.mockRejectedValueOnce(null);
-        expect(await judgeSnapVideoFrames('Rate it.', [jpeg, jpeg, jpeg], 7)).toBeNull();
+        expect(await judgeSnapQuality('Rate it.', [jpeg, jpeg, jpeg], 7)).toBeNull();
         expect(mockLog.warning).toHaveBeenCalledWith('Snap video judgment unavailable: null', null);
+    });
+});
+
+describe('judgeSnapQuality for a photo', () => {
+    const image = { imageId: hex('a'), memberId: hex('f') };
+
+    test('rates the photo URL on the 1-to-max scale', async () => {
+        mockClassifier.mockImplementation(async (_url: string, labels: string[]) =>
+            labels.map((label, index) => ({ label, score: index === 6 ? 0.9 : 0.1 })),
+        );
+
+        expect(await judgeSnapQuality('Rate it.', image, 10)).toBe(10);
+        expect(mockClassifier).toHaveBeenCalledWith(expect.stringContaining('/fit-in/512x512/'), expect.any(Array));
+    });
+
+    test('is null for a photo with no URL, and names a failed photo in the log', async () => {
+        expect(await judgeSnapQuality('Rate it.', { imageId: 'not-an-md5', memberId: hex('f') }, 7)).toBeNull();
+        expect(mockTransformers.pipeline).not.toHaveBeenCalled();
+
+        mockClassifier.mockRejectedValue(new Error('fetch failed'));
+        expect(await judgeSnapQuality('Rate it.', image, 7)).toBeNull();
+        expect(mockLog.warning).toHaveBeenCalledWith('Snap photo judgment unavailable: fetch failed', null);
+    });
+});
+
+describe('judgeSnapFit', () => {
+    const QUESTION = 'Which image looks more like a real photograph?';
+    const image = { imageId: hex('a'), memberId: hex('f') };
+    const jpeg = 'data:image/jpeg;base64,/9j/2Q==';
+    const logits = (...values: number[]) =>
+        mockClassifier.mockImplementationOnce(async (_input: unknown, labels: string[]) =>
+            labels.map((label, index) => ({ label, score: sigmoid(values[index]) })),
+        );
+
+    test('is the mean raw logit of the question and the description, unrounded', async () => {
+        logits(-3.25, -1);
+
+        expect(await judgeSnapFit(QUESTION, 'No filters', image)).toBeCloseTo(-2.125);
+        expect(mockClassifier).toHaveBeenCalledWith(expect.stringContaining('/fit-in/512x512/'), [
+            QUESTION,
+            'No filters',
+        ]);
+    });
+
+    test('keeps apart two items that would round to the same score', async () => {
+        logits(-6.01);
+        logits(-6);
+
+        const first = await judgeSnapFit(QUESTION, '', image);
+        const second = await judgeSnapFit(QUESTION, '', image);
+
+        expect(second).toBeGreaterThan(first as number);
+    });
+
+    test('averages the three frames of a clip and cuts over-long texts', async () => {
+        logits(-1);
+        logits(-2);
+        logits(-6);
+
+        expect(await judgeSnapFit('q'.repeat(500), '', [jpeg, jpeg, jpeg])).toBeCloseTo(-3);
+        const calls = mockClassifier.mock.calls as Array<[Blob, string[]]>;
+        expect(calls.map(([, prompts]) => prompts)).toEqual(Array(3).fill(['q'.repeat(200)]));
+        expect(calls[0][0]).toBeInstanceOf(Blob);
+    });
+
+    test('is null without any text, a usable input or the model', async () => {
+        expect(await judgeSnapFit(' ', '', image)).toBeNull();
+        expect(await judgeSnapFit(QUESTION, '', [jpeg])).toBeNull();
+        expect(await judgeSnapFit(QUESTION, '', { imageId: 'not-an-md5', memberId: hex('f') })).toBeNull();
+        expect(mockTransformers.pipeline).not.toHaveBeenCalled();
+        fs.existsSync.mockReturnValue(false);
+        expect(await judgeSnapFit(QUESTION, '', image)).toBeNull();
+        expect(mockClassifier).not.toHaveBeenCalled();
+    });
+
+    test('an unusable classifier result is null and warns', async () => {
+        mockClassifier.mockResolvedValue(undefined);
+
+        expect(await judgeSnapFit(QUESTION, '', image)).toBeNull();
+        expect(mockLog.warning).toHaveBeenCalledWith('Snap judgment found invalid model scores', null);
+    });
+
+    test('runs no classifier once aborted', async () => {
+        const controller = new AbortController();
+        controller.abort();
+
+        expect(await judgeSnapFit(QUESTION, '', image, controller.signal)).toBeNull();
+        expect(mockClassifier).not.toHaveBeenCalled();
+        expect(mockLog.warning).not.toHaveBeenCalled();
     });
 });

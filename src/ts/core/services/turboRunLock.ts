@@ -25,8 +25,8 @@ export const releaseTurboRun = (challengeId: string | number, source: 'manual' |
     inFlight.delete(key);
 };
 
-// Challenges whose Snap game turned out not to be playable (no longer offered, an unreadable question, a dead
-// session): the bot leaves this challenge's turbo alone for the rest of the process. A manual run ignores the
+// Challenges whose Snap game turned out not to be playable (the server returned the classic game, an
+// unreadable question, a yes/no vote the server refused): the bot leaves this challenge's turbo alone for the rest of the process. A manual run ignores the
 // marker, so the user can retry.
 const snapUnavailable = new Set<string>();
 

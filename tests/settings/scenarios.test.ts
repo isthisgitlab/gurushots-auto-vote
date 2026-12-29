@@ -292,6 +292,32 @@ describe('settings facade — scenarios', () => {
             expect(settings.importScenario('').ok).toBe(false);
         });
 
+        // Setting names of 1.x, as a file exported by that line holds them.
+        test('a file with 1.x setting names is refused by name and changes nothing; current names import', () => {
+            const names = { autoFill: true, emergencyFill: 0, boostFillNew: true };
+            const withSettings = (settingsOfPhase: Record<string, unknown>) =>
+                json({ ...simple(), phases: { main: { settings: settingsOfPhase } } });
+            const refused = Object.keys(names).map((name) => ({
+                path: `phases.main.settings.${name}`,
+                message: `The app has no setting named "${name}". The name may be old or mistyped. Use the current name or remove it.`,
+            }));
+            settings.saveScenario(simple('Kept'));
+            const before = JSON.stringify(settings.loadSettings());
+
+            expect((settings.previewScenarioImport(withSettings(names)) as PreviewRefused).issues).toEqual(refused);
+            expect(settings.importScenario(withSettings(names))).toEqual({ ok: false, issues: refused });
+            expect(JSON.stringify(settings.loadSettings())).toBe(before);
+
+            const current = { autoSubmit: true, emergencySubmit: 0, boostNewSubmit: true };
+            expect((settings.previewScenarioImport(withSettings(current)) as PreviewAccepted).ok).toBe(true);
+            expect(settings.importScenario(withSettings(current))).toEqual({
+                ok: true,
+                name: 'Plan',
+                unboundPools: [],
+            });
+            expect(settings.getScenario('Plan')?.phases.main.settings).toEqual(current);
+        });
+
         test('export round-trips through import', () => {
             settings.saveScenario(template('topTenTurbo'));
             const text = settings.exportScenario('turbo in the top 10')!;

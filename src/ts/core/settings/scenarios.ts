@@ -24,7 +24,6 @@ import { definitionsRevision, referencesTo, runGated } from './scenarioMutationG
 import type { TitleRule } from '../types/settings';
 import { INSTALLATION_KEY, initialState, scenarioStateLedger } from '../scenarioStateStore';
 import { isPlainObject } from '../plainObject';
-import { renameV1ScenarioDocument } from './importV1/renames';
 
 import type { ConfigV2 } from '../types/config';
 import type { ScenarioDocument, ScenarioIssue } from './scenarioSchema';
@@ -471,13 +470,8 @@ const checkScenario = (doc: unknown) => {
 const previewScenarioImport = (text: unknown): ScenarioImportPreview => {
     const parsed = parseScenarioJson(text);
     if (!parsed.ok) return failure(parsed.issues);
-    // A shared file written under settings format 1 names its settings by their format 1 keys.
     const settings = loadSettings();
-    const result = validateScenario(
-        renameV1ScenarioDocument(parsed.value),
-        globalChallengeValues(settings),
-        settings.profiles,
-    );
+    const result = validateScenario(parsed.value, globalChallengeValues(settings), settings.profiles);
     if (!result.ok) return failure(result.issues);
     return {
         ok: true,
@@ -500,7 +494,7 @@ const importScenario = (
 ): ScenarioImportResult => {
     const parsed = parseScenarioJson(text);
     if (!parsed.ok) return failure(parsed.issues);
-    const saved = storeScenario(renameV1ScenarioDocument(parsed.value), { overwrite, expectedDefinitionRevision });
+    const saved = storeScenario(parsed.value, { overwrite, expectedDefinitionRevision });
     if (!saved.ok) return saved;
     // The stored document: its pool names are what this account still has to bind.
     return { ok: true, name: saved.name, unboundPools: unboundPoolsOf(loadSettings(), saved.scenario) };

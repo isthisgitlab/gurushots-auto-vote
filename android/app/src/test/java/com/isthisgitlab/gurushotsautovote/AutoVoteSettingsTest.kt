@@ -32,9 +32,8 @@ class AutoVoteSettingsTest {
     }
 
     @Test
-    fun emptyConfigurationAndEmptyOneXBlobFallBackToDefaults() {
+    fun anEmptyConfigurationFallsBackToDefaults() {
         TestSupport.writeConfig(context, "")
-        TestSupport.writeLegacySettings(context, "")
         assertEquals(defaults, AutoVoteSettings.read(context))
     }
 
@@ -102,29 +101,8 @@ class AutoVoteSettingsTest {
     }
 
     @Test
-    fun theOneXBlobIsReadAtItsTopLevelWhileThereIsNoConfiguration() {
+    fun aOneXSettingsBlobWithNoConfigurationIsNotRead() {
         TestSupport.writeLegacySettings(context, """{"token": "tok", "checkFrequencyMin": 5, "language": "lv"}""")
-        assertEquals(AutoVoteSettings.Snapshot(normalIntervalSeconds = 300L, language = "lv"), AutoVoteSettings.read(context))
-        // An empty configuration is none.
-        TestSupport.writeConfig(context, "")
-        assertEquals(AutoVoteSettings.Snapshot(normalIntervalSeconds = 300L, language = "lv"), AutoVoteSettings.read(context))
-    }
-
-    @Test
-    fun theOneXBlobFallsBackToDefaultsWhenItIsNotJson() {
-        TestSupport.writeLegacySettings(context, "{not json")
-        assertEquals(defaults, AutoVoteSettings.read(context))
-        TestSupport.writeLegacySettings(context, "{}")
-        assertEquals(defaults, AutoVoteSettings.read(context))
-    }
-
-    @Test
-    fun onceTheConfigurationExistsTheOneXBlobIsNeverRead() {
-        TestSupport.writeLegacySettings(context, """{"checkFrequencyMin": 9, "language": "lv"}""")
-        config("""{"checkFrequencyMin": 2}""")
-        assertEquals(AutoVoteSettings.Snapshot(normalIntervalSeconds = 120L), AutoVoteSettings.read(context))
-        // Not even when the configuration is unusable: the import has run, and the blob is a backup.
-        TestSupport.writeConfig(context, "{not json")
         assertEquals(defaults, AutoVoteSettings.read(context))
     }
 }
